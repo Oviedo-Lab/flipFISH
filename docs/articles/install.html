@@ -8,8 +8,8 @@
 <title>Installation instructions • flipFISH</title>
 <!-- katex math --><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script src="../katex-auto.js"></script><script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<link href="../deps/bootstrap-5.3.1/bootstrap.min.css" rel="stylesheet">
-<script src="../deps/bootstrap-5.3.1/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
+<link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
+<script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
 <meta property="og:title" content="Installation instructions">
@@ -39,9 +39,12 @@
 <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Installation</h6></li>
     <li><a class="dropdown-item" href="../articles/install.html">Installation instructions</a></li>
+    <li><a class="dropdown-item" href="../articles/release_notes.html">Release Notes</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Tutorials</h6></li>
     <li><a class="dropdown-item" href="../articles/tutorial_basic.html">Basic demo</a></li>
+    <li><a class="dropdown-item" href="../articles/tutorial_methods.html">Simulation versus conditional probabilities</a></li>
+    <li><a class="dropdown-item" href="../articles/tutorial_benchmarks.html">Benchmarking against ground truth</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Legal</h6></li>
     <li><a class="dropdown-item" href="../articles/license.html">Dependency licenses</a></li>
@@ -52,7 +55,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Oviedo-Lab/flipFISH"><span class="fa fab fa-github"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Oviedo-Lab/flipFISH" aria-label="GitHub"><span class="fa fab fa-github"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -78,9 +81,9 @@
                         <h4 data-toc-skip class="author">Michael
 Barkasi</h4>
             
-            <h4 data-toc-skip class="date">July 6, 2026 (v1.0)</h4>
+            <h4 data-toc-skip class="date">November 30, 2026 (v1.0)</h4>
       
-
+      <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/install.Rmd" class="external-link"><code>vignettes/articles/install.Rmd</code></a></small>
       <div class="d-none name"><code>install.Rmd</code></div>
     </div>
 
@@ -100,14 +103,93 @@ install the package<br>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> flipFISH.Rcheck</span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-f</span> flipFISH_<span class="pp">*</span>.tar.gz</span>
 <span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="ex">./build_install.sh</span></span></code></pre></div>
+<p>Note that a C++ toolchain is required <em>before</em> the building
+process. Below are instructions for Mac and Linux (Ubuntu/Debian). The
+package also builds on Windows (with <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">Rtools</a>), but
+without forking, so all computation there runs on a single core.</p>
+<div class="section level2">
+<h2 id="mac">Mac<a class="anchor" aria-label="anchor" href="#mac"></a>
+</h2>
+<p>Ensure your Mac has the Xcode developer tools: In terminal, run
+<code>xcode-select --install</code> and follow the instructions.</p>
+<p>(NLopt itself comes from the CRAN package <code>nloptr</code>,
+installed automatically as a dependency – no separate
+<code>brew install nlopt</code>/<code>pkg-config</code> step needed.
+<code>nloptr</code> builds its own copy of NLopt via CMake if no
+suitable system one is found, so a <code>cmake</code> install may be
+needed the first time <code>nloptr</code> itself installs.)</p>
+</div>
+<div class="section level2">
+<h2 id="linux">Linux<a class="anchor" aria-label="anchor" href="#linux"></a>
+</h2>
+<p>Need to install the following system dependencies:</p>
+<ul>
+<li>
+<code>libxml2</code> for roxygen2</li>
+<li>
+<code>r-base-dev</code> for Rcpp, RcppEigen, and BH</li>
+<li>
+<code>cmake</code>, only needed the first time the CRAN package
+<code>nloptr</code> itself installs, and only if no suitable system
+NLopt (&gt;= 2.7.0) is already present for it to use instead</li>
+</ul>
+<p>For PDF documentation generation, <code>pdflatex</code> should also
+be installed</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">sudo</span> apt install <span class="dt">\</span></span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>    libxml2 <span class="dt">\</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>    r-base-dev <span class="dt">\</span></span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>    cmake <span class="dt">\</span></span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>    texlive-latex-base <span class="dt">\</span></span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>    texlive-fonts-recommended <span class="dt">\</span></span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>    texlive-fonts-extra <span class="dt">\</span></span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>    texlive-latex-extra</span></code></pre></div>
+</div>
 <div class="section level2">
 <h2 id="build-documentation">Build documentation<a class="anchor" aria-label="anchor" href="#build-documentation"></a>
 </h2>
 <p>In R, run:</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">devtools</span><span class="fu">::</span><span class="fu"><a href="https://devtools.r-lib.org/reference/document.html" class="external-link">document</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="fu">devtools</span><span class="fu">::</span><span class="fu"><a href="https://devtools.r-lib.org/reference/build_readme.html" class="external-link">build_readme</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu">pkgdown</span><span class="fu">::</span><span class="fu"><a href="https://pkgdown.r-lib.org/reference/build_site.html" class="external-link">build_site</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu">pkgdown</span><span class="fu">::</span><span class="fu"><a href="https://pkgdown.r-lib.org/reference/build_articles.html" class="external-link">build_article</a></span><span class="op">(</span><span class="st">"&lt;article name&gt;"</span><span class="op">)</span></span></code></pre></div>
+<p><code>build_readme()</code> knits <code>README.Rmd</code> into
+<code>README.md</code> (via <code><a href="https://devtools.r-lib.org/reference/build_readme.html" class="external-link">devtools::build_readme()</a></code>); edit
+<code>README.Rmd</code>, not <code>README.md</code> directly – the
+latter is generated and gets overwritten.</p>
+<p>The tutorials cache their results (via <code>knitr</code>) in a
+folder next to each article, named
+<code>&lt;article name&gt;_cache</code>. A tutorial rebuilt with its
+cache in place only reruns the chunks whose code has changed. To rerun a
+tutorial from scratch, delete its cache folder first. Be aware that the
+tutorials fit models to a full-size codebook, so a from-scratch build of
+all three takes on the order of an hour on a multi-core machine.</p>
+</div>
+<div class="section level2">
+<h2 id="running-the-test-suite">Running the test suite<a class="anchor" aria-label="anchor" href="#running-the-test-suite"></a>
+</h2>
+<p>flipFISH has a <code>testthat</code> suite under
+<code>tests/testthat</code>. It uses small synthetic codebooks and a
+small subset of the bundled sample data, so it runs in a few seconds and
+on a single core. This is what runs automatically with
+<code>R CMD check</code> or:</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">devtools</span><span class="fu">::</span><span class="fu"><a href="https://devtools.r-lib.org/reference/test.html" class="external-link">test</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="system-requirements">System requirements<a class="anchor" aria-label="anchor" href="#system-requirements"></a>
+</h2>
+<p>flipFISH is computationally intense. Both of its methods estimate two
+flip rates per bit and two bit-flip correlations per pair of bits, so a
+28-bit codebook means 1,568 parameters, and each evaluation of either
+model touches every barcode in the codebook. On Mac and Linux this work
+is spread across process forks (see the <span class="code_variable">n_forks</span> argument); on a modern multi-core
+machine, fitting a full-size MERFISH run takes minutes with the
+conditional probability method (<span class="function">misread.qc</span>) and tens of minutes with the
+dichotomized Gaussian method (<span class="function">misread.qc.DG</span>). Memory use is modest: a few
+hundred Mb for a full-size codebook, most of it the table of correctable
+barcodes. The <a href="tutorial_methods.html">tutorial comparing the two
+methods</a> reports measured run times and memory use.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
@@ -120,7 +202,7 @@ install the package<br>
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.1.</p>
 </div>
 
     </footer>

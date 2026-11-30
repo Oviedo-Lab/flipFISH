@@ -2,18 +2,18 @@
 % Please edit documentation in R/main.R
 \name{plot_fr}
 \alias{plot_fr}
-\title{Plot estimated flip rates from \code{misread.qc} or \code{sim.benchmark} results}
+\title{Plot estimated flip rates from \code{misread.qc}, \code{misread.qc.DG}, or \code{sim.benchmark} results}
 \usage{
 plot_fr(qc)
 }
 \arguments{
-\item{qc}{List, results from either the \code{misread.qc} function or the \code{sim.benchmark} function.}
+\item{qc}{List, results from the \code{misread.qc}, \code{misread.qc.DG}, or \code{sim.benchmark} function.}
 }
 \value{
-ggplot object showing estimated flip rates for each bit and flip type; a distribution (violin plots) when \code{qc} comes from \code{sim.benchmark}, or point estimates when \code{qc} comes from \code{misread.qc}.
+ggplot object showing estimated flip rates for each bit and flip type; a distribution (violin plots) when \code{qc} comes from \code{sim.benchmark}, or point estimates when \code{qc} comes from \code{misread.qc} or \code{misread.qc.DG}.
 }
 \description{
-This function takes the results from either the \code{misread.qc} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} output, it shows the single point estimate for each bit.
+This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} or \code{misread.qc.DG} output, it shows the single point estimate for each bit.
 }
 \examples{
 codebook <- matrix(c(
@@ -32,10 +32,13 @@ STdata <- data.frame(
 )
 
 # Point estimates from a single misread.qc fit
-qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 plot_fr(qc)
 
 # Distribution across replicates from sim.benchmark
-bm <- sim.benchmark(STdata, codebook, n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20)
+bm <- sim.benchmark(
+  STdata, codebook,
+  n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE
+)
 plot_fr(bm)
 }

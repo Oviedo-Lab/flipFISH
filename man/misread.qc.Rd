@@ -16,7 +16,8 @@ misread.qc(
   maxHam = NULL,
   max_fs_bc = 40,
   fliprate_priors = list(),
-  weights = list()
+  weights = list(),
+  verbose = TRUE
 )
 }
 \arguments{
@@ -43,6 +44,8 @@ misread.qc(
 \item{fliprate_priors}{Structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}); see the "Flip-rate priors" section below for the full element list.}
 
 \item{weights}{List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.}
+
+\item{verbose}{Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.}
 }
 \value{
 A list giving:\itemize{
@@ -97,7 +100,7 @@ STdata <- data.frame(
   row.names = rownames(codebook)
 )
 
-qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 qc$fliprates
 qc$erctc_plus
 }

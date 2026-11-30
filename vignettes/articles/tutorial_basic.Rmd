@@ -1,46 +1,69 @@
 ---
 title: "Basic demo"
 author: "Michael Barkasi"
-date: "July 6, 2026 (v1.0)"
+date: "`r flipFISH:::.flipFISH_build_stamp('tutorial_basic')`"
 ---
 
 ```{r setup, include = FALSE}
 options(width = 10000)
 knitr::opts_chunk$set(class.output = "scroll-output", cache = TRUE)
-library(flipFISH)
 ```
 
-## Introduction 
+<h2>Introduction</h2>
 
-MERFISH (multiplexed error-robust fluorescence _in situ_ hybridization) is a popular technique for identifying the genomic species of mRNA molecules while they are still spatially embedded within their native biological context. Thus, as the below image shows, a slice of tissue containing many cells and preserving their spatial layout can be imaged while successive rounds of hybridizing probes fluoresce. 
+MERFISH (multiplexed error-robust fluorescence _in situ_ hybridization) is a popular technique for identifying the genomic species of mRNA molecules while they are still spatially embedded within their native biological context. Thus, as the below image shows, a slice of tissue containing many cells and preserving their spatial layout can be imaged while successive rounds of hybridizing probes fluoresce.
 
 <div class="figure">
   <img src="stack_0_1475_L1_truecolor.png" alt="True-color MERFISH image" width="90%">
   <p class="caption">True-color image of fluorescing probes bound to mRNA molecules in cortical cells, the raw data of spatial transcriptomics.</p>
 </div>
 
-After capturing the images and reidentifying the same spot over the many rounds of hybridization, a "barcode" can be read off each spot. These barcodes are a series of $1$s and $0$s, $1$ if the spot fluoresced in a given round, $0$ if not. Which probes are used and their order are, of course, not haphazard. Probes are selected so that mRNA molecules from genes of interest will exhibit a known barcode. These barcodes are stored in a _codebook_, i.e., a matrix with columns as bits ($1$ or $0$), rows as gene identities, and entries the value $1$ or $0$ according to whether an mRNA molecule of the gene represented by the row is expected to fluoresce in the hybridization round represented by the column. 
+After capturing the images and reidentifying the same spot over the many rounds of hybridization, a "barcode" can be read off each spot. These barcodes are a series of $1$s and $0$s, $1$ if the spot fluoresced in a given round, $0$ if not. Which probes are used and their order are, of course, not haphazard. Probes are selected so that mRNA molecules from genes of interest will exhibit a known barcode. These barcodes are stored in a _codebook_, i.e., a matrix with columns as bits ($1$ or $0$), rows as gene identities, and entries the value $1$ or $0$ according to whether an mRNA molecule of the gene represented by the row is expected to fluoresce in the hybridization round represented by the column.
 
-As the above image might suggest, reading bits correctly is nontrivial: background luminescence, scattered light, variation in probe luminance, and hybridization failures all contribute to _bit flips_. A $1\rightarrow 0$ bit flip happens when an mRNA molecule of species $g$ is expected (according to the code in the codebook and the underlying biology) to be read as a $1$, but is in fact read as a $0$. Conversely, a $0\rightarrow 1$ bit flip happens when the molecule is expected to be read as a $0$, but is read as a $1$. 
+As the above image might suggest, reading bits correctly is nontrivial: background luminescence, scattered light, variation in probe luminance, and hybridization failures all contribute to _bit flips_. A $1\rightarrow 0$ bit flip happens when an mRNA molecule of species $g$ is expected (according to the code in the codebook and the underlying biology) to be read as a $1$, but is in fact read as a $0$. Conversely, a $0\rightarrow 1$ bit flip happens when the molecule is expected to be read as a $0$, but is read as a $1$.
 
-Typically, MERFISH codebooks are constructed so that the Hamming distance between any two gene barcodes is at least four. That is, any two gene barcodes differ on at least four bits. This allows for probabilistic read correction: If a spot is, e.g., read as a barcode that's three off (i.e., three bit flips away from) the barcode for gene $g$ and more than three off the barcodes for all other genes $g'$, then it's likely that the spot is an mRNA molecule of species $g$. 
+Typically, MERFISH codebooks are constructed so that the Hamming distance between any two gene barcodes is at least four. That is, any two gene barcodes differ on at least four bits. This allows for probabilistic read correction: If a spot is, e.g., read as a barcode that's one off (i.e., one bit flip away from) the barcode for gene $g$ and more than one off the barcodes for all other genes $g'$, then it's likely that the spot is an mRNA molecule of species $g$.
 
-Of course, "likely" does not mean "guaranteed". It's been known since the introduction of MERFISH that long barcodes, i.e., those more than twenty bits, can be expected to have around half of spots decoded as the wrong mRNA species [(Moffitt and Zhuang 2016)](https://doi.org/10.1016/bs.mie.2016.03.020). These errors are not spread randomly. Some genes will have much higher error rates than others. The reason is that bit flips themselves are not random or uniform. The rate at which a bit flips from $1$ to $0$ or $0$ to $1$ depends on the bit, and whether a bit flips is not independent of whether other bits flip. There are bit-flip correlations. 
+Of course, "likely" does not mean "guaranteed". It's been known since the introduction of MERFISH that long barcodes, i.e., those more than twenty bits, can be expected to have around half of spots decoded as the wrong mRNA species [(Moffitt and Zhuang 2016)](https://doi.org/10.1016/bs.mie.2016.03.020). These errors are not spread randomly. Some genes will have much higher error rates than others. The reason is that bit flips themselves are not random or uniform. The rate at which a bit flips from $1$ to $0$ or $0$ to $1$ depends on the bit, and whether a bit flips is not independent of whether other bits flip. There are bit-flip correlations.
 
-The flipFISH package provides a tool for estimating bit flip rates and bit-flip correlations, and, in turn, the error rate. More specifically, it allows for estimating _positive predictive value_ (PPV). For a barcode $b$, let $k_{\mathrm{corrected}}(b)$ be the number of spots decoded as $b$ after error correction. Let $k_{\mathrm{corrected}}^{\checkmark}(b)$ be the number of "hits", i.e., the number of spots decoded as $b$ after error correction which are, in fact, of the gene species encoded by $b$. Then: 
+<div class="figure">
+  <img src="fig_decoding.png" alt="Schematic of barcode decoding, bit flips, and error correction" width="90%">
+  <p class="caption">Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. All four spots are molecules of gene A. Spot 1 is read correctly. Spot 2 has one bit flip and is corrected back to gene A. Spots 3 and 4 each have three bit flips, enough to land one bit off a different barcode, to which they are (wrongly) corrected.</p>
+</div>
+
+The figure above shows the three ways a spot can end up counted. For a barcode $b$:
+
+- The _read count_ $k_r(b)$ is the number of spots read as exactly $b$, before any error correction.
+- The _corrected count_ $k_c(b)$ is the number of spots labelled $b$ after error correction, i.e., those read as exactly $b$ plus those read as something else and corrected to $b$. This is the count reported by MERFISH preprocessing software.
+- The _hit count_ $k_h(b)$ is the number of spots labelled $b$ after error correction which are, in fact, of the gene species encoded by $b$.
+
+The flipFISH package provides a tool for estimating bit-flip rates and bit-flip correlations, and, in turn, the error rate. More specifically, it allows for estimating _positive predictive value_ (PPV), also known as _precision_:
 \begin{equation*}
-    \mathrm{PPV}(b) = 
+    \mathrm{PPV}(b) =
     \frac{
-        k_{\mathrm{corrected}}^{\checkmark}(b)
+        k_h(b)
     } {
-        k_{\mathrm{corrected}}(b)
+        k_c(b)
     }
 \end{equation*}
-The rest of this tutorial gives a basic overview of using flipFISH to calculate PPV. 
+That is, PPV tells us, for each barcode $b$, the proportion of spots decoded as $b$ which are in fact $b$. A second quantity, the _confidence ratio_ (CR), was proposed as a quality-control metric by the developers of MERFISH:
+\begin{equation*}
+    \mathrm{CR}(b) =
+    \frac{
+        k_r(b)
+    } {
+        k_c(b)
+    }
+\end{equation*}
+That is, CR tells us the proportion of spots decoded as $b$ which needed no correction. Unlike PPV, CR can be computed directly from the output of a MERFISH run (if the preprocessing software reports uncorrected counts), but it is PPV that says whether a barcode's count can be trusted. The rest of this tutorial gives a basic overview of using flipFISH to calculate PPV.
 
-## Data loading
+<h2>What flipFISH needs</h2>
 
-Grab MERSCOPE codebook. Must have row names in the first column giving species names. 
+flipFISH needs two things from a MERFISH run: the codebook, and three summary statistics for each barcode in it. It does not need the images, the spot table, or the cell-by-gene count matrix. It does need the run to have included _blank_ barcodes, i.e., barcodes in the codebook which were assigned to no gene. As no molecule can truly have a blank barcode, every spot decoded as a blank is a misread, and it's the pattern of counts across the blanks that carries most of the information about bit-flip rates.
+
+<h3>The codebook</h3>
+
+The package ships with the codebook from a MERFISH panel run on the Vizgen MERSCOPE platform. It's stored as a csv file, with barcode (gene or blank) names in the first column and one further column per bit:
 
 ```{r get_codebook}
 file_path <- system.file(
@@ -49,87 +72,389 @@ file_path <- system.file(
   package = "flipFISH"
 )
 codebook <- read.csv(file_path, row.names = 1)
+print(dim(codebook))
+print(codebook[c(1:3, 817:819), 1:12])
 ```
 
-Some text here. 
+The codebook has $28$ bits and $819$ barcodes. Blank barcodes must have "Blank" in their names, which is how flipFISH tells them apart from genes:
 
-```{r set_max_Hamming}
-max_correctable_Hamming_distance <- 3
+```{r count_blanks}
+blank_mask <- grepl("Blank", rownames(codebook))
+cat("Gene barcodes: ", sum(!blank_mask), "\nBlank barcodes:", sum(blank_mask))
 ```
 
-Get summary stats 
+Two properties of a codebook matter for what follows. The _Hamming weight_ of a barcode is its number of $1$s, and the _Hamming distance_ between two barcodes is the number of bits on which they differ.
 
-```{r make_count_data, eval = FALSE}
-data_path_cells <- "/Users/michaelbarkasi/projects_Oviedo_lab/_molecular_mechanisms_of_ACx_lateralization/data_ACx_cells"
-count_data <- wispack::make_count_data(
-  data_path = data_path_cells, 
-  remove_L1 = FALSE, 
-  ROIname              = "Primary auditory area",
-  ROI_only             = TRUE,
-  raw = TRUE,
-  drop_blanks = FALSE,
-  verbose = TRUE
-)
-count_data <- count_data$count_data
+```{r codebook_properties}
+cb <- as.matrix(codebook)
+# Hamming weight of each barcode
+print(table(rowSums(cb)))
+# Hamming distance between each pair of barcodes: number of 1s in one or the other, but not both
+shared_ones <- cb %*% t(cb)
+hamming     <- outer(rowSums(cb), rowSums(cb), "+") - 2 * shared_ones
+print(table(hamming[upper.tri(hamming)]))
 ```
 
-Now make summary stats, for each mouse 
+Every barcode in this codebook has exactly four $1$s, and every pair of barcodes differs on at least four bits. A consequence worth pausing on is that a barcode has twenty-four bits which can flip from $0$ to $1$, but only four which can flip from $1$ to $0$.
 
-```{r summary_stats, eval = FALSE}
+<h3>Summary statistics</h3>
+
+For each barcode, flipFISH needs a row of summary statistics with three named columns:
+
+- <span class = "code_variable">counts</span>: the total (corrected) count of the barcode, summed over all cells.
+- <span class = "code_variable">rates</span>: the mean count of the barcode per cell.
+- <span class = "code_variable">variance</span>: the variance of the barcode's count across cells.
+
+These are easily computed from a cell-by-barcode count matrix, so long as the blanks have not been dropped from it. For example, the following function will take such a matrix (or data frame) and return summary statistics in the format flipFISH expects. Here we try it on a small random matrix of counts for three genes and two blanks in a hundred cells:
+
+```{r summary_stats_function}
 # Extract summary statistics (mean, variance, summed counts) from data
-# ...  it will return a list holding two data.frames formatted like those imported below from the csv files
 summary_stats_from_data <- function(
-    obs_data         # data frame, columns as barcodes (genes or blanks), rows as cells, elements as spot counts
+    obs_data # matrix or data frame, columns as barcodes (genes or blanks), rows as cells, elements as spot counts
   ) {
-    
-    # Extract summary statistics
-    observed_rates         <- colMeans(obs_data)
-    observed_variance      <- rep(NA, length(observed_rates))
-    for (i in 1:length(observed_variance)) {
-      observed_variance[i] <- sd(obs_data[,i])^2
-    }
-    observed_counts        <- colSums(obs_data)
-    
-    # Collect summary stats
     data <- data.frame(
-      rates    = observed_rates,
-      variance = observed_variance,
-      counts   = observed_counts
+      rates    = colMeans(obs_data),
+      variance = apply(obs_data, 2, var),
+      counts   = colSums(obs_data)
     )
     rownames(data) <- colnames(obs_data)
-    
     return(data)
-    
   }
 
-mice <- unique(count_data$mouse)
-mice_masks <- lapply(mice, function(m) count_data$mouse == m)
-count_data <- count_data[,13:(ncol(count_data)-6)]
-summary_stats_data <- data.frame(gene = c(), mouse = c(), rates = c(), variance = c(), counts = c())
-for (i in seq_along(mice_masks)) {
-  ss <- summary_stats_from_data(count_data[mice_masks[[i]],])
-  ss <- cbind(mouse = i, ss)
-  ss <- cbind(gene = rownames(ss), ss)
-  summary_stats_data <- rbind(summary_stats_data, ss)
-}
-write.csv(
-  summary_stats_data,
-  file = "/Users/michaelbarkasi/projects_Oviedo_lab/R_packages/flipFISH/inst/extdata/summary_stats_ACx_all_mice.csv",
-  row.names = TRUE
+# Try it on random counts
+set.seed(123)
+toy_counts <- cbind(
+  GeneA   = rpois(100, 5),
+  GeneB   = rpois(100, 1),
+  GeneC   = rpois(100, 0.2),
+  Blank.1 = rpois(100, 0.05),
+  Blank.2 = rpois(100, 0.02)
 )
+print(summary_stats_from_data(toy_counts))
 ```
 
-```{r align_names}
+The package ships with summary statistics computed this way from five MERFISH runs, one per mouse, each on a horizontal brain slice from a mouse eighteen days old or younger. Only cells in the primary auditory cortex are included.
+
+```{r get_summary_stats}
 file_path <- system.file(
   "extdata",
-  "summary_stats_all_mice.csv",
+  "summary_stats_ACx_all_mice.csv",
   package = "flipFISH"
 )
 summary_stats_data <- read.csv(file_path, row.names = 1)
-
-m1_summary_stats <- summary_stats_data[summary_stats_data$mouse == 1,]
-rownames(codebook) <- gsub("-", ".", rownames(codebook))
-
+print(head(summary_stats_data))
 ```
 
-Now try new function. 
+We'll work with the first mouse. flipFISH expects the barcode names to be the row names of the summary statistics, so we set them from the <span class = "code_variable">gene</span> column and keep only the three columns needed:
+
+```{r subset_summary_stats}
+STdata <- summary_stats_data[summary_stats_data$mouse == 1, ]
+rownames(STdata) <- STdata$gene
+STdata <- STdata[, c("rates", "variance", "counts")]
+cat("Cells (approx.):", round(median(STdata$counts / STdata$rates)), "\nTotal spots:    ", sum(STdata$counts))
+```
+
+Every row name in the summary statistics must appear among the row names of the codebook. (The order of the rows does not matter; flipFISH aligns the two itself.) Here there is a snag of a kind that's common in practice. When barcode names were used as the column names of an R data frame, R replaced the hyphens in them with periods, so that, e.g., the codebook's "Blank-1" became "Blank.1" in the summary statistics. We make the same replacement in the codebook:
+
+```{r align_names}
+cat("Names matching before:", sum(rownames(STdata) %in% rownames(codebook)), "of", nrow(STdata))
+rownames(codebook) <- gsub("-", ".", rownames(codebook))
+cat("Names matching after: ", sum(rownames(STdata) %in% rownames(codebook)), "of", nrow(STdata))
+```
+
+Before fitting anything, it's worth looking at the problem. Here are the observed counts of all $819$ barcodes, sorted from largest to smallest, with blanks in red:
+
+```{r plot_raw_counts}
+library(ggplot2)
+raw_df <- data.frame(
+  count = STdata$counts,
+  type  = ifelse(grepl("Blank", rownames(STdata)), "Blank", "Gene")
+)
+raw_df      <- raw_df[order(raw_df$count, decreasing = TRUE), ]
+raw_df$rank <- seq_len(nrow(raw_df))
+ggplot(raw_df, aes(x = rank, y = count, color = type)) +
+  geom_point(size = 1) +
+  scale_y_log10() +
+  scale_color_manual(values = c("Gene" = "skyblue4", "Blank" = "red3")) +
+  labs(
+    title = "Observed counts, mouse 1",
+    x     = "Barcodes sorted by count",
+    y     = "Spot count",
+    color = "Barcode type"
+  ) +
+  theme_minimal() +
+  theme(
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+```
+
+```{r count_cutoff_numbers, echo = FALSE}
+is_blank      <- grepl("Blank", rownames(STdata))
+max_blank     <- max(STdata$counts[is_blank])
+n_below_max   <- sum(STdata$counts[!is_blank] <= max_blank)
+```
+
+Not one of these blank spots is real, and yet the most numerous blank has a count of `r format(max_blank, big.mark = ",")`, which is higher than the count of `r n_below_max` of the `r sum(!is_blank)` genes. A common form of quality control is to trust a gene's count only if it exceeds that of the most numerous blank. Here that would mean discarding `r round(100 * n_below_max / sum(!is_blank))`% of the panel. The question flipFISH is built to answer is whether that's necessary: a gene with a low count might still be decoded with high precision, and a gene with a high count might not be.
+
+<h2>Estimating PPV</h2>
+
+<h3>How many flips can the decoder correct?</h3>
+
+flipFISH needs to know one thing about how the run was decoded: the largest number of bit flips the decoder would correct, which it calls <span class = "code_variable">maxHam</span> (for "maximum Hamming distance"). A spot is corrected to barcode $b$ if what was read is within <span class = "code_variable">maxHam</span> bit flips of $b$ and of no other barcode in the codebook. A spot read as something within <span class = "code_variable">maxHam</span> flips of no barcode, or of more than one, is thrown out as undecodable.
+
+The decoders used with MERFISH correct single-bit errors, so for MERFISH data the right setting is:
+
+```{r set_max_Hamming}
+max_correctable_Hamming_distance <- 1
+```
+
+If <span class = "code_variable">maxHam</span> is left unspecified, flipFISH defaults to one less than the smallest Hamming distance between any two barcodes in the codebook, which is the most aggressive error correction a codebook can support (here, three). That default describes a hypothetical decoder, not the one that produced MERFISH counts, and it makes for much slower fits, as the number of misreads which could be corrected to each barcode grows quickly with <span class = "code_variable">maxHam</span>.
+
+<h3>Fitting the model</h3>
+
+The main function of the package is <span class = "function">misread.qc</span>. It searches for the bit-flip rates and bit-flip correlations under which the corrected counts expected for each barcode best match the corrected counts observed, where "best" means least mean squared log error (msle). There are a lot of these parameters: a $1\rightarrow 0$ and a $0\rightarrow 1$ flip rate for each of the $28$ bits, plus two correlations (one for when the first bit of the pair is truly $1$, one for when it's truly $0$) for each of the $378$ pairs of bits, for $1{,}568$ in all.
+
+```{r fit_model}
+library(flipFISH)
+qc <- misread.qc(
+  STdata   = STdata,
+  codebook = codebook,
+  maxHam   = max_correctable_Hamming_distance,
+  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5)
+)
+```
+
+The printed report shows what <span class = "function">misread.qc</span> did. It checked the codebook, built a table of every possible read which the decoder would correct to some barcode, and then ran the optimizer, reporting the msle every tenth time the optimizer improved it. The run ends either when the optimizer converges or when it hits its cap on the number of evaluations (<span class = "code_variable">maxeval</span>, by default $500$).
+
+A few arguments deserve comment:
+
+- <span class = "code_variable">weights</span> controls the objective function. Its element <span class = "code_variable">blank</span> sets how much more the count of a blank barcode matters to the fit than the count of a gene barcode. As blanks are both the cleanest signal of misreads and heavily outnumbered by genes, weighting them up is advisable. The elements <span class = "code_variable">prior</span> and <span class = "code_variable">dispersion</span> turn on two penalty terms which keep the flip rates and (especially) the bit-flip correlations from wandering far from plausible values without good reason. More on these [below](#adding-what-you-know-about-the-experiment), and in the [benchmarking tutorial](tutorial_benchmarks.html), which explains why they're needed and tests whether they help. All penalties are off by default.
+- <span class = "code_variable">n_forks</span> sets how many processes the computation is spread over. We left it unspecified, so (as the report shows) it defaulted to half the cores on the machine. Forking is not available on Windows, where this is always $1$.
+- <span class = "code_variable">max_flips</span> caps how many simultaneous bit flips the model bothers to consider when working out where the spots decoded as a barcode came from. The default of $6$ is a good trade-off for a codebook like this one; smaller values run faster but ignore some misreads.
+- <span class = "code_variable">verbose</span> can be set to <span class = "code_variable">FALSE</span> to silence the report.
+
+<h3>What comes back</h3>
+
+A list with four elements is returned:
+
+```{r results_names}
+print(names(qc))
+```
+
+The element of most interest is <span class = "code_variable">erctc_plus</span>, a data frame with one row per barcode:
+
+```{r results_table}
+print(head(qc$erctc_plus))
+```
+
+The first three columns are the _expected_ read count (<span class = "code_variable">erc</span>), corrected count (<span class = "code_variable">ecc</span>), and hit count (<span class = "code_variable">ehc</span>) of each barcode implied by the fitted flip rates and correlations. The next two are the confidence ratio (<span class = "code_variable">CR</span>) and positive predictive value (<span class = "code_variable">PPV</span>) computed from them. The last two give a 95% confidence interval for PPV. Note that the rows are not in the order of the input. Genes come first and blanks second, each sorted by decreasing count rate.
+
+The other three elements are <span class = "code_variable">STdata</span>, a data frame with the summary statistics used in the fit (in the same row order as <span class = "code_variable">erctc_plus</span>, with the barcode names in a column called <span class = "code_variable">species</span>); <span class = "code_variable">fliprates</span>, a named vector with the fitted parameters; and <span class = "code_variable">msle</span>, the final value of the objective function.
+
+<h2>Plotting the results</h2>
+
+flipFISH has three functions for plotting the results of <span class = "function">misread.qc</span>, each of which returns a ggplot object.
+
+<h3>Did the model fit?</h3>
+
+The first thing to check is whether the fitted model reproduces the data. The function <span class = "function">plot_counts</span> plots the corrected count the model expects for each barcode (light points) over the corrected count actually observed (dark points), with genes to the left of the dashed line and blanks to the right, each sorted by observed count:
+
+```{r plot_counts}
+plot_counts(qc) +
+  theme(
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+```
+
+```{r fit_quality, echo = FALSE}
+blank_rows  <- grepl("Blank", qc$STdata$species)
+cor_all     <- cor(log10(qc$STdata$count_observed + 1), log10(qc$erctc_plus$ecc + 1))
+cor_blanks  <- cor(log10(qc$STdata$count_observed[blank_rows] + 1), log10(qc$erctc_plus$ecc[blank_rows] + 1))
+```
+
+For the genes, expected and observed counts should track each other closely, and they do. That part comes nearly for free, as the model takes each gene's true count from its observed count. (Where a light point sits visibly above its dark one, most often among the least numerous genes, the model expects a good share of that barcode's count to be misreads of other genes on top of its own spots.) The blanks are the real test. The true count of every blank is zero, so the only way for the model to put counts on the blanks is through misreads of genes, and the only way for it to put the _right_ count on each individual blank is to have the flip rates about right. Here the model captures both the overall level of the blank counts and much of the variation between blanks (the correlation between expected and observed log counts is `r round(cor_blanks, 2)` among the blanks alone, and `r round(cor_all, 3)` over all barcodes). A fit in which the light and dark blank points formed two separate bands would not be worth interpreting. 
+
+<h3>Flip rates</h3>
+
+The function <span class = "function">plot_fr</span> plots the estimated flip rates for each bit, with $0\rightarrow 1$ flips in the top panel and $1\rightarrow 0$ flips in the bottom panel:
+
+```{r plot_fr}
+plot_fr(qc) +
+  theme(
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+```
+
+```{r fr_numbers, echo = FALSE}
+fr     <- qc$fliprates
+rate10 <- fr[grepl("rate10", names(fr))]
+rate01 <- fr[grepl("rate01", names(fr))]
+```
+
+The estimates vary a good deal from bit to bit, which is the reason misreads are not spread evenly over the gene panel. They can be pulled out of the results by name:
+
+```{r extract_fr}
+fr     <- qc$fliprates
+rate10 <- fr[grepl("rate10", names(fr))]
+rate01 <- fr[grepl("rate01", names(fr))]
+cat(
+  "Mean 1>0 flip rate:", round(mean(rate10), 3),
+  "\nMean 0>1 flip rate:", round(mean(rate01), 3)
+)
+```
+
+It's important to understand what these numbers are. They are the flip rates which, _if bit flips of true transcripts were the only source of misreads_, would produce blank counts like those observed. Blank counts may well have other sources (e.g., autofluorescent debris or off-target probe binding which happens to form a valid barcode), in which case the fitted flip rates will overstate the true rate at which the bits of a real transcript are misread. For the purpose of estimating PPV this matters less than one might think, since what PPV depends on is how many spots land on each barcode by mistake, however they got there. But the flip rates should be read as effective values, not as a direct measurement of the imaging chemistry.
+
+<h3>Precision</h3>
+
+Finally, <span class = "function">plot_PPV</span> plots the estimated PPV of each gene barcode, sorted from highest to lowest, with its 95% confidence interval. (Blanks are left out, as their PPV is zero by definition.)
+
+```{r plot_PPV}
+plot_PPV(qc) +
+  theme(
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+```
+
+```{r ppv_numbers, echo = FALSE}
+ppv_tab   <- qc$erctc_plus[!grepl("Blank", rownames(qc$erctc_plus)), ]
+n_genes   <- nrow(ppv_tab)
+n_above   <- sum(ppv_tab$PPV > 0.8)
+n_good    <- sum(ppv_tab$PPV_lower > 0.8)
+ci_width  <- median(ppv_tab$PPV_upper - ppv_tab$PPV_lower)
+```
+
+The dashed red line marks a cutoff for acceptable precision, by default $0.8$ and adjustable through the argument <span class = "code_variable">min_PPV</span>. Barcodes are colored blue if their entire confidence interval sits above the cutoff. In this run, `r n_above` of the `r n_genes` genes have an estimated PPV above $0.8$, and `r n_good` have a confidence interval entirely above it.
+
+A word on those intervals, which are wide. They are computed by the delta method: the uncertainty in the fitted parameters is approximated from the curvature of the objective function at the optimum and then propagated through to PPV. With more parameters than barcodes, much of the parameter space is not constrained by the data at all, and flipFISH errs deliberately on the side of caution in the directions which are. In [simulations where the true PPV is known](tutorial_benchmarks.html), the intervals contain the truth essentially every time and are several times wider than they would need to be to do so 95% of the time. So they should be read as conservative: a barcode colored blue is one whose precision the model is confident about even on pessimistic assumptions, while a barcode colored black with a high estimate is not thereby a bad one. The point estimates are the better guide to the typical case, and the width of an interval a guide to how fragile that barcode's estimate is compared with the others. 
+
+<h2>Using PPV for quality control</h2>
+
+The estimates can be extracted from <span class = "code_variable">erctc_plus</span> for use in downstream analysis. Here are the ten genes with the lowest estimated PPV, alongside their observed counts:
+
+```{r lowest_ppv}
+results <- data.frame(
+  count = qc$STdata$count_observed,
+  round(qc$erctc_plus[, c("CR", "PPV", "PPV_lower", "PPV_upper")], 3),
+  row.names = qc$STdata$species
+)
+gene_results <- results[!grepl("Blank", rownames(results)), ]
+print(head(gene_results[order(gene_results$PPV), ], 10))
+```
+
+How do these estimates compare with the usual quality control by count cutoff? Recall that the most numerous blank had a higher count than `r n_below_max` of the genes. Let's cross-tabulate the two criteria, i.e., whether a gene's count exceeds that of the most numerous blank and whether its estimated PPV exceeds $0.8$:
+
+```{r compare_cutoffs}
+max_blank_count <- max(results$count[grepl("Blank", rownames(results))])
+print(table(
+  "Count above max blank" = gene_results$count > max_blank_count,
+  "PPV above 0.8"         = gene_results$PPV > 0.8
+))
+```
+
+```{r compare_cutoffs_numbers, echo = FALSE}
+ct         <- table(gene_results$count > max_blank_count, gene_results$PPV > 0.8)
+n_rescued  <- ct["FALSE", "TRUE"]
+n_fail_cut <- sum(ct["FALSE", ])
+n_caught   <- ct["TRUE", "FALSE"]
+n_pass_cut <- sum(ct["TRUE", ])
+```
+
+The two criteria disagree in both directions. Of the `r n_fail_cut` genes which the count cutoff would discard, `r n_rescued` have an estimated PPV above $0.8$. And of the `r n_pass_cut` genes which the count cutoff would keep, `r n_caught` have an estimated PPV at or below $0.8$. The reason is visible if PPV is plotted against count:
+
+```{r plot_ppv_vs_count}
+ggplot(gene_results, aes(x = count, y = PPV)) +
+  geom_point(size = 1, alpha = 0.6, color = "skyblue4") +
+  geom_vline(xintercept = max_blank_count, linetype = "dashed") +
+  geom_hline(yintercept = 0.8, linetype = "dashed", color = "red") +
+  scale_x_log10() +
+  labs(
+    title = "Estimated PPV vs observed count, gene barcodes",
+    x     = "Observed count (dashed line: most numerous blank)",
+    y     = "Estimated PPV"
+  ) +
+  theme_minimal() +
+  theme(
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+```
+
+Precision rises with count, as it must: the more true spots a barcode has, the less a given number of misreads landing on it matters. To that extent, a count cutoff is a sound idea. But two things are missing from it. First, the count of the most numerous blank is not tied to any particular level of precision, and where the line falls is an accident of which blank happened to attract the most misreads. Here it happens to fall near a PPV of $0.8$; in another run it might not. Second, at any given count there is a spread of PPV values, because how many misreads land on a barcode depends on which bits it has set and which other barcodes sit nearby in the codebook. A single count cutoff cannot capture that; a per-barcode estimate of PPV can. 
+
+<h2>Adding what you know about the experiment</h2>
+
+The bits of a MERFISH barcode are not imaged one at a time. On the MERSCOPE, each round of imaging reads three bits, one in each of three color channels. Bits which share an imaging round, or share a color channel, are natural candidates for correlated flips, while bits which share neither are not. If this organization is known, it can be given to <span class = "function">misread.qc</span> through the argument <span class = "code_variable">bit_org</span>, a data frame with one row per bit and columns <span class = "code_variable">imagingRound</span> and <span class = "code_variable">color</span>. The package ships with this table for the demo codebook:
+
+```{r get_bit_org}
+file_path <- system.file(
+  "extdata",
+  "bit_organization.csv",
+  package = "flipFISH"
+)
+bit_org <- read.csv(file_path)
+bit_org <- bit_org[order(bit_org$bitNumber), ]
+print(head(bit_org, 7))
+```
+
+When <span class = "code_variable">bit_org</span> is supplied, the prior on bit-flip correlations becomes tiered. Recall that setting <span class = "code_variable">weights\$prior</span> above zero penalizes the fit for moving a parameter away from its expected value, in proportion to how many standard deviations away it moves. Without <span class = "code_variable">bit_org</span>, the correlation for every pair of bits has the same prior standard deviation. With it, pairs sharing an imaging round get a wide prior (free to move), pairs sharing only a color channel get a narrower one, and all other pairs are held close to zero. The function which builds the tiers, <span class = "function">build_corr_priors</span>, is called automatically by <span class = "function">misread.qc</span>, but can also be called directly to see what it does:
+
+```{r build_priors}
+priors <- build_corr_priors(bit_org = bit_org)
+print(table("Prior sd, by bit pair" = priors$sdcorr_pairs))
+```
+
+```{r tier_numbers, echo = FALSE}
+tiers <- table(priors$sdcorr_pairs)
+```
+
+Of the $378$ pairs of bits, `r tiers[["0.2"]]` share an imaging round, `r tiers[["0.1"]]` share a color channel only, and the remaining `r tiers[["0.01"]]` share neither. The standard deviations of the three tiers ($0.2$, $0.1$, and $0.01$ by default), along with the expected values and standard deviations of the flip rates themselves, can be changed through the argument <span class = "code_variable">fliprate_priors</span>; see the documentation of <span class = "function">misread.qc</span> for the full list. Let's refit with the tiered prior:
+
+```{r fit_model_tiered}
+qc_tiered <- misread.qc(
+  STdata   = STdata,
+  codebook = codebook,
+  bit_org  = bit_org,
+  maxHam   = max_correctable_Hamming_distance,
+  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5),
+  verbose  = FALSE
+)
+```
+
+How much difference did it make to the estimates of PPV?
+
+```{r compare_tiered}
+ppv_compare <- data.frame(
+  uniform = qc$erctc_plus$PPV,
+  tiered  = qc_tiered$erctc_plus[rownames(qc$erctc_plus), "PPV"]
+)[!grepl("Blank", rownames(qc$erctc_plus)), ]
+ggplot(ppv_compare, aes(x = uniform, y = tiered)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(size = 1, alpha = 0.6, color = "skyblue4") +
+  labs(
+    title = "Estimated PPV under two priors on bit-flip correlations",
+    x     = "PPV, uniform prior",
+    y     = "PPV, tiered prior (from bit_org)"
+  ) +
+  theme_minimal() +
+  theme(
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+cat("Correlation between the two sets of estimates:", round(cor(ppv_compare$uniform, ppv_compare$tiered), 3))
+```
+
+```{r compare_tiered_numbers, echo = FALSE}
+cor_tiered <- cor(ppv_compare$uniform, ppv_compare$tiered)
+mad_tiered <- mean(abs(ppv_compare$uniform - ppv_compare$tiered))
+```
+
+The two sets of estimates are nearly identical, with a mean absolute difference of `r round(mad_tiered, 3)`. This is typical, and reassuring: estimates of PPV are driven mostly by the flip rates, which the data pin down well, and much less by the bit-flip correlations, which they do not. The [benchmarking tutorial](tutorial_benchmarks.html) makes that claim precise, using simulations in which the true values are known.
+
+<h2>Where to go next</h2>
+
+This tutorial used <span class = "function">misread.qc</span>, which computes expected counts analytically. The package has a second, independent method for estimating the same quantities by stochastic simulation, <span class = "function">misread.qc.DG</span>. The [next tutorial](tutorial_methods.html) explains the mathematics of both and compares them. The [tutorial after that](tutorial_benchmarks.html) tests <span class = "function">misread.qc</span> against simulated data with known flip rates.

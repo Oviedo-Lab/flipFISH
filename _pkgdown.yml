@@ -18,19 +18,48 @@ navbar:
     github:
       icon: fab fa-github
       href: https://github.com/Oviedo-Lab/flipFISH
+      aria-label: GitHub
 
 articles:
 - title: Installation
   navbar: Installation
   contents:
-  - install
+  - articles/install
+  - articles/release_notes
 
 - title: Tutorials
   navbar: Tutorials
-  contents: 
-  - tutorial_basic
+  contents:
+  - articles/tutorial_basic
+  - articles/tutorial_methods
+  - articles/tutorial_benchmarks
 
 - title: Legal
   navbar: Legal
   contents:
-  - license
+  - articles/license
+
+reference:
+- title: Estimating precision
+  navbar: Main
+  contents:
+  - misread.qc
+  - misread.qc.DG
+
+- title: Priors
+  navbar: Priors
+  contents:
+  - build_corr_priors
+
+- title: Plotting functions
+  navbar: Plotting functions
+  contents:
+  - plot_PPV
+  - plot_counts
+  - plot_fr
+  - plot_MCMCsteps
+
+- title: Benchmarking functions
+  navbar: Benchmarking functions
+  contents:
+  - sim.benchmark

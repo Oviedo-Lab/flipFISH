@@ -106,7 +106,10 @@ test_that("misread.qc.DG runs end-to-end on a small subset of the bundled legacy
   )
 
   expect_type(res, "list")
-  expect_named(res, c("STdata", "fliprates", "erctc_plus", "msle", "PPV_by_step"))
+  expect_named(res, c(
+    "STdata", "fliprates", "erctc_plus", "msle", "PPV_by_step",
+    "rate10_mean_by_step", "rate01_mean_by_step", "settings"
+  ))
 
   n_steps <- 1 + 2 + 2
   expect_equal(nrow(res$STdata), 6) # 3 genes + 3 blanks, echoing the (reordered) input

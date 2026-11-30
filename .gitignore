@@ -13,3 +13,7 @@ src/.DS_Store
 *.tar.gz
 vignettes/*_cache/
 vignettes/articles/*_cache/
+README_cache/
+README_files/
+README.html
+Rplots.pdf

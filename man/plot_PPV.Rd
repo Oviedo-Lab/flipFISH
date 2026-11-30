@@ -2,20 +2,20 @@
 % Please edit documentation in R/main.R
 \name{plot_PPV}
 \alias{plot_PPV}
-\title{Plot estimated PPV by barcode from \code{misread.qc} results}
+\title{Plot estimated PPV by barcode from \code{misread.qc} or \code{misread.qc.DG} results}
 \usage{
 plot_PPV(qc, min_PPV = 0.8)
 }
 \arguments{
-\item{qc}{List, results from misread.qc function.}
+\item{qc}{List, results from the \code{misread.qc} or \code{misread.qc.DG} function.}
 
 \item{min_PPV}{Numeric, PPV cutoff for "good" barcodes, defaults to 0.8.}
 }
 \value{
-ggplot object showing estimated PPV, with its 95\% confidence interval, for each barcode with cutoff.
+ggplot object showing estimated PPV, with its 95\% confidence interval, for each gene barcode with cutoff.
 }
 \description{
-This function takes the results from the misread.qc function and makes a plot of the estimated positive predictive value (PPV) for each barcode, along with its 95\% confidence interval (\code{PPV_lower}/\code{PPV_upper} from \code{erctc_plus}) shown as error bars. Barcodes are sorted by PPV value, in decreasing order, and a dashed red line indicates the minimum PPV cutoff for "good" barcodes. Barcodes above the cutoff are colored blue, while those that are not are colored black.
+This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function and makes a plot of the estimated positive predictive value (PPV) for each gene barcode, along with its 95\% confidence interval (\code{PPV_lower}/\code{PPV_upper} from \code{erctc_plus}) shown as error bars. Blank barcodes, which have a PPV of zero by construction, are not shown. Barcodes are sorted by the lower bound of their confidence interval, in decreasing order, and a dashed red line indicates the minimum PPV cutoff for "good" barcodes. Barcodes whose entire confidence interval sits above the cutoff are colored blue, while those that do not are colored black.
 }
 \examples{
 codebook <- matrix(c(
@@ -33,6 +33,6 @@ STdata <- data.frame(
   row.names = rownames(codebook)
 )
 
-qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 plot_PPV(qc)
 }

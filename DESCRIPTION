@@ -3,12 +3,23 @@ Type: Package
 Title: Performs Barcode-Decoding Quality Control for FISH-Based Spatial Transcriptomic Runs
 Version: 1.0
 Authors@R: person(given = "Michael", family = "Barkasi", role = c("aut", "cre", "cph"), email = "barkasi@wustl.edu")
-Description: Tools for estimating the proportion of barcodes correctly decoded (i.e., "precision") in FISH-based spatial transcriptomics runs, via estimating bit-flip rates using blank counts, conditional probabilities, and dichotomized Gaussians.
+Description: Tools for estimating the proportion of barcodes correctly decoded
+    (i.e., "precision", or positive predictive value) in spatial transcriptomics
+    runs based on multiplexed fluorescence in situ hybridization (FISH), such
+    as multiplexed error-robust FISH. Bit-flip rates and bit-flip correlations
+    are estimated from the observed counts of gene and blank barcodes, using
+    either an analytical conditional probability model fit by gradient descent
+    or a stochastic simulation of spot decoding with dichotomized Gaussians fit
+    by Markov chain Monte Carlo simulated annealing. Quality control based on
+    barcode misreads is described in Moffitt et al. (2016)
+    <doi:10.1016/bs.mie.2016.03.020>.
+URL: https://oviedolab.org/flipFISH/, https://github.com/Oviedo-Lab/flipFISH
+BugReports: https://github.com/Oviedo-Lab/flipFISH/issues
 License: GPL-3
 Encoding: UTF-8
 Suggests: testthat (>= 3.0.0), mvtnorm, Matrix
 Config/testthat/edition: 3
-Imports: Rcpp (>= 1.0.13), parallel, nloptr
+Imports: Rcpp (>= 1.0.13), parallel, nloptr, utils
 LinkingTo: Rcpp, RcppEigen, BH, nloptr
 Depends: ggplot2
 Config/roxygen2/version: 8.1.1

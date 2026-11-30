@@ -2,16 +2,21 @@
 
 ## Authors
 
-- **Michael Barkasi**. Maintainer.
+- **Michael Barkasi**. Author, maintainer, copyright holder.
 
 ## Citation
 
-Barkasi M (2026). *flipFISH: Performs barcode-decoding quality control
-for FISH-based spatial transcriptomic runs*. R package version 1.0.
+Source:
+[`DESCRIPTION`](https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/DESCRIPTION)
+
+Barkasi M (2026). *flipFISH: Performs Barcode-Decoding Quality Control
+for FISH-Based Spatial Transcriptomic Runs*. R package version 1.0,
+<https://oviedolab.org/flipFISH/>.
 
     @Manual{,
-      title = {flipFISH: Performs barcode-decoding quality control for FISH-based spatial transcriptomic runs},
+      title = {flipFISH: Performs Barcode-Decoding Quality Control for FISH-Based Spatial Transcriptomic Runs},
       author = {Michael Barkasi},
       year = {2026},
       note = {R package version 1.0},
+      url = {https://oviedolab.org/flipFISH/},
     }

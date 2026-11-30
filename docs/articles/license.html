@@ -8,8 +8,8 @@
 <title>Dependency licenses • flipFISH</title>
 <!-- katex math --><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script src="../katex-auto.js"></script><script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<link href="../deps/bootstrap-5.3.1/bootstrap.min.css" rel="stylesheet">
-<script src="../deps/bootstrap-5.3.1/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
+<link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
+<script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
 <meta property="og:title" content="Dependency licenses">
@@ -39,9 +39,12 @@
 <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Installation</h6></li>
     <li><a class="dropdown-item" href="../articles/install.html">Installation instructions</a></li>
+    <li><a class="dropdown-item" href="../articles/release_notes.html">Release Notes</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Tutorials</h6></li>
     <li><a class="dropdown-item" href="../articles/tutorial_basic.html">Basic demo</a></li>
+    <li><a class="dropdown-item" href="../articles/tutorial_methods.html">Simulation versus conditional probabilities</a></li>
+    <li><a class="dropdown-item" href="../articles/tutorial_benchmarks.html">Benchmarking against ground truth</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Legal</h6></li>
     <li><a class="dropdown-item" href="../articles/license.html">Dependency licenses</a></li>
@@ -52,7 +55,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Oviedo-Lab/flipFISH"><span class="fa fab fa-github"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Oviedo-Lab/flipFISH" aria-label="GitHub"><span class="fa fab fa-github"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -78,9 +81,9 @@
                         <h4 data-toc-skip class="author">Michael
 Barkasi</h4>
             
-            <h4 data-toc-skip class="date">July 6, 2026 (v1.0)</h4>
+            <h4 data-toc-skip class="date">October 13, 2026 (v1.0)</h4>
       
-
+      <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/license.Rmd" class="external-link"><code>vignettes/articles/license.Rmd</code></a></small>
       <div class="d-none name"><code>license.Rmd</code></div>
     </div>
 
@@ -88,6 +91,20 @@ Barkasi</h4>
     
 <p>This package uses code from the following packages, which are
 distributed under the licenses listed below.</p>
+<ul>
+<li>Updated October 13, 2026, by Claude Sonnet 5; checked by MB.</li>
+<li>Updated October 16, 2026, by Claude Sonnet 5, to add BH (new
+LinkingTo dependency), and to add parallel and mvtnorm, both already in
+use (parallel in R/main.R and R/dg_legacy.R; mvtnorm in tests/testthat/)
+but missing from this file until now; checked by MB</li>
+<li>Updated October 27, 2026, by Claude Sonnet 5: switched the NLopt
+dependency from the system library to the nloptr package (new
+LinkingTo/Imports dependency, entry added below); removed MASS,
+gridExtra, grid, and dplyr (declared dependencies that turned out not to
+be used anywhere in the current code); and reclassified Matrix as a
+test-only dependency (used only in tests/testthat/test-nearPD.R, like
+mvtnorm) rather than a runtime one.</li>
+</ul>
 <h1>
 Rcpp
 </h1>
@@ -104,6 +121,14 @@ talents to help make Eigen successful.</p>
 <p><a href="https://eigen.tuxfamily.org/" class="external-link uri">https://eigen.tuxfamily.org/</a><br><a href="https://gitlab.com/libeigen/eigen" class="external-link uri">https://gitlab.com/libeigen/eigen</a></p>
 <p>MPL2 (Mozilla Public License)<br><a href="https://www.mozilla.org/en-US/MPL/2.0/FAQ/" class="external-link uri">https://www.mozilla.org/en-US/MPL/2.0/FAQ/</a></p>
 <h1>
+BH
+</h1>
+<p>by: Dirk Eddelbuettel, John W. Emerson, and Michael J. Kane
+(packaging the Boost C++ libraries’ header files for use via
+LinkingTo)</p>
+<p><a href="https://cran.r-project.org/web/packages/BH/index.html" class="external-link uri">https://cran.r-project.org/web/packages/BH/index.html</a><br><a href="https://github.com/eddelbuettel/bh" class="external-link uri">https://github.com/eddelbuettel/bh</a></p>
+<p>Boost Software License 1.0 (BSL-1.0)<br><a href="https://www.boost.org/LICENSE_1_0.txt" class="external-link uri">https://www.boost.org/LICENSE_1_0.txt</a></p>
+<h1>
 nlopt
 </h1>
 <p>Steven G. Johnson<br>
@@ -111,11 +136,44 @@ The NLopt nonlinear-optimization package</p>
 <p><a href="http://github.com/stevengj/nlopt" class="external-link uri">http://github.com/stevengj/nlopt</a><br><a href="https://nlopt.readthedocs.io/en/latest/" class="external-link uri">https://nlopt.readthedocs.io/en/latest/</a></p>
 <p>GNU Lesser General Public License (LGPL)<br><a href="https://nlopt.readthedocs.io/en/latest/NLopt_License_and_Copyright/" class="external-link uri">https://nlopt.readthedocs.io/en/latest/NLopt_License_and_Copyright/</a></p>
 <h1>
+nloptr
+</h1>
+<p>by: Jelmer Ypma, Steven G. Johnson (author of the NLopt C library
+above), Aymeric Stamm, and contributors (R interface to NLopt; this
+package links against nloptr’s bundled NLopt build rather than a system
+library, via LinkingTo)</p>
+<p><a href="https://cran.r-project.org/web/packages/nloptr/index.html" class="external-link uri">https://cran.r-project.org/web/packages/nloptr/index.html</a><br><a href="https://github.com/astamm/nloptr" class="external-link uri">https://github.com/astamm/nloptr</a></p>
+<p>LGPL (&gt;= 3)<br><a href="https://www.r-project.org/Licenses/LGPL-3" class="external-link uri">https://www.r-project.org/Licenses/LGPL-3</a></p>
+<h1>
 ggplot2
 </h1>
 <p>by: ggplot2 core developer team</p>
 <p><a href="https://ggplot2.tidyverse.org/" class="external-link uri">https://ggplot2.tidyverse.org/</a></p>
 <p>The MIT license<br><a href="https://github.com/tidyverse/ggplot2" class="external-link uri">https://github.com/tidyverse/ggplot2</a></p>
+<h1>
+Matrix
+</h1>
+<p>by: Douglas Bates, Martin Maechler, and Mikael Jagan (test-only
+dependency, via Suggests – not used by the package itself at runtime,
+only in tests/testthat/test-nearPD.R as a reference implementation to
+check against)</p>
+<p><a href="https://cran.r-project.org/web/packages/Matrix/index.html" class="external-link uri">https://cran.r-project.org/web/packages/Matrix/index.html</a><br><a href="https://codeberg.org/jaganmn/Matrix" class="external-link uri">https://codeberg.org/jaganmn/Matrix</a></p>
+<p>GPL (&gt;= 2) | file LICENCE<br><a href="https://www.r-project.org/Licenses/GPL-2" class="external-link uri">https://www.r-project.org/Licenses/GPL-2</a></p>
+<h1>
+parallel
+</h1>
+<p>by: R Core Team (part of the base R distribution)</p>
+<p><a href="https://stat.ethz.ch/R-manual/R-devel/library/parallel/html/00Index.html" class="external-link uri">https://stat.ethz.ch/R-manual/R-devel/library/parallel/html/00Index.html</a></p>
+<p>Part of R – GPL-2 | GPL-3<br><a href="https://www.r-project.org/Licenses/" class="external-link uri">https://www.r-project.org/Licenses/</a></p>
+<h1>
+mvtnorm
+</h1>
+<p>by: Alan Genz, Frank Bretz, Tetsuhisa Miwa, Xuefei Mi, Friedrich
+Leisch, Fabian Scheipl, Bjoern Bornkamp, Martin Maechler, and Torsten
+Hothorn (test-only dependency, via Suggests – not used by the package
+itself at runtime)</p>
+<p><a href="https://cran.r-project.org/web/packages/mvtnorm/index.html" class="external-link uri">https://cran.r-project.org/web/packages/mvtnorm/index.html</a><br><a href="https://codeberg.org/thothorn/mvtnorm" class="external-link uri">https://codeberg.org/thothorn/mvtnorm</a></p>
+<p>GPL-2<br><a href="https://www.r-project.org/Licenses/GPL-2" class="external-link uri">https://www.r-project.org/Licenses/GPL-2</a></p>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
 </div>
@@ -127,7 +185,7 @@ ggplot2
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.1.</p>
 </div>
 
     </footer>

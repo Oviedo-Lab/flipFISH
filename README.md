@@ -1,4 +1,111 @@
-# flipFISH
-Performs barcode-decoding quality control for FISH-based spatial transcriptomic runs.
 
-It's been known since the introduction of MERFISH that long barcodes, i.e., those more than twenty bits, can be expected to have around half of spots decoded as the wrong mRNA species [(Moffitt and Zhuang 2016)](https://doi.org/10.1016/bs.mie.2016.03.020).
+<!-- README.md is generated from README.Rmd. Please edit that file -->
+
+# flipFISH: An R package for barcode-decoding quality control in FISH-based spatial transcriptomics
+
+Michael Barkasi
+
+November 30, 2026 (v1.0)
+
+## Introduction
+
+flipFISH is an R package for estimating how many of the spots decoded in a FISH-based spatial transcriptomics run, such as a MERFISH run, were decoded as the right gene.
+
+<div class="figure">
+
+<img src="man/figures/stack_0_1475_L1_truecolor.png" alt="True-color MERFISH image" width="90%">
+<p class="caption">
+
+True-color image of fluorescing probes bound to mRNA molecules in cortical cells, the raw data of spatial transcriptomics.
+</p>
+
+</div>
+
+In MERFISH (multiplexed error-robust fluorescence *in situ* hybridization), the gene of an mRNA molecule is identified by imaging the molecule over many rounds of hybridization and reading off whether it fluoresced in each one. The result is a *barcode*, a series of 1s and 0s, and each gene in the panel is assigned its own barcode in a *codebook*. Reading a bit correctly is nontrivial: background luminescence, scattered light, variation in probe luminance, and hybridization failures all contribute to *bit flips*, a 1 read as a 0 or a 0 read as a 1. MERFISH codebooks are built so that any two barcodes differ on several bits (typically at least four), which allows a spot read one bit off a barcode to be corrected to that barcode. But correction is probabilistic. With enough flips, a molecule of one gene is read as, or corrected to, the barcode of another.
+
+<div class="figure">
+
+<img src="man/figures/fig_decoding.png" alt="Schematic of barcode decoding, bit flips, and error correction" width="90%">
+<p class="caption">
+
+Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. All four spots are molecules of gene A. A spot counts toward a barcode's *read count* if it's read as that barcode exactly, toward its *corrected count* if it's read as that barcode or corrected to it, and toward its *hit count* if, in addition, it really is a molecule of that barcode's gene.
+</p>
+
+</div>
+
+It's been known since the introduction of MERFISH that long barcodes, i.e., those more than twenty bits, can be expected to have around half of spots decoded as the wrong mRNA species [(Moffitt and Zhuang 2016)](https://doi.org/10.1016/bs.mie.2016.03.020). These errors are not spread evenly over the gene panel. The rate at which a bit flips depends on the bit, and whether a bit flips is not independent of whether other bits flip, so some barcodes attract far more misreads than others. The standard defense is to include *blank* barcodes in the codebook, i.e., barcodes assigned to no gene, and trust the count for a gene only if it exceeds some cutoff set by the blank counts. This is indirect. When deciding whether to trust the count for a barcode $b$, what one wants to know is the barcode's *precision*, or *positive predictive value* (PPV): the proportion of spots decoded as $b$ which really are $b$,
+
+$$\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}$$
+
+for $k_c(b)$ the corrected count of $b$ and $k_h(b)$ its hit count.
+
+flipFISH estimates PPV directly, for every barcode, from nothing more than the codebook and three summary statistics per barcode: its total count, its mean count per cell, and the variance of its count across cells. It does so by estimating the bit-flip rates and bit-flip correlations which best explain the observed counts, the blank counts especially, and then working out what those flip rates imply about where the spots decoded as each barcode came from. Two mathematically independent methods are provided:
+
+1.  <span class="function">misread.qc</span> uses an analytical conditional probability model, which computes the expected read, corrected, and hit count of every barcode as an explicit function of the flip rates and correlations, fit by gradient descent (L-BFGS). This is the faster method and the one recommended for routine use.
+2.  <span class="function">misread.qc.DG</span> uses a stochastic simulation of spot decoding, in which the luminance of each bit of each spot is drawn from a correlated Gaussian distribution and thresholded ("dichotomized") into a 1 or a 0, fit by Markov chain Monte Carlo simulated annealing.
+
+A third function, <span class="function">sim.benchmark</span>, checks how well the first method recovers known flip rates and PPV values, for a given data set and codebook, by simulating data from stipulated values and fitting it.
+
+## Quick start
+
+The package ships with a 28-bit MERFISH codebook (721 genes and 98 blanks) and summary statistics from five runs on mouse auditory cortex. The following code estimates PPV for every gene barcode in the first run:
+
+``` r
+# Load flipFISH
+library(flipFISH)
+
+# Load demo codebook: one row per barcode, one column per bit
+codebook <- read.csv(
+  system.file("extdata", "codebook_obs.csv", package = "flipFISH"),
+  row.names = 1
+)
+rownames(codebook) <- gsub("-", ".", rownames(codebook))
+
+# Load demo summary statistics: one row per barcode, with columns
+#   "rates" (mean count per cell), "variance" (across cells), and "counts" (total)
+summary_stats <- read.csv(
+  system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"),
+  row.names = 1
+)
+STdata <- summary_stats[summary_stats$mouse == 1, ]
+rownames(STdata) <- STdata$gene
+STdata <- STdata[, c("rates", "variance", "counts")]
+
+# Estimate flip rates and PPV
+qc <- misread.qc(
+  STdata, codebook,
+  maxHam  = 1,                                             # decoder corrects single-bit errors
+  weights = list(blank = 10, prior = 0.5, dispersion = 0.5)
+)
+
+# View estimated counts, confidence ratio, and PPV for each barcode
+View(qc$erctc_plus)
+
+# Plot results
+plot_counts(qc) # how well does the fitted model reproduce the observed counts?
+plot_fr(qc)     # estimated flip rates, by bit
+plot_PPV(qc)    # estimated PPV, by gene barcode
+```
+
+The only requirements on the input are that the row names of the summary statistics match row names of the codebook, and that blank barcodes have "Blank" in their name.
+
+<div class="figure">
+
+<img src="man/figures/fig_PPV_vs_count.png" alt="Estimated PPV against observed count for each gene barcode" width="90%">
+<p class="caption">
+
+Estimated PPV against observed count for each of the 721 gene barcodes in the demo run. A common form of quality control keeps only the genes whose count exceeds that of the most numerous blank (vertical dashed line). Precision rises with count, but the count cutoff is not tied to any particular level of precision (horizontal dashed line, 0.8), and genes with similar counts can differ considerably in how precisely they are decoded.
+</p>
+
+</div>
+
+The tutorials provide more detailed walkthroughs of the package and its options:
+
+1.  [*Basic demo:*](https://oviedolab.org/flipFISH/articles/tutorial_basic.html) Introduction to the problem of barcode misreads, and a walkthrough of estimating PPV from a real MERFISH run with <span class="function">misread.qc</span>, including how to prepare the input and how to make and interpret the package's plots.
+2.  [*Simulation versus conditional probabilities:*](https://oviedolab.org/flipFISH/articles/tutorial_methods.html) The mathematics behind the two methods, with code showing each piece at work, numerical checks of where the two agree and where they come apart, and benchmarks of their run time and memory use.
+3.  [*Benchmarking against ground truth:*](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html) Using <span class="function">sim.benchmark</span> to test how well <span class="function">misread.qc</span> recovers stipulated flip rates, correlations, and PPV values, and what the data can and cannot tell you.
+
+For installation instructions, see [here](https://oviedolab.org/flipFISH/articles/install.html).
+
+Copyright (C) 2026, Michael Barkasi
+<barkasi@wustl.edu>

@@ -1,0 +1,16 @@
+---
+title: "Release Notes"
+author: "Michael Barkasi"
+date: "`r flipFISH:::.flipFISH_build_stamp('release_notes')`"
+---
+
+## Version 1.0 (November 30, 2026)
+
+First release. flipFISH estimates the precision (positive predictive value, PPV) of barcode decoding in FISH-based spatial transcriptomics runs, from nothing more than the codebook and per-barcode summary statistics of a run which included blank barcodes.
+
+- <span class = "function">misread.qc</span>: Estimates bit-flip rates and bit-flip correlations with an analytical conditional probability model, fit by L-BFGS (via NLopt), and returns the read, corrected, and hit counts the fitted model implies for each barcode, along with each barcode's confidence ratio (CR) and PPV, with a delta-method 95% confidence interval on PPV.
+- <span class = "function">misread.qc.DG</span>: Estimates the same quantities by stochastic simulation instead, generating spots as dichotomized (thresholded) correlated Gaussians and searching over flip rates and correlations with Markov chain Monte Carlo simulated annealing.
+- <span class = "function">sim.benchmark</span>: Benchmarks <span class = "function">misread.qc</span> against Bernoulli simulations with stipulated (known) flip rates and correlations, for a given data set and codebook.
+- <span class = "function">build_corr_priors</span>: Builds a tiered prior on bit-flip correlations from the imaging-round and color-channel organization of a codebook's bits.
+- <span class = "function">plot_PPV</span>, <span class = "function">plot_counts</span>, <span class = "function">plot_fr</span>, and <span class = "function">plot_MCMCsteps</span>: Plot, respectively, estimated PPV by gene barcode, predicted against observed counts, estimated flip rates by bit, and step-by-step diagnostics for the Markov chain of <span class = "function">misread.qc.DG</span>.
+- All three of <span class = "function">misread.qc</span>, <span class = "function">misread.qc.DG</span>, and <span class = "function">sim.benchmark</span> take a <span class = "code_variable">verbose</span> argument; set it to <span class = "code_variable">FALSE</span> to run silently.

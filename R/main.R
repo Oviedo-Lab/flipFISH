@@ -6,15 +6,15 @@
 #' @useDynLib flipFISH, .registration = TRUE
 #' @import Rcpp
 #' @import ggplot2
+#' @importFrom nloptr nloptr
 NULL
 
-.onLoad <- function(libname, pkgname) {
-  # Our compiled code calls NLopt only through nloptr's registered C routines (nloptrAPI.h,
-  # resolved via R_GetCCallable() at first use) rather than linking a system libnlopt. Those
-  # routines are only registered once nloptr's own namespace has actually been loaded, which
-  # merely listing nloptr in Imports does not by itself trigger -- so force it here.
-  requireNamespace("nloptr", quietly = TRUE)
-}
+# Note on the nloptr import above: nloptr() is never called from this package's R code. Our compiled
+# code calls NLopt only through nloptr's registered C routines (nloptrAPI.h, resolved via
+# R_GetCCallable() at first use) rather than linking a system libnlopt. Those routines are only
+# registered once nloptr's own namespace has been loaded, which merely listing nloptr in Imports does
+# not by itself trigger. Importing one of its functions in NAMESPACE does: R loads every imported
+# namespace before it loads this package's own shared object.
 
 # Helper function to check STdata and codebook 
 check_data <- function(
@@ -85,7 +85,8 @@ check_data <- function(
 
 # Helper function to check forks 
 check_forks <- function(
-    n_forks = NULL
+    n_forks = NULL,
+    verbose = TRUE
   ) {
     is_unix <- Sys.info()["sysname"] %in% c("Darwin", "Linux")
     if (is.null(n_forks)) {
@@ -95,18 +96,18 @@ check_forks <- function(
       cores <- parallel::detectCores()
       if (is.na(cores)) {cores <- 1L}
       n_forks <- if (is_unix) max(1L, cores %/% 2L) else 1L
-      cat("\nn_forks not specified, defaulting to", n_forks)
+      if (verbose) cat("\nn_forks not specified, defaulting to", n_forks)
     }
     if (!is_unix) {
       if (n_forks > 1) {
-        cat("\nForking not available on Windows, setting n_forks to 1")
+        if (verbose) cat("\nForking not available on Windows, setting n_forks to 1")
         n_forks <- 1
       }
     } else if (n_forks > parallel::detectCores()) {
-      cat("\nn_forks exceeds available cores, setting n_forks to", parallel::detectCores())
+      if (verbose) cat("\nn_forks exceeds available cores, setting n_forks to", parallel::detectCores())
       n_forks <- parallel::detectCores()
     } else {
-      cat("\nNumber of forks to use:", n_forks)
+      if (verbose) cat("\nNumber of forks to use:", n_forks)
     }
     return(n_forks)
   }
@@ -215,6 +216,7 @@ build_corr_priors <- function(
 #' @param maxHam Maximum Hamming distance for misreads to be corrected, default NULL sets it to one less than the minimum Hamming distance between codebook entries. This default value may or may not be too aggressive. There is a trade-off between missing spots of barcode \emph{b} misread as not \emph{b} (low \code{maxHam}) and correcting spots not of barcode \emph{b} as \emph{b} (high \code{maxHam}). Also, lower \code{maxHam} will run faster and use less memory than higher \code{maxHam}.
 #' @param fliprate_priors Structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}); see the "Flip-rate priors" section below for the full element list.
 #' @param weights List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.
+#' @param verbose Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.
 #' @param max_fs_bc Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty each time it's evaluated (per L-BFGS objective evaluation under this method; per MCMCSA step under the DG method, \code{misread.qc.DG()}), for speed on large codebooks. Ignored when \code{weights$feasibility} is 0. Default 40.
 #' @return A list giving:\itemize{
 #'    \item \code{STdata}: a dataframe giving the summary data used in the fit, one row per barcode (genes and blanks) -- re-derived in C++ with columns \code{barcode} (the bit-packed codeword), \code{species}, \code{barcode_rate}, \code{barcode_variance}, and \code{count_observed}, which carry the same values as the input \code{STdata}'s \code{rates}/\code{variance}/\code{counts}, just reshaped (species moved from row names into its own column).
@@ -256,7 +258,7 @@ build_corr_priors <- function(
 #'   row.names = rownames(codebook)
 #' )
 #'
-#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 #' qc$fliprates
 #' qc$erctc_plus
 #' @export
@@ -272,17 +274,21 @@ misread.qc <- function(
     maxHam          = NULL,
     max_fs_bc       = 40,
     fliprate_priors = list(),
-    weights         = list()
+    weights         = list(),
+    verbose         = TRUE
   ) {
-    cat("\nRunning misread QC with L-BFGS (nlopt)")
-    cat("\nMax evaluations:", maxeval)
+    if (verbose) {
+      cat("\nRunning misread QC with L-BFGS (nlopt)")
+      cat("\nMax evaluations:", maxeval)
+    }
     
     # Prep inputs
-    n_forks         <- check_forks(n_forks)                                   # Confirm forking settings
+    n_forks         <- check_forks(n_forks, verbose)                          # Confirm forking settings
     data_check      <- check_data(STdata, codebook, bit_org, maxHam)          # Prep data
     fliprate_priors <- build_corr_priors(data_check$bit_org, fliprate_priors) # Build flip rate priors from bit_org
    
-    # Run misread QC algorithm with L-BFGS (or MCMCSA)
+    # Run misread QC algorithm with L-BFGS
+    if (verbose) cat("\n")
     qc <- mQC(
       as.matrix(data_check$STdata),
       as.matrix(data_check$codebook),
@@ -294,11 +300,12 @@ misread.qc <- function(
       as.list(fliprate_priors),
       as.list(weights),
       as.integer(n_restarts),
-      as.integer(max_fs_bc)
+      as.integer(max_fs_bc),
+      isTRUE(verbose)
     )
     
     # Annotate result output
-    cat("\nBuilding summary tables")
+    if (verbose) cat("\nBuilding summary tables")
     N_bits                   <- ncol(codebook)
     qc$erctc_plus            <- as.data.frame(qc$erctc_plus)
     row.names(qc$erctc_plus) <- qc$STdata$species
@@ -335,6 +342,8 @@ misread.qc <- function(
 #'    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), with the same seven columns as \code{misread.qc()}'s own \code{erctc_plus} ("erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper") -- but \code{erc}, \code{ecc}, and \code{ehc} are the median simulated read/corrected/hit count over the post-burn-in \code{resamples} window (not an analytic expectation), \code{CR} and \code{PPV} are derived from those medians, and \code{PPV_lower} and \code{PPV_upper} are that window's own 2.5\%/97.5\% empirical quantiles of the per-step PPV ratio -- an empirical substitute for \code{misread.qc()}'s delta-method CI, taken directly from the chain's sampling distribution rather than a local Gaussian approximation. Blanks get real \code{erc}, \code{ecc}, and \code{CR} values (other barcodes misread into them), but \code{ehc} and \code{PPV} for blanks will be zero by construction, matching \code{misread.qc()}'s own analytic model: neither method ever assigns blanks any true signal to "hit".
 #'    \item \code{msle}: a numeric vector, one value per accepted MCMCSA step, of that step's simulated-fit mean squared log error (the same quantity the MCMCSA acceptance rule minimizes) -- \code{misread.qc.DG()}'s analogue of \code{misread.qc()}'s single \code{msle}, but across the whole walk rather than only at convergence.
 #'    \item \code{PPV_by_step}: a data frame, one row per accepted MCMCSA step and one column per gene barcode, of the simulated PPV for that barcode at that step -- \code{misread.qc.DG()}-specific; \code{misread.qc()} fits a single point and has no chain of steps to trace.
+#'    \item \code{rate10_mean_by_step}, \code{rate01_mean_by_step}: numeric vectors, one value per accepted MCMCSA step, giving the mean (across bits) 1-to-0 and 0-to-1 flip rate at that step. Used by \code{plot_MCMCsteps()}.
+#'    \item \code{settings}: a list recording the schedule and simulation size the walk was run with (\code{FR_search}, \code{burnin}, \code{resamples}, \code{N_cells}, and \code{maxHam}, each after any \code{NULL} default has been resolved). Note that simulated counts in \code{erctc_plus} are on the scale of \code{N_cells} simulated cells, so the matching observed count for a barcode is its \code{rates} value times \code{N_cells}.
 #' }
 #' @inheritSection misread.qc Flip-rate priors
 #' @examples
@@ -358,7 +367,7 @@ misread.qc <- function(
 #' dg <- misread.qc.DG(
 #'   STdata, codebook,
 #'   resamples = 2, burnin = 2, FR_search = 2, N_cells = 50,
-#'   n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10
+#'   n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10, verbose = FALSE
 #' )
 #' dg$fliprates
 #' @export
@@ -381,12 +390,13 @@ misread.qc.DG <- function(
     N_cells               = 1e3,
     fliprate_priors       = list(),
     weights               = list(),
-    seed                  = 726354819
+    seed                  = 726354819,
+    verbose               = TRUE
   ) {
-    cat("\n\nEstimating FPQC metrics with Markov chain Monte Carlo simulated annealing (DG method)")
+    if (verbose) cat("\n\nEstimating misread QC metrics with Markov chain Monte Carlo simulated annealing (DG method)")
    
     # Prep inputs
-    n_forks         <- check_forks(n_forks)                                   # Confirm forking settings
+    n_forks         <- check_forks(n_forks, verbose)                          # Confirm forking settings
     data_check      <- check_data(STdata, codebook, bit_org, maxHam)          # Check data
     fliprate_priors <- build_corr_priors(data_check$bit_org, fliprate_priors) # Build flip rate priors from bit_org
    
@@ -401,18 +411,19 @@ misread.qc.DG <- function(
       weights$max_blank <- max_blank
     } else if (weights$max_blank > max_blank) {
       # Mathematical necessity for keeping total weight constant
-      cat("\n\nRequested max blank weight too high, resetting to limit:", max_blank)
+      if (verbose) cat("\n\nRequested max blank weight too high, resetting to limit:", max_blank)
       weights$max_blank <- max_blank
     }
     if (is.null(weights$min_blank)) {
       weights$min_blank <- 2
     } else if (weights$min_blank < 1) {
       # Design choice: Blanks provide best signal, so don't weight less than genes
-      cat("\n\nRequested min blank weight too low, resetting to limit: 1")
+      if (verbose) cat("\n\nRequested min blank weight too low, resetting to limit: 1")
       weights$min_blank <- 1
     }
    
     # Run the MCMCSA walk
+    if (verbose) cat("\n")
     res <- mQC_DG(
       as.matrix(data_check$STdata),
       as.matrix(data_check$codebook),
@@ -431,7 +442,8 @@ misread.qc.DG <- function(
       as.list(weights),
       as.integer(max_fs_bc),
       as.integer(max_calls_per_step),
-      as.integer(seed)
+      as.integer(seed),
+      isTRUE(verbose)
     )
    
     # Annotate results
@@ -449,11 +461,20 @@ misread.qc.DG <- function(
     )
    
     return(list(
-      STdata      = data_check$STdata,
-      fliprates   = fliprates,
-      erctc_plus  = erctc_plus,
-      msle        = res$msle,
-      PPV_by_step = PPV_by_step
+      STdata              = data_check$STdata,
+      fliprates           = fliprates,
+      erctc_plus          = erctc_plus,
+      msle                = res$msle,
+      PPV_by_step         = PPV_by_step,
+      rate10_mean_by_step = res$rate10_mean_by_step,
+      rate01_mean_by_step = res$rate01_mean_by_step,
+      settings            = list(
+        FR_search = as.integer(FR_search),
+        burnin    = as.integer(burnin),
+        resamples = as.integer(resamples),
+        N_cells   = as.integer(N_cells),
+        maxHam    = as.integer(data_check$maxHam)
+      )
     ))
    
   }
@@ -463,16 +484,19 @@ misread.qc.DG <- function(
 #' This function takes the same summary statistics (\code{STdata}) and barcode codebook (\code{codebook}) as \code{misread.qc} and runs Bernoulli simulations with stipulated bit-flip rates and bit-flip correlations in order to estimate how well the L-BFGS algorithm recovers the bit-flip rates and bit-flip correlations for the given data set and codebook. 
 #' 
 #' @inheritParams misread.qc
-#' @param n_sims Number of Bernoulli simulations to run. The default is 100.
+#' @param n_sims Number of Bernoulli simulations to run. The default is 5.
 #' @param stip_fliprate_priors Priors used ONLY for drawing the simulated "true" flip rates/correlations (the \code{fr_stip} returned value), as opposed to \code{fliprate_priors}, which is used for fitting as usual. Default \code{list()} falls back to \code{fliprate_priors} itself, i.e. truth and fit share one prior (prior package behavior). Pass a different list here -- e.g. from \code{build_corr_priors()} with a near-zero \code{sd_other}, to simulate a correlation structure (such as bit pairs sharing an imaging round/channel) -- while fitting with a different prior (e.g. an unstructured one, or one with different tier weights) via \code{fliprate_priors}. This is what lets \code{sim.benchmark} test whether a structured fitting prior actually helps when the simulated truth really has that structure, as opposed to when it doesn't.
-#' @return A list giving:\itemize{
-#'    \item \code{fr__est}: A matrix giving the flip rates and bit-flip correlations estimated by \code{misread.qc} (columns, named "rate10_bit*", "rate01_bit*", and "corr_*"), for each set of observed counts generated by Bernoulli simulation (rows).
-#'    \item \code{fr_stip}: A vector giving the stipulated flip rates and bit-flip correlations used to generate the Bernoulli simulations. All simulations use the same stipulated values.
-#'    \item \code{PPV_est}: A matrix giving positive predictive value (PPV) expected based on analytical computation, using the values in \code{fr_est}, per barcode (columns), for each simulation run (rows).
-#'    \item \code{PPV_expected}: A vector giving the PPV values expected based on analytical computation for each barcode, given the stipulated flip rates and stipulated bit-flip correlations in \code{fr_stipulated}.
-#'    \item \code{ecc_est}: A matrix giving the corrected count expected based on analytical computation, using the values in \code{fr_est}, per barcode (columns), for each simulation run (rows).
-#'    \item \code{ecc_expected}: A vector giving the corrected count expected based on analytical computation for each barcode, given the stipulated flip rates and stipulated bit-flip correlations in \code{fr_stipulated}.
-#'    \item \code{sim_counts}: A matrix giving the actual simulated count per barcode (columns) for each simulation (rows).
+#' @return A list with three groups of elements, distinguished by suffix. Elements ending in \code{_exp} are the values analytically \emph{expected} given the stipulated flip rates and bit-flip correlations; elements ending in \code{_sim} are the values actually \emph{observed} in each Bernoulli simulation; elements ending in \code{_est} are the values \emph{estimated} by fitting \code{misread.qc} to each simulation's observed corrected counts. Barcodes (vector entries, matrix columns) are in the order used internally: genes first, then blanks, each sorted by decreasing rate. \itemize{
+#'    \item \code{fr_stip}: A named vector giving the stipulated flip rates and bit-flip correlations used to generate the Bernoulli simulations (names "rate10_bit*", "rate01_bit*", and "corr_*"). All simulations use the same stipulated values.
+#'    \item \code{erc_exp}, \code{ecc_exp}, \code{ehc_exp}: Vectors giving the read, corrected, and hit count analytically expected for each barcode, given \code{fr_stip}.
+#'    \item \code{CR__exp}, \code{PPV_exp}: Vectors giving the confidence ratio and positive predictive value (PPV) analytically expected for each barcode, given \code{fr_stip}. \code{PPV_exp} is the "ground truth" PPV against which \code{PPV_est} should be compared.
+#'    \item \code{orc_sim}, \code{occ_sim}, \code{ohc_sim}: Integer matrices giving the read, corrected, and hit count observed for each barcode (columns) in each simulation (rows).
+#'    \item \code{CR__sim}, \code{PPV_sim}: Matrices giving the confidence ratio and PPV observed for each barcode (columns) in each simulation (rows).
+#'    \item \code{fr__est}: A matrix giving the flip rates and bit-flip correlations estimated by \code{misread.qc} (columns, named as in \code{fr_stip}) for each simulation (rows).
+#'    \item \code{erc_est}, \code{ecc_est}, \code{ehc_est}: Matrices giving the read, corrected, and hit count analytically implied by \code{fr__est}, for each barcode (columns) in each simulation (rows).
+#'    \item \code{CR__est}, \code{PPV_est}: Matrices giving the confidence ratio and PPV analytically implied by \code{fr__est}, for each barcode (columns) in each simulation (rows).
+#'    \item \code{msle_est}: A vector giving, for each simulation, the minimal mean squared log error found by \code{misread.qc}.
+#'    \item \code{msle_stip}: A vector giving, for each simulation, the value of the same objective function evaluated at the stipulated values \code{fr_stip}. If \code{msle_stip} is lower than \code{msle_est}, the optimizer failed to find a point it should have preferred; if \code{msle_stip} is higher, the objective's optimum for that simulated data set is not at the stipulated values.
 #'    }
 #' @inheritSection misread.qc Flip-rate priors
 #' @examples
@@ -492,7 +516,10 @@ misread.qc.DG <- function(
 #'   row.names = rownames(codebook)
 #' )
 #'
-#' bm <- sim.benchmark(STdata, codebook, n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20)
+#' bm <- sim.benchmark(
+#'   STdata, codebook,
+#'   n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE
+#' )
 #' bm$fr_stip
 #' @export
 sim.benchmark <- function(
@@ -508,12 +535,13 @@ sim.benchmark <- function(
     maxHam               = NULL,
     fliprate_priors      = list(),
     stip_fliprate_priors = list(),
-    weights              = list()
+    weights              = list(),
+    verbose              = TRUE
   ) {
-    cat("\nBenchmarking misread QC with Bernoulli simulations, using L-BFGS (nlopt)")
+    if (verbose) cat("\nBenchmarking misread QC with Bernoulli simulations, using L-BFGS (nlopt)")
 
     # Confirm forking is possible and check number of cores
-    n_forks    <- check_forks(n_forks)
+    n_forks    <- check_forks(n_forks, verbose)
     
     # Check bit size, prep codebook and STdata, and set maxHam
     data_check <- check_data(STdata, codebook, bit_org, maxHam)
@@ -539,7 +567,8 @@ sim.benchmark <- function(
       as.list(fliprate_priors),
       as.list(stip_fliprate_priors),
       as.list(weights),
-      as.integer(n_restarts)
+      as.integer(n_restarts),
+      isTRUE(verbose)
     )
    
     # Name flip-rate/correlation parameters (columns of fr__est, entries of fr_stip)
@@ -555,13 +584,13 @@ sim.benchmark <- function(
     
   }
 
-#' Plot estimated PPV by barcode from \code{misread.qc} results
+#' Plot estimated PPV by barcode from \code{misread.qc} or \code{misread.qc.DG} results
 #'
-#' This function takes the results from the misread.qc function and makes a plot of the estimated positive predictive value (PPV) for each barcode, along with its 95\% confidence interval (\code{PPV_lower}/\code{PPV_upper} from \code{erctc_plus}) shown as error bars. Barcodes are sorted by PPV value, in decreasing order, and a dashed red line indicates the minimum PPV cutoff for "good" barcodes. Barcodes above the cutoff are colored blue, while those that are not are colored black.
+#' This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function and makes a plot of the estimated positive predictive value (PPV) for each gene barcode, along with its 95\% confidence interval (\code{PPV_lower}/\code{PPV_upper} from \code{erctc_plus}) shown as error bars. Blank barcodes, which have a PPV of zero by construction, are not shown. Barcodes are sorted by the lower bound of their confidence interval, in decreasing order, and a dashed red line indicates the minimum PPV cutoff for "good" barcodes. Barcodes whose entire confidence interval sits above the cutoff are colored blue, while those that do not are colored black.
 #'
-#' @param qc List, results from misread.qc function.
+#' @param qc List, results from the \code{misread.qc} or \code{misread.qc.DG} function.
 #' @param min_PPV Numeric, PPV cutoff for "good" barcodes, defaults to 0.8.
-#' @return ggplot object showing estimated PPV, with its 95\% confidence interval, for each barcode with cutoff.
+#' @return ggplot object showing estimated PPV, with its 95\% confidence interval, for each gene barcode with cutoff.
 #' @examples
 #' codebook <- matrix(c(
 #'   0, 0, 1, 0, 1, 1,
@@ -578,7 +607,7 @@ sim.benchmark <- function(
 #'   row.names = rownames(codebook)
 #' )
 #'
-#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 #' plot_PPV(qc)
 #' @export
 plot_PPV <- function(
@@ -586,14 +615,16 @@ plot_PPV <- function(
     min_PPV = 0.8
   ) {
    
-    # Grab data
-    PPV       <- qc$erctc_plus$PPV
-    PPV_lower <- qc$erctc_plus$PPV_lower
-    PPV_upper <- qc$erctc_plus$PPV_upper
+    # Grab data, genes only (blanks have PPV of zero by construction)
+    if (is.null(qc$erctc_plus)) stop("qc must be output from misread.qc or misread.qc.DG (with $erctc_plus)")
+    gene_mask <- !grepl("Blank", rownames(qc$erctc_plus))
+    PPV       <- qc$erctc_plus$PPV[gene_mask]
+    PPV_lower <- qc$erctc_plus$PPV_lower[gene_mask]
+    PPV_upper <- qc$erctc_plus$PPV_upper[gene_mask]
    
     # Sort by decreasing values
     above_cutoff <- rep("Bad", length(PPV))
-    above_cutoff[PPV_lower > min_PPV] <- "Good"
+    above_cutoff[which(PPV_lower > min_PPV)] <- "Good"
     ord <- order(PPV_lower, decreasing = TRUE)
     df <- data.frame(
       x            = seq_along(PPV),
@@ -604,9 +635,9 @@ plot_PPV <- function(
       )
    
     # Plot
-    PPV_plot <- ggplot(df, aes(x = x, y = PPV)) +
-      geom_errorbar(aes(ymin = PPV_lower, ymax = PPV_upper, color = above_cutoff), width = 0, alpha = 0.5) +
-      geom_point(aes(color = above_cutoff), size = 3) +
+    PPV_plot <- ggplot(df, aes(x = .data$x, y = .data$PPV)) +
+      geom_errorbar(aes(ymin = .data$PPV_lower, ymax = .data$PPV_upper, color = .data$above_cutoff), width = 0, alpha = 0.5) +
+      geom_point(aes(color = .data$above_cutoff), size = 3) +
       geom_hline(yintercept = min_PPV, linetype = "dashed", color = "red") +
       theme_minimal() +
       theme(
@@ -625,11 +656,11 @@ plot_PPV <- function(
    
   }
 
-#' Plot predicted vs observed counts from \code{misread.qc} results
+#' Plot predicted vs observed counts from \code{misread.qc} or \code{misread.qc.DG} results
 #' 
-#' This function takes the results from the misread.qc function and makes a plot comparing the predicted error-corrected counts (ecc) to the observed counts for each barcode. Both predicted and observed counts are plotted on a log scale for better visibility. Barcodes are sorted by decreasing observed count, with gene barcodes shown first and blank barcodes shown second. A dashed vertical line indicates the separation between gene and blank barcodes.
+#' This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function and makes a plot comparing the predicted error-corrected counts (ecc) to the observed counts for each barcode. Both predicted and observed counts are plotted on a log scale for better visibility. Barcodes are sorted by decreasing observed count, with gene barcodes shown first and blank barcodes shown second. A dashed vertical line indicates the separation between gene and blank barcodes. For \code{misread.qc.DG} results, predicted counts are simulated counts from \code{N_cells} simulated cells, so the observed count shown for each barcode is its observed per-cell rate times \code{N_cells}.
 #' 
-#' @param qc List, results from misread.qc function.
+#' @param qc List, results from the \code{misread.qc} or \code{misread.qc.DG} function.
 #' @return ggplot object showing predicted vs observed counts for each barcode.
 #' @examples
 #' codebook <- matrix(c(
@@ -647,7 +678,7 @@ plot_PPV <- function(
 #'   row.names = rownames(codebook)
 #' )
 #'
-#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 #' plot_counts(qc)
 #' @export
 plot_counts <- function(
@@ -661,11 +692,21 @@ plot_counts <- function(
     )
     
     # Grab data
-    count_obs   <- qc$STdata$count_observed
-    count_pred  <- qc$erctc_plus$ecc
+    if (is.null(qc$erctc_plus) || is.null(qc$STdata)) stop("qc must be output from misread.qc or misread.qc.DG")
+    count_pred <- qc$erctc_plus$ecc
+    if (!is.null(qc$STdata$count_observed)) {
+      # ... misread.qc output: observed counts and species names are columns of STdata
+      count_obs <- qc$STdata$count_observed
+      species   <- qc$STdata$species
+    } else {
+      # ... misread.qc.DG output: predictions are on the scale of N_cells simulated cells
+      if (is.null(qc$settings$N_cells)) stop("qc looks like misread.qc.DG output, but is missing $settings$N_cells")
+      count_obs <- qc$STdata$rates * qc$settings$N_cells
+      species   <- rownames(qc$STdata)
+    }
     
     # Mask data
-    blank_mask              <- grepl("Blank", qc[["STdata"]]$species)
+    blank_mask              <- grepl("Blank", species)
     bc_type                 <- rep("Gene (pred)", length(count_pred))
     bc_type[blank_mask]     <- "Blank (pred)"
     bc_type_obs             <- rep("Gene (obs)", length(count_obs))
@@ -675,27 +716,11 @@ plot_counts <- function(
     df <- data.frame(
       index   = c(seq_along(count_pred), seq_along(count_obs)), 
       Count   = c(count_pred, count_obs),
-      bc_type = c(bc_type, bc_type_obs),
-      size    = c(rep(1.5, length(count_pred)), rep(1.5, length(count_obs)))
+      bc_type = c(bc_type, bc_type_obs)
     )
-    df$Count[df$Count == 0] <- 1
+    df$Count[which(df$Count < 1)] <- 1
     df$bc_type <- factor(
       df$bc_type, 
-      levels = c(
-        "Gene (pred)", "Gene (obs)", 
-        "Blank (pred)", "Blank (obs)"
-      )
-    )
-    
-    # Prepare data frame for plotting
-    df_pred <- data.frame(
-      index   = seq_along(count_pred),
-      Count   = count_pred,
-      bc_type = bc_type
-    )
-    df_pred$Count[df_pred$Count == 0] <- 1
-    df_pred$bc_type <- factor(
-      df_pred$bc_type, 
       levels = c(
         "Gene (pred)", "Gene (obs)", 
         "Blank (pred)", "Blank (obs)"
@@ -705,7 +730,7 @@ plot_counts <- function(
     # Make plot
     N_genes <- sum(!blank_mask)
     counts_sorted_plot <- ggplot(df) +
-      geom_point(size = df$size, aes(x = index, y = Count, color = bc_type)) +
+      geom_point(size = 1.5, aes(x = .data$index, y = .data$Count, color = .data$bc_type)) +
       geom_vline(
         xintercept = mean(c(N_genes, N_genes+1)), 
         color = "black", 
@@ -722,12 +747,12 @@ plot_counts <- function(
     
   }
 
-#' Plot estimated flip rates from \code{misread.qc} or \code{sim.benchmark} results
+#' Plot estimated flip rates from \code{misread.qc}, \code{misread.qc.DG}, or \code{sim.benchmark} results
 #' 
-#' This function takes the results from either the \code{misread.qc} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} output, it shows the single point estimate for each bit.
+#' This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} or \code{misread.qc.DG} output, it shows the single point estimate for each bit.
 #' 
-#' @param qc List, results from either the \code{misread.qc} function or the \code{sim.benchmark} function.
-#' @return ggplot object showing estimated flip rates for each bit and flip type; a distribution (violin plots) when \code{qc} comes from \code{sim.benchmark}, or point estimates when \code{qc} comes from \code{misread.qc}.
+#' @param qc List, results from the \code{misread.qc}, \code{misread.qc.DG}, or \code{sim.benchmark} function.
+#' @return ggplot object showing estimated flip rates for each bit and flip type; a distribution (violin plots) when \code{qc} comes from \code{sim.benchmark}, or point estimates when \code{qc} comes from \code{misread.qc} or \code{misread.qc.DG}.
 #' @examples
 #' codebook <- matrix(c(
 #'   0, 0, 1, 0, 1, 1,
@@ -745,11 +770,14 @@ plot_counts <- function(
 #' )
 #'
 #' # Point estimates from a single misread.qc fit
-#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+#' qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 #' plot_fr(qc)
 #'
 #' # Distribution across replicates from sim.benchmark
-#' bm <- sim.benchmark(STdata, codebook, n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20)
+#' bm <- sim.benchmark(
+#'   STdata, codebook,
+#'   n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE
+#' )
 #' plot_fr(bm)
 #' @export
 plot_fr <- function(
@@ -757,8 +785,8 @@ plot_fr <- function(
   ) {
     # Identify source and extract flip-rate/correlation matrix (rows = samples, 
     # columns = parameters). sim.benchmark gives multiple estimates (one row per 
-    # simulation replicate) in $fr__est; misread.qc gives a single point estimate 
-    # as a named vector in $fliprates, treated here as a one-row matrix.
+    # simulation replicate) in $fr__est; misread.qc and misread.qc.DG give a single 
+    # point estimate as a named vector in $fliprates, treated here as a one-row matrix.
     if (!is.null(qc$fr__est)) {
       fr_mat   <- qc$fr__est
       fr_names <- colnames(fr_mat)
@@ -768,7 +796,7 @@ plot_fr <- function(
       if (is.null(fr_names)) stop("qc$fliprates must have names identifying each flip-rate/correlation parameter (see misread.qc)")
       fr_mat   <- matrix(qc$fliprates, nrow = 1, dimnames = list(NULL, fr_names))
     } else {
-      stop("qc must be output from misread.qc (with $fliprates) or sim.benchmark (with $fr__est)")
+      stop("qc must be output from misread.qc or misread.qc.DG (with $fliprates) or sim.benchmark (with $fr__est)")
     }
     
     # Make masks
@@ -794,14 +822,14 @@ plot_fr <- function(
     }
     fr$bit <- as.factor(fr$bit)
     # Make plot: violin distributions across replicates for sim.benchmark output, 
-    # points for a single misread.qc point estimate. geom_point() doesn't render 
-    # `fill`, so it's mapped to `color` instead in that case.
+    # points for a single point estimate. geom_point() doesn't render `fill`, so 
+    # it's mapped to `color` instead in that case.
     if (n_samples > 1) {
-      plt <- ggplot(fr, aes(bit, value, fill = type)) +
+      plt <- ggplot(fr, aes(.data$bit, .data$value, fill = .data$type)) +
         geom_violin() +
         labs(title = "Estimated Flip Rate Distributions Across Simulations", x = "Bit", y = "Flip Rate", fill = "Flip Type")
     } else {
-      plt <- ggplot(fr, aes(bit, value, color = type)) +
+      plt <- ggplot(fr, aes(.data$bit, .data$value, color = .data$type)) +
         geom_point(size = 3) +
         labs(title = "Estimated Flip Rates", x = "Bit", y = "Flip Rate", color = "Flip Type")
     }
@@ -811,57 +839,63 @@ plot_fr <- function(
     return(plt)
   }
 
-# Plot simulation step information
-plot.MCMCsteps <- function(
-    sim_summaries,
-    burnin,
-    FR_search
+#' Plot MCMCSA step diagnostics from \code{misread.qc.DG} results
+#' 
+#' This function takes the results from the \code{misread.qc.DG} function and makes a plot tracing the Markov chain Monte Carlo simulated annealing (MCMCSA) walk, step by step. Four quantities are shown in stacked panels sharing a common step axis: the mean squared log error (msle) of the simulated counts, the mean (across bits) 1>0 flip rate, the mean 0>1 flip rate, and the mean (across gene barcodes) simulated PPV. Dashed vertical lines mark the two phase boundaries of the walk: the end of the flip-rate search and the end of burn-in. Only the steps to the right of the second line (the resamples) are summarized in the \code{erctc_plus} and \code{fliprates} elements of the \code{misread.qc.DG} results. A walk that has settled will show all four traces flat and stationary to the right of that line.
+#' 
+#' @param qc List, results from the \code{misread.qc.DG} function.
+#' @return ggplot object tracing msle, mean flip rates, and mean PPV across the steps of the MCMCSA walk.
+#' @examples
+#' codebook <- matrix(c(
+#'   0, 0, 1, 0, 1, 1,
+#'   0, 1, 0, 1, 0, 1,
+#'   1, 0, 0, 1, 1, 0,
+#'   1, 1, 1, 0, 0, 0
+#' ), nrow = 4, byrow = TRUE)
+#' rownames(codebook) <- c("Gene1", "Gene2", "Blank1", "Blank2")
+#'
+#' STdata <- data.frame(
+#'   rates     = c(500, 800, 50, 30),
+#'   variance  = c(25, 25, 10, 10),
+#'   counts    = c(480, 790, 55, 25),
+#'   row.names = rownames(codebook)
+#' )
+#'
+#' # Tiny schedule and cell count, just to keep the example fast
+#' dg <- misread.qc.DG(
+#'   STdata, codebook,
+#'   resamples = 4, burnin = 4, FR_search = 4, N_cells = 50,
+#'   n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10, verbose = FALSE
+#' )
+#' plot_MCMCsteps(dg)
+#' @export
+plot_MCMCsteps <- function(
+    qc
   ) {
    
-    # Add step column
-    sim_summaries$step <- c(1:nrow(sim_summaries))
+    # Check input
+    needed <- c("msle", "PPV_by_step", "rate10_mean_by_step", "rate01_mean_by_step", "settings")
+    if (!all(needed %in% names(qc))) stop("qc must be output from misread.qc.DG")
    
-    # Set v-line points
-    burnin             <- burnin + FR_search
-    FR_search          <- mean(c(FR_search, FR_search + 1))
-    burnin             <- mean(c(burnin, burnin + 1))
-    vline_points       <- c(FR_search, burnin)
-   
-    # plot sim_mse
-    plot_mse <- ggplot(sim_summaries, aes(x = step, y = sim_mse)) +
-      geom_line() +
-      geom_vline(
-        xintercept = vline_points,
-        color.     = "black",
-        linetype   = "dashed",
-        linewidth  = 0.5
-      ) +
-      labs(title = "MCMCSA step diagnostics", x = "step", y = "MSE (log)") +
-      theme_minimal() +
-      theme(
-        legend.position = "none",
-        plot.title      = element_text(hjust = 0.5, size = .DG_title_size),
-        axis.title      = element_text(size = .DG_axis_size),
-        axis.text.y     = element_text(size = .DG_axis_size),
-        axis.text.x     = element_text(size = .DG_axis_size),
-        legend.title    = element_text(size = .DG_legend_size),
-        legend.text     = element_text(size = .DG_legend_size)
-      )
-   
-    # plot flip rates
-    df_flip <- rbind(
-      data.frame(
-        step     = sim_summaries$step,
-        FlipRate = sim_summaries$flip_rate_10_stip,
-        Type     = "1 to 0"),
-      data.frame(
-        step     = sim_summaries$step,
-        FlipRate = sim_summaries$flip_rate_01_stip,
-        Type     = "0 to 1")
+    # Assemble traces, one row per step and panel
+    n_steps     <- length(qc$msle)
+    panel_names <- c("msle", "Mean flip rate (1>0)", "Mean flip rate (0>1)", "Mean PPV (genes)")
+    df <- data.frame(
+      step  = rep(seq_len(n_steps), times = 4),
+      value = c(
+        qc$msle,
+        qc$rate10_mean_by_step,
+        qc$rate01_mean_by_step,
+        rowMeans(as.matrix(qc$PPV_by_step), na.rm = TRUE)
+      ),
+      panel = factor(rep(panel_names, each = n_steps), levels = panel_names)
     )
    
-    # Plot
-    plot_flip_rates <- ggplot(df_flip, aes(x = step, y = FlipRate, color = Type)) +
+    # Set v-line points, half a step past the last step of each phase
+    vline_points <- c(qc$settings$FR_search, qc$settings$FR_search + qc$settings$burnin) + 0.5
+   
+    # Make plot
+    steps_plot <- ggplot(df, aes(x = .data$step, y = .data$value)) +
       geom_line() +
       geom_vline(
         xintercept = vline_points,
@@ -869,51 +903,10 @@ plot.MCMCsteps <- function(
         linetype   = "dashed",
         linewidth  = 0.5
       ) +
-      labs(title = "MCMCSA Flip Rates", x = "step", y = "Flip Rate") +
-      theme_minimal() +
-      theme(
-        plot.title   = element_text(hjust = 0.5, size = .DG_title_size),
-        axis.title   = element_text(size = .DG_axis_size),
-        axis.text.y  = element_text(size = .DG_axis_size),
-        axis.text.x  = element_text(size = .DG_axis_size),
-        legend.title = element_text(size = .DG_legend_size),
-        legend.text  = element_text(size = .DG_legend_size)
-      )
+      facet_grid(panel ~ ., scales = "free_y") +
+      labs(title = "MCMCSA Step Diagnostics", x = "Step", y = "Value") +
+      theme_minimal()
    
-    # plot bit noise correlations
-    df_flip <- rbind(
-      data.frame(
-        step       = sim_summaries$step,
-        corr_param = sim_summaries$bit_noise_cor_sd_stip,
-        Type       = "sd"),
-      data.frame(
-        step       = sim_summaries$step,
-        corr_param = sim_summaries$bit_noise_cor_bias_stip,
-        Type       = "bias")
-    ) 
-   
-    # Plot
-    plot_corr_param <- ggplot(df_flip, aes(x = step, y = corr_param, color = Type)) +
-      geom_line() +
-      geom_vline(
-        xintercept = vline_points,
-        color      = "black",
-        linetype   = "dashed",
-        linewidth  = 0.5
-      ) +
-      labs(title = "MCMCSA bit-noise correlation parameters", x = "step", y = "Value") +
-      theme_minimal() +
-      theme(
-        plot.title   = element_text(hjust = 0.5, size = .DG_title_size),
-        axis.title   = element_text(size = .DG_axis_size),
-        axis.text.y  = element_text(size = .DG_axis_size),
-        axis.text.x  = element_text(size = .DG_axis_size),
-        legend.title = element_text(size = .DG_legend_size),
-        legend.text  = element_text(size = .DG_legend_size)
-      )
-   
-    print(plot_mse)
-    print(plot_flip_rates)
-    print(plot_corr_param)
+    return(steps_plot)
    
   }

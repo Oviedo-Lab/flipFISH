@@ -2,18 +2,18 @@
 % Please edit documentation in R/main.R
 \name{plot_counts}
 \alias{plot_counts}
-\title{Plot predicted vs observed counts from \code{misread.qc} results}
+\title{Plot predicted vs observed counts from \code{misread.qc} or \code{misread.qc.DG} results}
 \usage{
 plot_counts(qc)
 }
 \arguments{
-\item{qc}{List, results from misread.qc function.}
+\item{qc}{List, results from the \code{misread.qc} or \code{misread.qc.DG} function.}
 }
 \value{
 ggplot object showing predicted vs observed counts for each barcode.
 }
 \description{
-This function takes the results from the misread.qc function and makes a plot comparing the predicted error-corrected counts (ecc) to the observed counts for each barcode. Both predicted and observed counts are plotted on a log scale for better visibility. Barcodes are sorted by decreasing observed count, with gene barcodes shown first and blank barcodes shown second. A dashed vertical line indicates the separation between gene and blank barcodes.
+This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function and makes a plot comparing the predicted error-corrected counts (ecc) to the observed counts for each barcode. Both predicted and observed counts are plotted on a log scale for better visibility. Barcodes are sorted by decreasing observed count, with gene barcodes shown first and blank barcodes shown second. A dashed vertical line indicates the separation between gene and blank barcodes. For \code{misread.qc.DG} results, predicted counts are simulated counts from \code{N_cells} simulated cells, so the observed count shown for each barcode is its observed per-cell rate times \code{N_cells}.
 }
 \examples{
 codebook <- matrix(c(
@@ -31,6 +31,6 @@ STdata <- data.frame(
   row.names = rownames(codebook)
 )
 
-qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20)
+qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 plot_counts(qc)
 }

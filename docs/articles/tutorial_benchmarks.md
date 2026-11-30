@@ -1,0 +1,844 @@
+# Benchmarking against ground truth
+
+## Introduction
+
+The [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md) showed
+how to estimate the precision (positive predictive value, PPV) of each
+barcode in a MERFISH run with misread.qc. A natural question is whether
+those estimates can be trusted. With real data there is no way to know,
+as the true identity of each spot is exactly what’s not observed.
+
+Simulated data is another matter. If spots are generated from flip rates
+and bit-flip correlations which we stipulate, then the true PPV of every
+barcode is known, and the estimates can be checked against it. flipFISH
+provides a function for this, sim.benchmark. This tutorial explains how
+it works and uses it to answer four questions. How well does misread.qc
+recover flip rates? Bit-flip correlations? PPV? And are its confidence
+intervals any good?
+
+One caveat applies throughout, and it’s best stated up front. A
+benchmark of this kind tests whether the method recovers the truth *when
+its model of how misreads arise is right*. It cannot tell us whether
+that model is right for a real MERFISH run.
+
+## How the benchmark works
+
+The function sim.benchmark takes the same input as misread.qc, i.e., a
+codebook and summary statistics from a real run, and proceeds in five
+steps:
+
+1.  **Stipulate true counts.** Each gene’s observed count is taken as
+    its true count. Each blank’s true count is set to zero. This keeps
+    the simulation realistic in the one respect which can be: the
+    simulated genes have the same wide spread of expression levels as
+    the real ones.
+2.  **Stipulate flip rates and correlations.** A 1\rightarrow 0 and a
+    0\rightarrow 1 flip rate for each bit, and two correlations for each
+    pair of bits, are drawn at random from the distributions described
+    by the argument stip_fliprate_priors. These stipulated values are
+    the ground truth.
+3.  **Compute what’s expected.** The read, corrected, and hit counts
+    expected for each barcode under the stipulated values are computed
+    analytically, along with the PPV they imply. This is the true PPV of
+    each barcode.
+4.  **Simulate.** For every true spot, each bit is flipped or not at
+    random, with the probability of a flip depending on the bit’s flip
+    rate and on which earlier bits flipped, exactly as in the
+    conditional probability model which misread.qc fits. (The [previous
+    tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.md)
+    spells that model out.) The resulting reads are decoded and counted.
+    As the flips are drawn one bit at a time from Bernoulli
+    distributions, we call this a *Bernoulli simulation*.
+5.  **Fit.** The simulated corrected counts are handed to misread.qc, as
+    if they were data from a real run.
+
+Steps 4 and 5 are repeated n_sims times, each with a fresh simulation
+from the same stipulated values.
+
+## Running a benchmark
+
+We’ll use the demo codebook and the summary statistics for the first
+mouse, loaded as in the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md):
+
+``` r
+
+library(flipFISH)
+codebook <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
+rownames(codebook) <- gsub("-", ".", rownames(codebook))
+summary_stats_data <- read.csv(system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"), row.names = 1)
+STdata <- summary_stats_data[summary_stats_data$mouse == 1, ]
+rownames(STdata) <- STdata$gene
+STdata <- STdata[, c("rates", "variance", "counts")]
+```
+
+The call looks just like a call to misread.qc, with the same settings
+for the decoder and the fit as in the basic demo, plus the number of
+simulations to run. Each simulation involves a full fit, so this takes
+several times as long as a single call to misread.qc.
+
+``` r
+
+bm <- sim.benchmark(
+  STdata   = STdata,
+  codebook = codebook,
+  n_sims   = 4,
+  maxHam   = 1,
+  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5),
+  report_freq = 100
+)
+```
+
+``` scroll-output
+## 
+## Benchmarking misread QC with Bernoulli simulations, using L-BFGS (nlopt)
+## n_forks not specified, defaulting to 12
+## Number of forks to use: 12
+## ------ Running Pass Number 1/4 ------
+## 
+## Making Bernoulli simulation with given data ...
+## Simulating and decoding spot counts for each barcode.
+## 
+## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## 
+## Codebook stats:
+##   N_bits: 28
+##   N_barcodes: 819
+##   N_blanks: 98
+##   Unique Hamming distances between barcodes: 4 6 8 
+## Correction table built with max-correctable Hamming distance 1.
+## Correction table size: 23751 correctable barcodes.
+## Correction table inverted.
+## 
+## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1
+##   eval 1, msle: 2.43174
+##   eval 100, msle: 0.0752116
+##   eval 200, msle: 0.0641986
+##   L-BFGS finished (result code 3), final msle: 0.0641977
+##   eval 1, msle: 0.376613
+## 
+## ------ Running Pass Number 2/4 ------
+## 
+## Making Bernoulli simulation with given data ...
+## Simulating and decoding spot counts for each barcode.
+## 
+## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## 
+## Codebook stats:
+##   N_bits: 28
+##   N_barcodes: 819
+##   N_blanks: 98
+##   Unique Hamming distances between barcodes: 4 6 8 
+## Correction table built with max-correctable Hamming distance 1.
+## Correction table size: 23751 correctable barcodes.
+## Correction table inverted.
+## 
+## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1
+##   eval 1, msle: 2.27397
+##   eval 100, msle: 0.155656
+##   eval 200, msle: 0.0707803
+##   L-BFGS finished (result code 3), final msle: 0.070759
+##   eval 1, msle: 0.417186
+## 
+## ------ Running Pass Number 3/4 ------
+## 
+## Making Bernoulli simulation with given data ...
+## Simulating and decoding spot counts for each barcode.
+## 
+## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## 
+## Codebook stats:
+##   N_bits: 28
+##   N_barcodes: 819
+##   N_blanks: 98
+##   Unique Hamming distances between barcodes: 4 6 8 
+## Correction table built with max-correctable Hamming distance 1.
+## Correction table size: 23751 correctable barcodes.
+## Correction table inverted.
+## 
+## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1
+##   eval 1, msle: 2.50743
+##   eval 100, msle: 0.162495
+##   eval 200, msle: 0.0720863
+##   L-BFGS finished (result code 3), final msle: 0.0720734
+##   eval 1, msle: 0.383503
+## 
+## ------ Running Pass Number 4/4 ------
+## 
+## Making Bernoulli simulation with given data ...
+## Simulating and decoding spot counts for each barcode.
+## 
+## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## 
+## Codebook stats:
+##   N_bits: 28
+##   N_barcodes: 819
+##   N_blanks: 98
+##   Unique Hamming distances between barcodes: 4 6 8 
+## Correction table built with max-correctable Hamming distance 1.
+## Correction table size: 23751 correctable barcodes.
+## Correction table inverted.
+## 
+## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1
+##   eval 1, msle: 2.31519
+##   eval 100, msle: 0.0592864
+##   L-BFGS finished (result code 3), final msle: 0.0565782
+##   eval 1, msle: 0.378399
+```
+
+We left both fliprate_priors and stip_fliprate_priors unspecified. The
+first is the prior used in fitting, and so took its default values. The
+second is the distribution from which the truth is drawn, and defaults
+to whatever the first is. In this benchmark, then, the fit’s prior is a
+correct description of where the truth came from. That’s the most
+favorable case for the method; we’ll look at a less favorable one
+[below](#what-if-the-prior-is-wrong).
+
+### What comes back
+
+A list is returned, with many elements:
+
+``` r
+
+print(names(bm))
+```
+
+``` scroll-output
+##  [1] "fr_stip"   "erc_exp"   "ecc_exp"   "ehc_exp"   "CR__exp"   "PPV_exp"   "orc_sim"   "occ_sim"   "ohc_sim"   "CR__sim"   "PPV_sim"   "fr__est"   "erc_est"   "ecc_est"   "ehc_est"   "CR__est"   "PPV_est"   "msle_est"  "msle_stip"
+```
+
+They fall into three groups, told apart by their suffix:
+
+- Elements ending in \_exp (and fr_stip) are the truth: the stipulated
+  flip rates and correlations, and the counts, CR, and PPV *expected*
+  under them.
+- Elements ending in \_sim are what was *simulated*: the read,
+  corrected, and hit counts actually observed in each simulation, one
+  row per simulation.
+- Elements ending in \_est are what was *estimated*: the flip rates and
+  correlations fit to each simulation, and the counts, CR, and PPV those
+  estimates imply, again one row per simulation.
+
+All vectors and matrix columns are in the order flipFISH uses
+internally, with genes first and blanks second, each sorted by
+decreasing rate. Let’s reconstruct the barcode names in that order, for
+later use:
+
+``` r
+
+blank_rows    <- grepl("Blank", rownames(STdata))
+barcode_names <- c(
+  rownames(STdata)[!blank_rows][order(STdata$rates[!blank_rows], decreasing = TRUE)],
+  rownames(STdata)[blank_rows][order(STdata$rates[blank_rows],  decreasing = TRUE)]
+)
+is_blank <- grepl("Blank", barcode_names)
+n_sims   <- nrow(bm$PPV_est)
+m        <- ncol(codebook)
+```
+
+### Is the simulation behaving?
+
+Before asking how well the fit recovers the truth, it’s worth confirming
+that the simulations look like the truth they were generated from. The
+corrected counts in each simulation should scatter around the expected
+corrected counts, tightly for numerous barcodes and loosely for sparse
+ones:
+
+``` r
+
+sim_df <- data.frame(
+  expected  = bm$ecc_exp,
+  simulated = bm$occ_sim[1, ],
+  type      = ifelse(is_blank, "Blank", "Gene")
+)
+ggplot(sim_df, aes(x = expected, y = simulated, color = type)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(size = 1) +
+  scale_x_log10() + scale_y_log10() +
+  scale_color_manual(values = c("Gene" = "skyblue4", "Blank" = "red3")) +
+  labs(
+    title = "Corrected counts: first simulation vs expectation",
+    x     = "Expected corrected count",
+    y     = "Simulated corrected count",
+    color = "Barcode type"
+  ) +
+  theme_minimal() + white_bg
+```
+
+    ## Warning in scale_y_log10(): log-10 transformation introduced infinite values.
+
+![](tutorial_benchmarks_files/figure-html/sim_vs_expected-1.png)
+
+They do. Note where the blanks sit. Their true counts were zero, so
+every one of these simulated blank spots is a misread, and in this
+simulation blanks make up 0.2% of all decoded spots (as against 1% in
+the real run). The stipulated flip rates behind this have a mean of
+0.019 for 1\rightarrow 0 flips and 0.117 for 0\rightarrow 1 flips, and
+give the 721 gene barcodes true PPV values which range from 0.44 to 1,
+with a median of 0.975.
+
+## Recovering flip rates
+
+The function plot_fr, when given the output of sim.benchmark, plots the
+distribution of the estimated flip rates for each bit across the
+simulations, as violins. To these we add the stipulated values, as black
+points:
+
+``` r
+
+truth_fr <- data.frame(
+  bit   = factor(rep(seq_len(m), 2)),
+  value = bm$fr_stip[seq_len(2 * m)],
+  type  = rep(c("1>0", "0>1"), each = m)
+)
+plot_fr(bm) +
+  geom_point(data = truth_fr, aes(x = bit, y = value), inherit.aes = FALSE, size = 1.5) +
+  white_bg
+```
+
+![](tutorial_benchmarks_files/figure-html/plot_fr_benchmark-1.png)
+
+The violins are narrow, meaning the estimates hardly change from one
+simulation to the next, and most of them sit on or near the black
+points. Across the 28 bits, the estimated 0\rightarrow 1 flip rates
+(averaged over simulations) have a correlation of 0.98 with the
+stipulated ones, and the estimated 1\rightarrow 0 flip rates a
+correlation of 0.88. The means are recovered closely too:
+
+``` r
+
+knitr::kable(data.frame(
+  flip_type  = c("1>0", "0>1"),
+  stipulated = c(mean(true10), mean(true01)),
+  estimated  = c(mean(est10), mean(est01)),
+  correlation_across_bits = c(cor10, cor01)
+), digits = 3, col.names = c("Flip type", "Mean stipulated rate", "Mean estimated rate", "Correlation across bits"))
+```
+
+| Flip type | Mean stipulated rate | Mean estimated rate | Correlation across bits |
+|:----------|---------------------:|--------------------:|------------------------:|
+| 1\>0      |                0.019 |               0.019 |                   0.884 |
+| 0\>1      |                0.117 |               0.115 |                   0.975 |
+
+The 0\rightarrow 1 rates are recovered better than the 1\rightarrow 0
+rates, and there’s a good reason. Every barcode in this codebook has
+four 1s and twenty-four 0s, so there are six times as many opportunities
+for a 0\rightarrow 1 flip as for a 1\rightarrow 0 flip, and
+correspondingly more information about them in the counts.
+
+## Recovering correlations
+
+The bit-flip correlations are another story:
+
+``` r
+
+is_corr  <- grepl("^corr", names(bm$fr_stip))
+corr_df  <- data.frame(
+  stipulated = bm$fr_stip[is_corr],
+  estimated  = colMeans(bm$fr__est[, is_corr])
+)
+ggplot(corr_df, aes(x = stipulated, y = estimated)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(size = 0.8, alpha = 0.4, color = "skyblue4") +
+  coord_cartesian(ylim = range(corr_df$stipulated)) +
+  labs(
+    title = "Bit-flip correlations: estimated vs stipulated",
+    x     = "Stipulated correlation",
+    y     = "Estimated correlation (mean over simulations)"
+  ) +
+  theme_minimal() + white_bg
+```
+
+![](tutorial_benchmarks_files/figure-html/corr_recovery-1.png)
+
+``` r
+
+cat("Correlation between estimated and stipulated values:", round(cor(corr_df$stipulated, corr_df$estimated), 3))
+```
+
+``` scroll-output
+## Correlation between estimated and stipulated values: 0.088
+```
+
+The estimates are unrelated to the truth. The fit has left nearly all
+756 correlations close to zero, which is where the prior puts them in
+the absence of evidence.
+
+This is not a failure of the optimizer. It’s a property of the problem,
+and it can be shown directly. The fit has 1{,}568 parameters, but only
+819 numbers to fit them to, namely the corrected count of each barcode.
+So there must be directions in parameter space along which the
+parameters can move without changing the expected counts at all. To find
+out which, we can ask how sensitive the expected counts are to each
+parameter, using an internal function which returns the matrix of
+derivatives (the Jacobian) of every barcode’s expected corrected count
+with respect to every parameter, here evaluated at the true values:
+
+``` r
+
+# Rebuild the data of the first simulation, in the order the fit used
+sim_data <- STdata[barcode_names, ]
+sim_data$counts <- bm$occ_sim[1, ]
+codebook_matrix <- as.matrix(codebook[barcode_names, ])
+storage.mode(codebook_matrix) <- "integer"
+J <- flipFISH:::mQC_ecc_jacobian_at(
+  unname(bm$fr_stip), as.matrix(sim_data), codebook_matrix,
+  1L, # maxHam
+  4L, # n_forks
+  6L  # max_flips
+)
+# Sensitivity of log expected counts, which is what the fit's objective sees
+J_log <- J / (bm$ecc_exp + 1)
+print(dim(J_log))
+```
+
+``` scroll-output
+## [1] 819 812
+```
+
+The singular values of this matrix measure how strongly the counts
+respond to movement along each of a set of independent directions in
+parameter space. A direction with a singular value near zero is one the
+data cannot see. Let’s compute them separately for the block of columns
+belonging to the flip rates and the block belonging to the correlations:
+
+``` r
+
+sv_rates <- svd(J_log[, seq_len(2 * m)], nu = 0, nv = 0)$d
+sv_corrs <- svd(J_log[, -seq_len(2 * m)], nu = 0, nv = 0)$d
+sv_df <- rbind(
+  data.frame(rank = seq_along(sv_rates), value = sv_rates, block = "Flip rates (56 parameters)"),
+  data.frame(rank = seq_along(sv_corrs), value = sv_corrs, block = "Correlations (756 parameters)")
+)
+ggplot(sv_df, aes(x = rank, y = value / max(sv_df$value), color = block)) +
+  geom_line(linewidth = 1) +
+  scale_y_log10() +
+  scale_color_manual(values = c("Flip rates (56 parameters)" = "red3", "Correlations (756 parameters)" = "skyblue4")) +
+  labs(
+    title = "How strongly do the counts respond to the parameters?",
+    x     = "Singular value rank",
+    y     = "Singular value, relative to largest (log scale)",
+    color = "Parameter block"
+  ) +
+  theme_minimal() + white_bg +
+  theme(legend.position = "bottom")
+```
+
+    ## Warning: Use of `sv_df$value` is discouraged.
+    ## ℹ Use `value` instead.
+
+![](tutorial_benchmarks_files/figure-html/jacobian_svd-1.png)
+
+The two blocks live on different scales. Every one of the 56 directions
+in the flip-rate block moves the counts more than the single most
+influential direction in the correlation block (the weakest flip-rate
+direction has a singular value 1.4 times that of the strongest
+correlation direction). The counts are simply far less sensitive to
+correlations than to flip rates, and whatever faint signal the
+correlations do leave is no match for the prior holding them at zero.
+
+This is the reason for the penalty terms. With no prior, the
+correlations are free to drift wherever they make the fit a hair better,
+including to the limits of their range, and they take the flip rates
+with them.
+
+## Recovering PPV
+
+Flip rates and correlations are means to an end. What matters is PPV.
+For each gene barcode, we compare the true PPV with the estimate,
+averaged over the simulations:
+
+``` r
+
+ppv_df <- data.frame(
+  truth    = bm$PPV_exp[!is_blank],
+  estimate = colMeans(bm$PPV_est[, !is_blank]),
+  count    = STdata[barcode_names[!is_blank], "counts"],
+  row.names = barcode_names[!is_blank]
+)
+ggplot(ppv_df, aes(x = truth, y = estimate, color = log10(count))) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(size = 1.2, alpha = 0.7) +
+  scale_color_viridis_c() +
+  labs(
+    title = "PPV by gene barcode: estimated vs true",
+    x     = "True PPV",
+    y     = "Estimated PPV (mean over simulations)",
+    color = "True count\n(log10)"
+  ) +
+  theme_minimal() + white_bg
+```
+
+![](tutorial_benchmarks_files/figure-html/ppv_recovery-1.png)
+
+The estimates track the truth. Their Pearson correlation with the true
+values is 0.9 and their Spearman (rank) correlation 0.97, with a mean
+absolute error of 0.022. They also barely move between simulations (the
+standard deviation of a barcode’s estimate across simulations averages
+0.011), so the error that remains is not sampling noise. It’s the cost
+of not knowing the correlations.
+
+That cost is not spread evenly. The estimates run high on average (by
+0.017), and the excess is concentrated among the barcodes with the
+lowest true PPV, as binning by true PPV shows:
+
+``` r
+
+ppv_df$bin <- cut(ppv_df$truth, breaks = c(0, 0.6, 0.8, 0.9, 0.95, 1), include.lowest = TRUE)
+calibration <- aggregate(cbind(truth, estimate) ~ bin, data = ppv_df, FUN = mean)
+calibration$n_genes <- as.vector(table(ppv_df$bin)[as.character(calibration$bin)])
+knitr::kable(
+  calibration[, c("bin", "n_genes", "truth", "estimate")], digits = 3,
+  col.names = c("True PPV", "Number of genes", "Mean true PPV", "Mean estimated PPV")
+)
+```
+
+| True PPV    | Number of genes | Mean true PPV | Mean estimated PPV |
+|:------------|----------------:|--------------:|-------------------:|
+| \[0,0.6\]   |              12 |         0.523 |              0.803 |
+| (0.6,0.8\]  |              44 |         0.726 |              0.848 |
+| (0.8,0.9\]  |              80 |         0.861 |              0.897 |
+| (0.9,0.95\] |              84 |         0.929 |              0.936 |
+| (0.95,1\]   |             501 |         0.983 |              0.983 |
+
+A barcode’s PPV is unusually low when misreads from other barcodes are
+funneled onto it, and a funnel of that kind is partly the work of the
+correlations: particular combinations of bits flipping together more
+often than their individual rates would suggest. A fit which has set
+every correlation to zero will reconstruct the part of the funnel that’s
+due to flip rates and miss the part that’s due to correlations. So the
+worst barcodes are still ranked as the worst, but they are not estimated
+to be as bad as they are.
+
+### Does it beat the usual cutoffs?
+
+The practical use of PPV is deciding which genes to keep. Suppose the
+aim is to keep the genes with a true PPV above 0.8. Three rules are on
+offer:
+
+- **Count cutoff:** keep the genes whose count exceeds that of the most
+  numerous blank.
+- **CR cutoff:** keep the genes whose confidence ratio (read count over
+  corrected count) exceeds that of the blank with the highest confidence
+  ratio. This rule needs uncorrected counts, which a simulation
+  provides.
+- **PPV cutoff:** keep the genes whose estimated PPV exceeds 0.8.
+
+In a simulation, all three can be scored against the truth. For each
+rule, the following code counts the genes kept, and reports the rule’s
+*sensitivity* (the share of truly good genes it keeps) and *specificity*
+(the share of truly bad genes it discards):
+
+``` r
+
+sim_corrected <- bm$occ_sim[1, ]
+sim_read      <- bm$orc_sim[1, ]
+sim_CR        <- sim_read / pmax(sim_corrected, 1)
+truly_good    <- ppv_df$truth > 0.8
+rules <- list(
+  "Count above max blank count" = sim_corrected[!is_blank] > max(sim_corrected[is_blank]),
+  "CR above max blank CR"       = sim_CR[!is_blank] > max(sim_CR[is_blank]),
+  "Estimated PPV above 0.8"     = bm$PPV_est[1, !is_blank] > 0.8
+)
+classification <- do.call(rbind, lapply(names(rules), function(rule) {
+  keep <- rules[[rule]]
+  data.frame(
+    rule             = rule,
+    kept             = sum(keep),
+    good_kept        = sum(keep & truly_good),
+    good_discarded   = sum(!keep & truly_good),
+    bad_kept         = sum(keep & !truly_good),
+    bad_discarded    = sum(!keep & !truly_good),
+    sensitivity      = sum(keep & truly_good) / sum(truly_good),
+    specificity      = sum(!keep & !truly_good) / sum(!truly_good)
+  )
+}))
+knitr::kable(classification, digits = 2, col.names = c(
+  "Rule", "Genes kept", "Good genes kept", "Good genes discarded", "Bad genes kept", "Bad genes discarded", "Sensitivity", "Specificity"
+))
+```
+
+| Rule | Genes kept | Good genes kept | Good genes discarded | Bad genes kept | Bad genes discarded | Sensitivity | Specificity |
+|:---|---:|---:|---:|---:|---:|---:|---:|
+| Count above max blank count | 577 | 537 | 128 | 40 | 16 | 0.81 | 0.29 |
+| CR above max blank CR | 233 | 225 | 440 | 8 | 48 | 0.34 | 0.86 |
+| Estimated PPV above 0.8 | 701 | 664 | 1 | 37 | 19 | 1.00 | 0.34 |
+
+Of the 665 genes with a true PPV above 0.8 in this simulation, the count
+cutoff throws away 128, while keeping 40 of the 56 genes whose true PPV
+is at or below 0.8. The CR cutoff throws away 440 of the good genes. The
+rule based on estimated PPV throws away 1 of the good genes, and keeps
+37 of the bad ones.
+
+Neither of the established rules does well here, and the reason is the
+same for both. Each takes its cutoff from a single blank, the most
+extreme one, and where that blank falls among the genes has little to do
+with precision. A blank attracts misreads at a rate set by the flip
+rates of its particular bits and by how highly expressed its particular
+neighbors in the codebook are. So the same rule can be far too strict in
+one run and far too lenient in the next. (In the real run of the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md), for
+instance, every one of the 721 genes had a higher estimated CR than
+every blank, so the CR cutoff would have kept them all.)
+
+The PPV cutoff has a weakness too, and it’s the one already seen.
+Because low PPV values are overestimated, it’s better at keeping good
+genes than at discarding bad ones, and in this simulation it lets
+through about as many bad genes as the count cutoff does. A more
+demanding cutoff on the estimate, say 0.9, buys most of that back, at
+the cost of discarding some good genes.
+
+A comparison at a single cutoff can hide a good deal, so it’s worth
+asking the threshold-free question as well: how well does each score
+*rank* the genes by their true PPV?
+
+``` r
+
+scores <- list(
+  "Count"         = sim_corrected[!is_blank],
+  "CR"            = sim_CR[!is_blank],
+  "Estimated PPV" = bm$PPV_est[1, !is_blank]
+)
+knitr::kable(data.frame(
+  score = names(scores),
+  rank_correlation = sapply(scores, function(x) cor(x, ppv_df$truth, method = "spearman"))
+), digits = 3, row.names = FALSE, col.names = c("Score", "Rank correlation with true PPV"))
+```
+
+| Score         | Rank correlation with true PPV |
+|:--------------|-------------------------------:|
+| Count         |                          0.590 |
+| CR            |                          0.167 |
+| Estimated PPV |                          0.958 |
+
+Here the difference is plain. Estimated PPV orders the genes by their
+true precision nearly perfectly. Count does so only loosely, and CR
+hardly at all. Whatever cutoff one settles on, estimated PPV is the
+score to put it on.
+
+## Are the confidence intervals trustworthy?
+
+sim.benchmark does not return the confidence intervals of its fits, but
+they’re easy to get: fit the simulated counts of one simulation with
+misread.qc directly.
+
+``` r
+
+qc_sim <- misread.qc(
+  sim_data, codebook,
+  maxHam  = 1,
+  weights = list(blank = 10, prior = 0.5, dispersion = 0.5),
+  verbose = FALSE
+)
+ci_df <- data.frame(
+  truth = bm$PPV_exp[!is_blank],
+  qc_sim$erctc_plus[barcode_names[!is_blank], c("PPV", "PPV_lower", "PPV_upper")]
+)
+ci_df$width   <- ci_df$PPV_upper - ci_df$PPV_lower
+ci_df$covered <- ci_df$truth >= ci_df$PPV_lower & ci_df$truth <= ci_df$PPV_upper
+cat(
+  "Share of intervals containing the true PPV:", round(mean(ci_df$covered), 3),
+  "\nMedian interval width:                     ", round(median(ci_df$width), 3),
+  "\nMedian absolute error of the estimate:     ", round(median(abs(ci_df$PPV - ci_df$truth)), 3)
+)
+```
+
+``` scroll-output
+## Share of intervals containing the true PPV: 1 
+## Median interval width:                      0.201 
+## Median absolute error of the estimate:      0.006
+```
+
+A 95% confidence interval ought to contain the truth 95% of the time.
+These contain it 100% of the time, and no wonder: the typical interval
+is 34 times as wide as the typical error. The intervals are
+conservative, by a wide margin.
+
+The reason is a deliberate choice in how they’re computed. The delta
+method needs an estimate of how uncertain the fitted parameters are, and
+the textbook estimate shrinks as the number of observations grows beyond
+the number of parameters. Here there are more parameters than
+observations, so flipFISH declines to shrink it at all. The result errs
+on the safe side, which seems the right way to err for a quality-control
+tool, but it should be understood for what it is. A barcode whose whole
+interval clears a cutoff has cleared it with room to spare. A barcode
+whose interval straddles the cutoff may well be fine.
+
+The intervals do carry real information about which estimates are
+fragile. Their widths have a rank correlation of 0.79 with the actual
+size of the error:
+
+``` r
+
+ggplot(ci_df, aes(x = width, y = abs(PPV - truth))) +
+  geom_point(size = 1, alpha = 0.5, color = "skyblue4") +
+  labs(
+    title = "Wider intervals mark the less accurate estimates",
+    x     = "Width of 95% confidence interval",
+    y     = "Absolute error of estimated PPV"
+  ) +
+  theme_minimal() + white_bg
+```
+
+![](tutorial_benchmarks_files/figure-html/ci_width_vs_error-1.png)
+
+## Do the penalties help?
+
+The fits above used the settings recommended in the basic demo: blanks
+weighted ten times as heavily as genes, with the prior and dispersion
+penalties turned on. All of these are off by default. Let’s rerun the
+benchmark with the defaults to see what they buy. The stipulated truth
+is the same in both runs, since it’s drawn with a fixed random seed.
+
+``` r
+
+bm_default <- sim.benchmark(
+  STdata   = STdata,
+  codebook = codebook,
+  n_sims   = 4,
+  maxHam   = 1,
+  verbose  = FALSE
+)
+```
+
+``` r
+
+recovery_metrics <- function(bm) {
+  truth    <- bm$PPV_exp[!is_blank]
+  estimate <- colMeans(bm$PPV_est[, !is_blank])
+  rate10   <- grepl("rate10", names(bm$fr_stip))
+  rate01   <- grepl("rate01", names(bm$fr_stip))
+  corrs    <- grepl("^corr", names(bm$fr_stip))
+  data.frame(
+    rate10_cor  = cor(bm$fr_stip[rate10], colMeans(bm$fr__est[, rate10])),
+    rate01_cor  = cor(bm$fr_stip[rate01], colMeans(bm$fr__est[, rate01])),
+    corr_cor    = cor(bm$fr_stip[corrs],  colMeans(bm$fr__est[, corrs])),
+    PPV_pearson = cor(truth, estimate),
+    PPV_rank    = cor(truth, estimate, method = "spearman"),
+    PPV_MAE     = mean(abs(estimate - truth))
+  )
+}
+comparison <- rbind(
+  data.frame(settings = "Blank weight 10, prior and dispersion penalties", recovery_metrics(bm)),
+  data.frame(settings = "Defaults (no penalties)",                         recovery_metrics(bm_default))
+)
+knitr::kable(comparison, digits = 3, col.names = c(
+  "Fit settings", "1>0 rates, correlation", "0>1 rates, correlation", "Bit-flip correlations, correlation",
+  "PPV, Pearson", "PPV, Spearman", "PPV, mean absolute error"
+))
+```
+
+| Fit settings | 1\>0 rates, correlation | 0\>1 rates, correlation | Bit-flip correlations, correlation | PPV, Pearson | PPV, Spearman | PPV, mean absolute error |
+|:---|---:|---:|---:|---:|---:|---:|
+| Blank weight 10, prior and dispersion penalties | 0.884 | 0.975 | 0.088 | 0.901 | 0.967 | 0.022 |
+| Defaults (no penalties) | 0.216 | 0.292 | 0.027 | 0.755 | 0.899 | 0.032 |
+
+Without the penalties, the bit-by-bit recovery of the flip rates falls
+apart, and the estimates of PPV get worse by every measure. Neither set
+of fits recovers the bit-flip correlations. What the penalties do is
+stop the unidentifiable correlations from dragging the identifiable flip
+rates off course.
+
+## What if the prior is wrong?
+
+So far the truth has been drawn from the very prior used to fit it. To
+see how much the results lean on that, we can draw the truth from one
+distribution and fit with another, using stip_fliprate_priors. Here we
+draw a truth with overall higher flip rates than the fit’s prior
+expects, and with correlations organized by the imaging rounds and color
+channels of the bits (see the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#adding-what-you-know-about-the-experiment)),
+while fitting with the same default prior as before, which knows nothing
+of that organization:
+
+``` r
+
+bit_org <- read.csv(system.file("extdata", "bit_organization.csv", package = "flipFISH"))
+bit_org <- bit_org[order(bit_org$bitNumber), ]
+structured_truth <- build_corr_priors(
+  bit_org         = bit_org,
+  fliprate_priors = list(expected10 = 0.05, expected01 = 0.10)
+)
+bm_mismatch <- sim.benchmark(
+  STdata   = STdata,
+  codebook = codebook,
+  n_sims   = 4,
+  maxHam   = 1,
+  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5),
+  stip_fliprate_priors = structured_truth,
+  verbose  = FALSE
+)
+```
+
+``` r
+
+truth_summary <- function(bm) {
+  data.frame(
+    mean_rate10 = mean(bm$fr_stip[grepl("rate10", names(bm$fr_stip))]),
+    mean_rate01 = mean(bm$fr_stip[grepl("rate01", names(bm$fr_stip))]),
+    median_PPV  = median(bm$PPV_exp[!is_blank]),
+    genes_below = sum(bm$PPV_exp[!is_blank] <= 0.8)
+  )
+}
+comparison_mismatch <- rbind(
+  data.frame(truth = "Drawn from the fit's own prior", truth_summary(bm),          recovery_metrics(bm)[, c("rate10_cor", "rate01_cor", "PPV_pearson", "PPV_rank", "PPV_MAE")]),
+  data.frame(truth = "Higher flip rates, structured",  truth_summary(bm_mismatch), recovery_metrics(bm_mismatch)[, c("rate10_cor", "rate01_cor", "PPV_pearson", "PPV_rank", "PPV_MAE")])
+)
+knitr::kable(comparison_mismatch, digits = 3, col.names = c(
+  "Truth", "True mean 1>0 rate", "True mean 0>1 rate", "True median PPV", "Genes with true PPV at or below 0.8",
+  "1>0 rates, correlation", "0>1 rates, correlation", "PPV, Pearson", "PPV, Spearman", "PPV, mean absolute error"
+))
+```
+
+| Truth | True mean 1\>0 rate | True mean 0\>1 rate | True median PPV | Genes with true PPV at or below 0.8 | 1\>0 rates, correlation | 0\>1 rates, correlation | PPV, Pearson | PPV, Spearman | PPV, mean absolute error |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Drawn from the fit’s own prior | 0.019 | 0.117 | 0.975 | 56 | 0.884 | 0.975 | 0.901 | 0.967 | 0.022 |
+| Higher flip rates, structured | 0.052 | 0.176 | 0.845 | 304 | 0.697 | 0.977 | 0.829 | 0.914 | 0.080 |
+
+Recovery is worse when the prior is wrong, as one would expect, but it
+degrades gracefully. The 0\rightarrow 1 flip rates are still recovered
+(a correlation of 0.98 across bits), and the genes are still ranked by
+PPV well (a Spearman correlation of 0.91, down from 0.97). What suffers
+is the accuracy of the individual estimates, whose mean absolute error
+rises from 0.022 to 0.08. This truth has far more genes with low PPV
+than the first one did, and it’s among those that the estimates run
+high.
+
+Supplying the structure to the fit as well, by passing bit_org to
+sim.benchmark so that it fits with a tiered prior, makes little
+difference to any of this. The tiered prior tells the fit which
+correlations are free to move, but the counts still say almost nothing
+about where they should move to.
+
+## Summary
+
+When data are simulated from known flip rates and correlations, and fit
+with the settings recommended in the basic demo:
+
+- **Flip rates are recovered**, the 0\rightarrow 1 rates especially.
+- **Bit-flip correlations are not recovered.** The counts are far less
+  sensitive to them than to flip rates, and the fit leaves them where
+  the prior puts them.
+- **PPV is recovered well enough to rank barcodes reliably**, with rank
+  correlations above 0.9 between estimated and true values, even when
+  the prior is wrong.
+- **Low PPV values are overestimated.** The least precise barcodes are
+  identified as such, but are less precise than estimated.
+- **Estimated PPV tracks true precision better than count or CR does**,
+  and cutoffs on count or CR set by blanks are erratic.
+- **The confidence intervals are conservative**, containing the truth
+  far more often than their nominal 95% and being correspondingly wide.
+  Their widths do indicate which estimates are the more fragile.
+- **The penalty terms matter.** Without them, recovery of both flip
+  rates and PPV is worse.
+
+All of this is conditional on the model being right about where misreads
+come from. The simulations here generate misreads the same way the fit
+assumes they arise, by bit flips of true transcripts, and they cannot
+test that assumption. A real run may have sources of blank counts which
+no pattern of bit flips describes. The closest thing to a test with real
+data is the fit to the blank counts themselves (see the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#did-the-model-fit))
+and, where uncorrected counts are available, a comparison of observed
+confidence ratios to the ones the fitted model implies.

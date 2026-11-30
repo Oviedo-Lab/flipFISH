@@ -43,7 +43,8 @@ using namespace Eigen;
  *  7. Diagnostic and benchmarking functions related to mQC
  *  8. Bernoulli simulation functions (mQC)
  *  9. DG simulation functions (mQC_DG)
- *  10. testthat helpers
+ *  10. Forward-model diagnostics (both methods)
+ *  11. testthat helpers
  */
 
 // Define aliases for compact code
@@ -54,6 +55,31 @@ using Vboo = std::vector<bool>;
 using Vstr = std::vector<std::string>;
 using LUT  = std::unordered_map<uint64_t, int>;
 using LUTr = std::unordered_map<int, V64>;
+
+/*
+ * *********************************************************************************************************************
+ * Console output switch
+ */
+
+// All progress printing in this file goes through ff_out() rather than Rcpp::Rcout directly, so the
+// R-level `verbose` argument of misread.qc()/misread.qc.DG()/sim.benchmark() can silence it.
+static bool ff_verbose = true;
+
+// Returns Rcpp::Rcout when verbose, else a stream with no buffer (every << on it is a no-op).
+static std::ostream& ff_out() {
+    static std::ostream null_stream(nullptr);
+    return ff_verbose ? static_cast<std::ostream&>(Rcpp::Rcout) : null_stream;
+  }
+
+// RAII guard: sets ff_verbose for the lifetime of one exported call and restores the previous value on
+// every exit path (including exceptions), so a quiet call can never leave later calls silenced.
+struct VerboseGuard {
+    bool prev;
+    explicit VerboseGuard(bool v) : prev(ff_verbose) {ff_verbose = v;}
+    ~VerboseGuard() {ff_verbose = prev;}
+    VerboseGuard(const VerboseGuard&)            = delete;
+    VerboseGuard& operator=(const VerboseGuard&) = delete;
+  };
 
 /*
  * *********************************************************************************************************************
@@ -152,6 +178,8 @@ struct ST_data {
     // Feasibility penalty (shared with mQC_DG's MCMCSA objective; see dg_feasibility_penalty())
     double         feasibility_weight = 0.0;
     int            max_fs_bc          = 40;
+    // Number of bit flips the correction table is guaranteed to correct (set by load_STdata())
+    int            n_correctable      = 0;
     /*
      * Regularization terms:
      *
@@ -666,6 +694,11 @@ double dg_find_sigma_RootBisection(
     const double tol      = 1e-10;
     double       lo       = -0.999;
     double       hi       = 0.999;
+    // If uncorrelated Gaussians already hit the target, take them. Checked first because when one of the two
+    // bits (almost) never flips its read is (almost) constant, every correlation then yields (almost) zero
+    // covariance, and the bound checks just below would return an extreme correlation for a pair which
+    // should simply be left independent.
+    if (std::fabs(dg_sigma_formula_scalar(threshold_i, threshold_j, desired_cov, 0.0)) < tol) {return 0.0;}
     double       f_lo     = dg_sigma_formula_scalar(threshold_i, threshold_j, desired_cov, lo);
     double       f_hi     = dg_sigma_formula_scalar(threshold_i, threshold_j, desired_cov, hi);
     if (std::fabs(f_lo) < tol) {return lo;}
@@ -729,6 +762,66 @@ Eigen::MatrixXd dg_raw_gaussian_corr(
      * Selects corr1[ij]/corr0[ij] per pair using the same convention TR() already uses (keyed on
      * the larger-indexed bit's value in this barcode -- see TR(), "fr.corr1[ij] : fr.corr0[ij]").
      */
+  }
+
+// Table of every Gaussian correlation dg_raw_gaussian_corr() could return for a given FlipRates.
+Vdbl dg_build_rho_table(
+    const FlipRates& fr
+  ) {
+    int  N_bits    = fr.rate10.size();
+    int  corr_free = N_bits * (N_bits - 1) / 2;
+    Vdbl thr(2 * N_bits), p_one(2 * N_bits); // [2*i + v]: bit i's threshold and P(read = 1) when its true value is v
+    for (int i = 0; i < N_bits; ++i) {
+      for (int v = 0; v < 2; ++v) {
+        thr[2*i + v]   = dg_bit_threshold(v, fr.rate10[i], fr.rate01[i]);
+        p_one[2*i + v] = 1.0 - boost::math::cdf(dg_std_normal, thr[2*i + v]);
+      }
+    }
+    Vdbl rho_table(4 * corr_free);
+    for (int i = 1; i < N_bits; ++i) {
+      for (int j = 0; j < i; ++j) {
+        int k = lower_tri_index(i, j);
+        for (int vi = 0; vi < 2; ++vi) {
+          for (int vj = 0; vj < 2; ++vj) {
+            double desired_corr = vi == 1 ? fr.corr1[k] : fr.corr0[k];
+            double p_i          = p_one[2*i + vi];
+            double p_j          = p_one[2*j + vj];
+            double desired_cov  = desired_corr * std::sqrt(p_i * (1.0 - p_i)) * std::sqrt(p_j * (1.0 - p_j));
+            rho_table[4*k + 2*vi + vj] = dg_find_sigma_RootBisection(thr[2*i + vi], thr[2*j + vj], desired_cov);
+          }
+        }
+      }
+    }
+    return rho_table;
+   
+    /*
+     * The Gaussian correlation dg_raw_gaussian_corr() assigns to a bit pair (i, j), j < i, depends
+     * on the barcode only through the true values of those two bits, so for a given FlipRates there
+     * are just four possibilities per pair. This computes all of them once -- entry
+     * [4*lower_tri_index(i, j) + 2*v_i + v_j] -- by exactly the same arithmetic, in exactly the same
+     * order, as dg_raw_gaussian_corr() itself, so a matrix assembled from this table by
+     * dg_raw_gaussian_corr_from_table() is bit-for-bit the matrix dg_raw_gaussian_corr() would
+     * return. Lets make_SpotSim_DG() run the root-bisection 4*corr_free times per simulation rather
+     * than corr_free times per active barcode (several hundred-fold fewer on a full-size codebook,
+     * where that inversion otherwise dominates each MCMCSA step's run time).
+     */
+  }
+
+// Same matrix as dg_raw_gaussian_corr(), assembled by lookup from dg_build_rho_table()'s output.
+Eigen::MatrixXd dg_raw_gaussian_corr_from_table(
+    const Vint& barcode_bits, // length N_bits, values 0/1
+    const Vdbl& rho_table
+  ) {
+    int             N_bits = barcode_bits.size();
+    Eigen::MatrixXd Sigma  = Eigen::MatrixXd::Identity(N_bits, N_bits);
+    for (int i = 1; i < N_bits; ++i) {
+      for (int j = 0; j < i; ++j) {
+        double rho  = rho_table[4*lower_tri_index(i, j) + 2*barcode_bits[i] + barcode_bits[j]];
+        Sigma(i, j) = rho;
+        Sigma(j, i) = rho;
+      }
+    }
+    return Sigma;
   }
 
 // Native port of R's Matrix::nearPD() -- Higham (2002)'s alternating-projections algorithm.
@@ -982,13 +1075,13 @@ Codebook pack_codebook(
     Vint hamming_distances = unique_Hamming(cb.barcodes);
     // Print codebook stats
     if (verbose) {
-      Rcpp::Rcout << "Codebook stats:\n";
-      Rcpp::Rcout << "  N_bits: " << N_bits << "\n";
-      Rcpp::Rcout << "  N_barcodes: " << N_barcodes << "\n";
-      Rcpp::Rcout << "  N_blanks: " << cb.blanks.size() << "\n";
-      Rcpp::Rcout << "  Unique Hamming distances between barcodes: ";
-      for (int d : hamming_distances) {Rcpp::Rcout << d << " ";}
-      Rcpp::Rcout << std::endl;
+      ff_out() << "Codebook stats:\n";
+      ff_out() << "  N_bits: " << N_bits << "\n";
+      ff_out() << "  N_barcodes: " << N_barcodes << "\n";
+      ff_out() << "  N_blanks: " << cb.blanks.size() << "\n";
+      ff_out() << "  Unique Hamming distances between barcodes: ";
+      for (int d : hamming_distances) {ff_out() << d << " ";}
+      ff_out() << std::endl;
     }
     // Return packed codebook
     return cb;
@@ -1260,14 +1353,14 @@ ST_data load_STdata(
     // Build correction table
     LUT correction_table = build_correction_table(cb, maxHam);
     if (verbose) {
-      Rcpp::Rcout << "Correction table built with max-correctable Hamming distance " << maxHam << "." << std::endl;
-      Rcpp::Rcout << "Correction table size: " << correction_table.size() << " correctable barcodes." << std::endl;
+      ff_out() << "Correction table built with max-correctable Hamming distance " << maxHam << "." << std::endl;
+      ff_out() << "Correction table size: " << correction_table.size() << " correctable barcodes." << std::endl;
     }
    
     // Invert correction table
     LUTr correction_table_inverted = invert_lookup_table(correction_table);
     if (verbose) {
-      Rcpp::Rcout << "Correction table inverted." << std::endl;
+      ff_out() << "Correction table inverted." << std::endl;
     }
    
     // Assemble parsed ST data
@@ -1280,6 +1373,14 @@ ST_data load_STdata(
       std::numeric_limits<double>::infinity(),
       1, max_flips, 10                              // n_forks, max_flips, report_freq
     };
+   
+    // Number of flips guaranteed correctable: a read with this many flips or fewer is within maxHam
+    // of its true barcode and (being less than half the minimum Hamming distance away) of no other.
+    {
+      Vint hamming_distances = unique_Hamming(cb.barcodes); // sorted ascending
+      int  min_Hamming       = hamming_distances.empty() ? cb.N_bits : hamming_distances.front();
+      STdata.n_correctable   = std::max(0, std::min(maxHam, (min_Hamming - 1) / 2));
+    }
    
     // Optional exact-match (uncorrected) read counts for the erc fit term, carried as a column of
     // bc_count_data (rather than a separate argument) so they can never be a different length than
@@ -1433,7 +1534,7 @@ std::tuple<double, double, double> expected_bc_count(
         bool   is_hit_barcode = (barcodes[j] == BOI); // this j's spots are the ones truly of species BOI
         for (int i = 0; i < N_correctable; ++i) {
           // Get bit-flips required to transform the true barcode into the (mis)read barcode
-          uint64_t flips_to_BOI = (barcodes[j] ^ corrected_to_BOI[i]) & ((1ULL << N_bits) - 1);
+          uint64_t flips_to_BOI = (barcodes[j] ^ corrected_to_BOI[i]) & (N_bits >= 64 ? ~0ULL : ((1ULL << N_bits) - 1)); // 1ULL << 64 is undefined
           // Check hamming distance
           if (__builtin_popcountll(flips_to_BOI) > max_flips) {continue;}
           bool   is_exact_match = (corrected_to_BOI[i] == BOI);
@@ -1956,7 +2057,7 @@ static double mQC_msle(
     if (msle < d->best_msle) {
       int call_n = d->eval_results.n_evals;
       if (call_n == 1 || call_n % d->report_freq == 0) {
-        Rcpp::Rcout << "  eval " << call_n << ", msle: " << msle << std::endl;
+        ff_out() << "  eval " << call_n << ", msle: " << msle << std::endl;
       }
       // Save eval results 
       d->eval_results.msle_hist.push_back(msle);
@@ -2032,14 +2133,18 @@ List mQC(
     List          fliprate_priors = List(),
     List          weights         = List(),   // See Weights/pack_weights(): blank/prior/dispersion/erc/feasibility, all defaulted there
     int           n_restarts      = 1,        // Number of L-BFGS restarts; restart 0 uses the standard init, restarts > 0 randomize the correlation block (1 matches prior behavior)
-    int           max_fs_bc       = 40        // Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty per evaluation, for speed on large codebooks
+    int           max_fs_bc       = 40,       // Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty per evaluation, for speed on large codebooks
+    bool          verbose         = true      // Print progress to the console
   ) {
+   
+    // Set console output for the duration of this call
+    VerboseGuard verbose_guard(verbose);
    
     // Load in data and set up the msle objective (weights, priors, erc term, misread-loss rescaling)
     Weights w      = pack_weights(weights);
     auto    STdata = prepare_STdata_for_mQC(
       bc_counts, codebook, maxHam, n_forks, max_flips,
-      true, // Make verbose printouts
+      verbose, // Make verbose printouts
       fliprate_priors, w,
       max_fs_bc
     );
@@ -2081,7 +2186,7 @@ List mQC(
     Vdbl         best_x;
     EvalResults  best_eval_results;
     bool         any_success = false;
-    Rcpp::Rcout << "\nRunning L-BFGS (NLOPT_LD_LBFGS)" << ", maxeval=" << maxeval << ", ftol_rel=" << ftol_rel
+    ff_out() << "\nRunning L-BFGS (NLOPT_LD_LBFGS)" << ", maxeval=" << maxeval << ", ftol_rel=" << ftol_rel
                 << ", xtol_rel=" << xtol_rel << ", n_restarts=" << n_restarts << std::endl;
 
     // Run L-BFGS via nlopt, with optional multi-start
@@ -2097,7 +2202,7 @@ List mQC(
       // Reset per-restart tracking so eval_results/best_msle reflect only this restart
       STdata.best_msle    = std::numeric_limits<double>::infinity();
       STdata.eval_results = EvalResults();
-      if (n_restarts > 1) Rcpp::Rcout << "\n-- Restart " << (r+1) << "/" << n_restarts << " --" << std::endl;
+      if (n_restarts > 1) ff_out() << "\n-- Restart " << (r+1) << "/" << n_restarts << " --" << std::endl;
 
       // Initialize and set optimizer
       double minf_r = std::numeric_limits<double>::quiet_NaN();
@@ -2116,9 +2221,9 @@ List mQC(
         nlopt_result res = nlopt_optimize(opt_r, x0_r.data(), &minf_r);
         if (obj_data.pending_exception) std::rethrow_exception(obj_data.pending_exception);
         if (res < 0) throw std::runtime_error("nlopt failed with result code " + std::to_string(static_cast<int>(res)));
-        Rcpp::Rcout << "  L-BFGS finished (result code " << (int)res << "), final msle: " << minf_r << std::endl;
+        ff_out() << "  L-BFGS finished (result code " << (int)res << "), final msle: " << minf_r << std::endl;
       } catch (const std::exception& e) {
-        Rcpp::Rcout << "  L-BFGS warning: " << e.what() << "\n  Using best value found so far this restart." << std::endl;
+        ff_out() << "  L-BFGS warning: " << e.what() << "\n  Using best value found so far this restart." << std::endl;
         minf_r = STdata.best_msle;
       }
       
@@ -2135,7 +2240,7 @@ List mQC(
       Rcpp::stop("All restarts failed to produce a finite objective value.");
     }
     if (n_restarts > 1) {
-      Rcpp::Rcout << "\nBest of " << n_restarts << " restarts: msle = " << best_minf << std::endl;
+      ff_out() << "\nBest of " << n_restarts << " restarts: msle = " << best_minf << std::endl;
     }
     
     x0                  = best_x;
@@ -2618,7 +2723,7 @@ SpotSim make_SpotSim(
     for (int i = 0; i < N_barcodes; ++i) {barcode_batches[i % n_use].push_back(i);}
 
     // For each barcode, simulate and decode spot counts
-    Rcpp::Rcout << "Simulating and decoding spot counts for each barcode." << std::endl;
+    ff_out() << "Simulating and decoding spot counts for each barcode." << std::endl;
     Vint rch_counts(cache_size, 0);
 
     if (n_use <= 1) {
@@ -2679,8 +2784,10 @@ List test_fr_recovery(
     List          fliprate_priors      = List(),
     List          stip_fliprate_priors = List(),
     List          weights              = List(),
-    int           n_restarts           = 1
+    int           n_restarts           = 1,
+    bool          verbose              = true
   ) {
+    VerboseGuard verbose_guard(verbose); // Set console output for the duration of this call
     Weights w = pack_weights(weights);
    
     // Load in data
@@ -2794,8 +2901,8 @@ List test_fr_recovery(
       
       // Simulate corrected reads from this data and stipulated set of flip rates 
       int s_plus = s + 1; 
-      Rcpp::Rcout << "\n------ Running Pass Number " << s_plus << "/" << n_sims << " ------" << std::endl;
-      Rcpp::Rcout << "\nMaking Bernoulli simulation with given data ..." << std::endl; 
+      ff_out() << "\n------ Running Pass Number " << s_plus << "/" << n_sims << " ------" << std::endl;
+      ff_out() << "\nMaking Bernoulli simulation with given data ..." << std::endl; 
       int ran_seed = 123;
       SpotSim sim = make_SpotSim(
         BCcounts, 
@@ -2820,7 +2927,7 @@ List test_fr_recovery(
       }
      
       // Run mQC to recover flip rates
-      Rcpp::Rcout << "\nRunning misread QC with L-BFGS (nlopt) to recover flip rates...\n" << std::endl;
+      ff_out() << "\nRunning misread QC with L-BFGS (nlopt) to recover flip rates...\n" << std::endl;
       // Forward the raw weights list as-is: mQC()'s own pack_weights() unpacks blank/prior/
       // dispersion/erc from it directly, and (since this List never carries a "feasibility" key --
       // sim.benchmark() doesn't expose one) falls back to its own default there, same as before.
@@ -2831,7 +2938,9 @@ List test_fr_recovery(
         report_freq, maxeval,
         fliprate_priors,
         weights,
-        n_restarts
+        n_restarts,
+        40,     // max_fs_bc (mQC()'s own default; sim.benchmark() doesn't expose a feasibility weight)
+        verbose
       );
       NumericMatrix erchc_plus = res["erctc_plus"];
       // ... extract flip-rate vector (size n)
@@ -2967,7 +3076,10 @@ Vint dg_draw_true_counts(
     double mean_rate01 = std::accumulate(fr.rate01.begin(), fr.rate01.end(), 0.0) / static_cast<double>(N_bits);
     double expected_flip_rate =
       (mean_rate10 * mean_Hamming_weight + mean_rate01 * (N_bits - mean_Hamming_weight)) / static_cast<double>(N_bits);
-    double expected_decoding_rate = dg_ppois_lower(STdata.maxHam / 2.0, expected_flip_rate * N_bits);
+    double expected_decoding_rate = dg_ppois_lower(static_cast<double>(STdata.n_correctable), expected_flip_rate * N_bits);
+    // ^ ... P(no more flips than the decoder is guaranteed to correct), with the number of flips per spot
+    //       approximated as Poisson. n_correctable = min(maxHam, floor((d_min - 1)/2)), for d_min the
+    //       codebook's minimum Hamming distance; at the default maxHam = d_min - 1 this is floor(maxHam/2).
     if (expected_decoding_rate <= 0.0) {expected_decoding_rate = 1e-6;} // guard against pathological flip rates
 
     Vint true_counts(N_barcodes, 0); // blanks stay 0
@@ -3045,7 +3157,8 @@ std::pair<Vdbl, Eigen::MatrixXd> dg_precompute_barcode_noise(
     int              b,
     const FlipRates& fr,
     const V64&       barcodes,
-    int              N_bits
+    int              N_bits,
+    const Vdbl&      rho_table  // dg_build_rho_table(fr), built once per simulation by make_SpotSim_DG()
   ) {
     Vint barcode_bits(N_bits);
     Vdbl thresholds(N_bits);
@@ -3053,7 +3166,7 @@ std::pair<Vdbl, Eigen::MatrixXd> dg_precompute_barcode_noise(
       barcode_bits[i] = (barcodes[b] >> i) & 1ULL;
       thresholds[i]   = dg_bit_threshold(barcode_bits[i], fr.rate10[i], fr.rate01[i]);
     }
-    Eigen::MatrixXd raw       = dg_raw_gaussian_corr(barcode_bits, fr, thresholds);
+    Eigen::MatrixXd raw       = dg_raw_gaussian_corr_from_table(barcode_bits, rho_table); // == dg_raw_gaussian_corr(barcode_bits, fr, thresholds)
     Eigen::MatrixXd projected = dg_nearest_corr_matrix(raw);
     Eigen::LLT<Eigen::MatrixXd> llt(projected);
     Eigen::MatrixXd L = (llt.info() == Eigen::Success)
@@ -3084,13 +3197,14 @@ Vint compute_spotsim_dg_batch(
     const FlipRates& fr,
     const LUT&       correction_table,
     int              ran_seed,
-    const Vint&      batch_indices
+    const Vint&      batch_indices,
+    const Vdbl&      rho_table
   ) {
     int  N_bits     = cb.N_bits;
     int  cache_size = 3 * static_cast<int>(cb.barcodes.size());
     Vint rch_counts_batch(cache_size, 0);
     for (int b : batch_indices) {
-      auto                   pre = dg_precompute_barcode_noise(b, fr, cb.barcodes, N_bits);
+      auto                   pre = dg_precompute_barcode_noise(b, fr, cb.barcodes, N_bits, rho_table);
       boost::random::mt19937 rng(ran_seed + b);
       Vint temp_vec = simulate_barcode_spots_DG(
         b, true_counts[b], pre.first, pre.second, correction_table, cb.barcodes, N_bits, rng
@@ -3105,6 +3219,7 @@ Vint compute_spotsim_dg_batch(
 struct SpotSimDGCtx {
     const Codebook* cb;
     const LUT*      correction_table;
+    const Vdbl*     rho_table;
   };
 
 // Computes one batch, for dispatch via parallel::mcparallel() (mc_parallel_utils.h) from a forked
@@ -3122,7 +3237,7 @@ IntegerVector mc_batch_spotsim_dg(
     Vint      true_counts(true_counts_r.begin(), true_counts_r.end());
     FlipRates fr = pack_fr(Vdbl(FR.begin(), FR.end()), N_bits);
     Vint      batch_indices(indices.begin(), indices.end());
-    Vint      result = compute_spotsim_dg_batch(true_counts, *(ctx->cb), fr, *(ctx->correction_table), ran_seed, batch_indices);
+    Vint      result = compute_spotsim_dg_batch(true_counts, *(ctx->cb), fr, *(ctx->correction_table), ran_seed, batch_indices, *(ctx->rho_table));
     return wrap(result);
   }
 
@@ -3153,12 +3268,16 @@ SpotSim make_SpotSim_DG(
     int  cache_size = 3 * N_barcodes;
     Vint rch_counts(cache_size, 0);
 
+    // Per-pair Gaussian correlations, shared by every barcode this simulation (see dg_build_rho_table()).
+    // Built here, in the parent, so forked children read it through the context pointer below.
+    Vdbl rho_table = dg_build_rho_table(fr);
+
     if (n_use <= 1) {
-      Vint batch_result = compute_spotsim_dg_batch(true_counts, cb, fr, correction_table, ran_seed, barcode_batches[0]);
+      Vint batch_result = compute_spotsim_dg_batch(true_counts, cb, fr, correction_table, ran_seed, barcode_batches[0], rho_table);
       for (int j = 0; j < cache_size; ++j) {rch_counts[j] += batch_result[j];}
     } else {
       // Dispatch batches via parallel::mcparallel()/mccollect() (mc_parallel_utils.h)
-      SpotSimDGCtx* raw_ctx = new SpotSimDGCtx{&cb, &correction_table};
+      SpotSimDGCtx* raw_ctx = new SpotSimDGCtx{&cb, &correction_table, &rho_table};
       XPtr<SpotSimDGCtx> ctx_ptr(raw_ctx, true);
       IntegerVector true_counts_r(true_counts.begin(), true_counts.end());
       Vdbl     FR_flat  = unpack_fr(fr);
@@ -3378,12 +3497,16 @@ List mQC_DG(
     List          weights                = List(),
     int           max_fs_bc              = 40,
     int           max_calls_per_step     = 0,
-    unsigned int  seed                   = 726354819
+    unsigned int  seed                   = 726354819,
+    bool          verbose                = true
   ) {
+   
+    // Set console output for the duration of this call
+    VerboseGuard verbose_guard(verbose);
    
     // Load data. 
     // ... max_flips (3rd arg) is never read anywhere on the DG/MCMCSA path below
-    ST_data STdata = load_STdata(bc_counts, codebook, 0, maxHam, true);
+    ST_data STdata = load_STdata(bc_counts, codebook, 0, maxHam, verbose);
     STdata.n_forks = n_forks;
     FlipRatePriors fr_priors = pack_fr_priors(fliprate_priors);
     Weights        w         = pack_weights(weights);
@@ -3454,13 +3577,13 @@ List mQC_DG(
     FlipRates fr_current = pack_fr(FR_current, N_bits);
    
     // Run initial simulation (first step of MCMC walk)
-    Rcpp::Rcout << "\n\nRunning initial simulation with structured-prior-drawn flip rates and correlations" << std::endl;
+    ff_out() << "\n\nRunning initial simulation with structured-prior-drawn flip rates and correlations" << std::endl;
     DGStepResult init_result      = dg_simulation_step(STdata, fr_current, N_cells, w.max_blank, false, (int)fresh_seed(), n_forks, rng);
     double       sim_msle_current = dg_penalized_msle(init_result.sim_msle, fr_current, fr_priors, w, STdata.cb, max_fs_bc);
-    Rcpp::Rcout << "\nInitial msle: " << round3(sim_msle_current) << std::endl;
+    ff_out() << "\nInitial msle: " << round3(sim_msle_current) << std::endl;
    
     // Set up for walk
-    Rcpp::Rcout << "\n\nRunning Markov chain steps: \n\nRunning initial steps ..." << std::endl;
+    ff_out() << "\n\nRunning Markov chain steps: \n\nRunning initial steps ..." << std::endl;
     int          step = 0, ctr = 0, last_step = 0, last_ctr = 0; // Initialize counters
     int          attempts_this_step     = 0;                     // resets whenever step advances; see max_calls_per_step above
     bool         maintain_gene_identity = false;                 // see below
@@ -3596,7 +3719,7 @@ List mQC_DG(
             if (!std::isnan(v10) && !std::isnan(v01)) {sum10 += v10; sum01 += v01; n_samp++;}
           }
           if (n_samp > 0) {rate10_mean = sum10 / n_samp; rate01_mean = sum01 / n_samp;}
-          Rcpp::Rcout << "\n\nFlip-rate search complete, mean flip rates:"
+          ff_out() << "\n\nFlip-rate search complete, mean flip rates:"
                       << "\n\t1->0: " << round3(rate10_mean)
                       << "\n\t0->1: " << round3(rate01_mean) << std::endl;
           Vdbl FR_reset = draw_random_fr(STdata, fr_priors, fresh_seed());
@@ -3613,7 +3736,7 @@ List mQC_DG(
           } else if (acceptance_rate > 0.3) {
             for (int s = step; s < n_steps; ++s) {temperature_schedule[s] *= 0.9; step_size_schedule[s] *= 1.1;}
           }
-          Rcpp::Rcout << "\n\nStep " << step << " / " << n_steps << " complete"
+          ff_out() << "\n\nStep " << step << " / " << n_steps << " complete"
                       << "\n\tCurrent msle: " << round3(sim_msle_current)
                       << "\n\tAcceptance rate (this batch): " << round3(acceptance_rate)
                       << "\n\tAcceptance rate (overall): " << round3(static_cast<double>(step) / ctr)
@@ -3678,6 +3801,8 @@ List mQC_DG(
       _["PPV_by_step"] = PPV_genes_mat,
       _["erctc_plus"]  = erctc_plus,
       _["fliprates"]   = fliprates,
+      _["rate10_mean_by_step"] = NumericVector(stip_rate10_hist.begin(), stip_rate10_hist.end()),
+      _["rate01_mean_by_step"] = NumericVector(stip_rate01_hist.begin(), stip_rate01_hist.end()),
       _["gene_idx"]    = IntegerVector(STdata.cb.genes.begin(), STdata.cb.genes.end()),
       _["blank_idx"]   = IntegerVector(STdata.cb.blanks.begin(), STdata.cb.blanks.end())
     );
@@ -3708,6 +3833,111 @@ List mQC_DG(
      * make_SpotSim_DG()'s forked children. R's own RNG/set.seed() is not touched anywhere in this
      * function, matching draw_random_fr()'s and misread.qc()'s own explicit-seed convention; a
      * caller's set.seed() in R has no effect on mQC_DG()'s/misread.qc.DG()'s reproducibility.
+     */
+  }
+
+/*
+ * *********************************************************************************************************************
+ * Forward-model diagnostics (both methods, at caller-supplied flip rates and true counts)
+ */
+
+// Shared input checks and setup for mQC_expected_at() and mQC_simulate_at()
+static std::tuple<Codebook, LUT, FlipRates, Vint> prepare_forward_at(
+    const std::vector<double>& FR,
+    IntegerVector              true_counts,
+    IntegerMatrix              codebook,
+    int                        maxHam
+  ) {
+    Codebook cb         = pack_codebook(codebook, false);
+    int      N_bits     = cb.N_bits;
+    int      N_barcodes = cb.barcodes.size();
+    int      n_params   = 2*N_bits + N_bits * (N_bits - 1);
+    if ((int)FR.size() != n_params)        {Rcpp::stop("FR must have length 2*N_bits + N_bits*(N_bits-1): rate10, rate01, corr1, corr0.");}
+    if (true_counts.size() != N_barcodes)  {Rcpp::stop("true_counts must have one entry per codebook row.");}
+    LUT       correction_table = build_correction_table(cb, maxHam);
+    FlipRates fr               = pack_fr(Vdbl(FR.begin(), FR.end()), N_bits);
+    Vint      tc(true_counts.begin(), true_counts.end());
+    return std::make_tuple(cb, correction_table, fr, tc);
+  }
+
+// Analytically expected (erc, ecc, ehc) at a caller-supplied FR and caller-supplied true counts.
+// [[Rcpp::export]]
+NumericMatrix mQC_expected_at(
+    const std::vector<double>& FR,
+    IntegerVector              true_counts,
+    IntegerMatrix              codebook,
+    int                        maxHam,
+    int                        n_forks,
+    int                        max_flips
+  ) {
+    VerboseGuard verbose_guard(false);
+    auto prepped = prepare_forward_at(FR, true_counts, codebook, maxHam);
+    const Codebook&  cb = std::get<0>(prepped);
+    const FlipRates& fr = std::get<2>(prepped);
+    const Vint&      tc = std::get<3>(prepped);
+    LUTr cti            = invert_lookup_table(std::get<1>(prepped));
+    if (max_flips < 1) {max_flips = cb.N_bits;}
+    int  N_barcodes     = cb.barcodes.size();
+   
+    auto erchc = expected_bc_counts(fr, tc, cb.barcodes, cti, n_forks, max_flips);
+   
+    NumericMatrix out(N_barcodes, 3);
+    colnames(out) = CharacterVector({"erc", "ecc", "ehc"});
+    rownames(out) = rownames(codebook);
+    for (int b = 0; b < N_barcodes; ++b) {
+      out(b, 0) = std::get<0>(erchc)[b];
+      out(b, 1) = std::get<1>(erchc)[b];
+      out(b, 2) = std::get<2>(erchc)[b];
+    }
+    return out;
+   
+    /*
+     * Same computation as mQC_counts_at(), except the true counts are taken exactly as given rather
+     * than derived from observed counts by misread-loss rescaling. Paired with mQC_simulate_at()
+     * below so the conditional probability model's expected counts can be compared directly against
+     * counts simulated under either noise model from the same flip rates and the same true counts.
+     */
+  }
+
+// One simulated set of (read, corrected, hit) counts at a caller-supplied FR and caller-supplied true counts.
+// [[Rcpp::export]]
+IntegerMatrix mQC_simulate_at(
+    const std::vector<double>& FR,
+    IntegerVector              true_counts,
+    IntegerMatrix              codebook,
+    int                        maxHam,
+    int                        n_forks,
+    int                        seed,
+    bool                       dichotomized_gaussian
+  ) {
+    VerboseGuard verbose_guard(false);
+    auto prepped = prepare_forward_at(FR, true_counts, codebook, maxHam);
+    const Codebook&  cb = std::get<0>(prepped);
+    const LUT&       ct = std::get<1>(prepped);
+    const FlipRates& fr = std::get<2>(prepped);
+    const Vint&      tc = std::get<3>(prepped);
+    int  N_barcodes     = cb.barcodes.size();
+   
+    SpotSim sim = dichotomized_gaussian
+      ? make_SpotSim_DG(tc, cb, fr, ct, seed, n_forks)
+      : make_SpotSim(   tc, cb, fr, ct, seed, n_forks);
+   
+    IntegerMatrix out(N_barcodes, 3);
+    colnames(out) = CharacterVector({"orc", "occ", "ohc"});
+    rownames(out) = rownames(codebook);
+    for (int b = 0; b < N_barcodes; ++b) {
+      out(b, 0) = sim.read_counts[b];
+      out(b, 1) = sim.corrected_counts[b];
+      out(b, 2) = sim.hit_counts[b];
+    }
+    return out;
+   
+    /*
+     * dichotomized_gaussian = true simulates spots as misread.qc.DG() does at each MCMCSA step
+     * (thresholded correlated Gaussian draws, make_SpotSim_DG()); false simulates them as
+     * sim.benchmark() does (sequential Bernoulli draws from the conditional probability model,
+     * make_SpotSim()). Either way the true counts are used exactly as given, skipping the
+     * Gamma-Poisson draw of true counts that precedes spot simulation inside misread.qc.DG().
      */
   }
 

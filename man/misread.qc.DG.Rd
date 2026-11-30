@@ -23,7 +23,8 @@ misread.qc.DG(
   N_cells = 1000,
   fliprate_priors = list(),
   weights = list(),
-  seed = 726354819
+  seed = 726354819,
+  verbose = TRUE
 )
 }
 \arguments{
@@ -64,6 +65,8 @@ misread.qc.DG(
 \item{weights}{List with elements \code{max_blank}, \code{min_blank}, \code{prior}, \code{dispersion}, \code{feasibility}: \code{max_blank} and \code{min_blank} specify the weight given to blanks (vs. genes) in the fit objective, scheduled from \code{max_blank} at the start of \code{FR_search} down to \code{min_blank} (its final, held value) by the end of burn-in -- defaults are \code{N_genes/N_blanks + 1} and 2, respectively, as \code{FR_search} needs a strong blank signal early on to find a reasonable flip rate; The weights \code{prior}, \code{dispersion}, and \code{feasibility} all default to 0. The weights \code{prior} and \code{dispersion} are the same Gaussian-prior and dispersion penalty \code{misread.qc} uses (added to the simulated-annealing energy); \code{feasibility} penalizes the matrices \code{corr1} and \code{corr2} for requiring a large correction before they could be realized as an actual (PSD) per-barcode Gaussian correlation structure, mirroring \code{misread.qc}'s own \code{feasibility} weight so the two methods' fitted correlations stay comparable.}
 
 \item{seed}{Integer seed for the walk's random draws (proposals, stochastic bit/pair pruning, acceptance, and the per-step dichotomized-Gaussian spot simulation), via a dedicated \code{boost::random::mt19937} generator on the C++ side. Default a fixed constant, so a single call is reproducible by default without needing \code{set.seed()}. Note this is unrelated to R's own RNG: calling \code{set.seed()} before \code{misread.qc.DG()} has no effect on its result, only \code{seed} does.}
+
+\item{verbose}{Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.}
 }
 \value{
 A list giving: \itemize{
@@ -72,6 +75,8 @@ A list giving: \itemize{
    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), with the same seven columns as \code{misread.qc()}'s own \code{erctc_plus} ("erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper") -- but \code{erc}, \code{ecc}, and \code{ehc} are the median simulated read/corrected/hit count over the post-burn-in \code{resamples} window (not an analytic expectation), \code{CR} and \code{PPV} are derived from those medians, and \code{PPV_lower} and \code{PPV_upper} are that window's own 2.5\%/97.5\% empirical quantiles of the per-step PPV ratio -- an empirical substitute for \code{misread.qc()}'s delta-method CI, taken directly from the chain's sampling distribution rather than a local Gaussian approximation. Blanks get real \code{erc}, \code{ecc}, and \code{CR} values (other barcodes misread into them), but \code{ehc} and \code{PPV} for blanks will be zero by construction, matching \code{misread.qc()}'s own analytic model: neither method ever assigns blanks any true signal to "hit".
    \item \code{msle}: a numeric vector, one value per accepted MCMCSA step, of that step's simulated-fit mean squared log error (the same quantity the MCMCSA acceptance rule minimizes) -- \code{misread.qc.DG()}'s analogue of \code{misread.qc()}'s single \code{msle}, but across the whole walk rather than only at convergence.
    \item \code{PPV_by_step}: a data frame, one row per accepted MCMCSA step and one column per gene barcode, of the simulated PPV for that barcode at that step -- \code{misread.qc.DG()}-specific; \code{misread.qc()} fits a single point and has no chain of steps to trace.
+   \item \code{rate10_mean_by_step}, \code{rate01_mean_by_step}: numeric vectors, one value per accepted MCMCSA step, giving the mean (across bits) 1-to-0 and 0-to-1 flip rate at that step. Used by \code{plot_MCMCsteps()}.
+   \item \code{settings}: a list recording the schedule and simulation size the walk was run with (\code{FR_search}, \code{burnin}, \code{resamples}, \code{N_cells}, and \code{maxHam}, each after any \code{NULL} default has been resolved). Note that simulated counts in \code{erctc_plus} are on the scale of \code{N_cells} simulated cells, so the matching observed count for a barcode is its \code{rates} value times \code{N_cells}.
 }
 }
 \description{
@@ -118,7 +123,7 @@ STdata <- data.frame(
 dg <- misread.qc.DG(
   STdata, codebook,
   resamples = 2, burnin = 2, FR_search = 2, N_cells = 50,
-  n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10
+  n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10, verbose = FALSE
 )
 dg$fliprates
 }
