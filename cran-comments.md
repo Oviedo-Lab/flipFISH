@@ -7,8 +7,7 @@
 
 ## R CMD check results
 
-`R CMD check --as-cran` reports 0 ERRORs, 1 WARNING, and 2 NOTEs locally (the second NOTE has two
-parts, listed separately below). Notes on each:
+`R CMD check --as-cran` reports 0 ERRORs, 1 WARNING, and 2 NOTEs locally. Notes on each:
 
 ### WARNING: compiler warning during install (local environment artifact)
 
@@ -29,16 +28,6 @@ win-builder/R-hub/mac-builder before submission.
 ### NOTE: New submission
 
 Expected and informational for a first submission.
-
-### NOTE: (possibly) invalid URLs in README.md
-
-```
-URL: https://oviedolab.org/flipFISH/articles/tutorial_methods.html      Status: 404
-URL: https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html   Status: 404
-```
-
-These two tutorials are new in this version of the package website. The links resolve once the rebuilt
-site (`docs/`) is deployed, which must happen before submission.
 
 ### NOTE: unable to verify current time
 
