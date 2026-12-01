@@ -1,6 +1,6 @@
 ---
 title: "Installation instructions"
-author: "Michael Barkasi"
+author: "Michael Barkasi (revised by Claude)"
 date: "`r flipFISH:::.flipFISH_build_stamp('install')`"
 ---
 

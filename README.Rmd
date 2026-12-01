@@ -13,7 +13,9 @@ knitr::opts_chunk$set(cache = TRUE)
 
 # flipFISH: An R package for barcode-decoding quality control in FISH-based spatial transcriptomics
 
-Michael Barkasi
+Michael Barkasi, principal developer and final author
+
+Claude, initial prose drafting, software cleanup and testing
 
 `r flipFISH:::.flipFISH_build_stamp('README')`
 
@@ -61,7 +63,7 @@ codebook <- read.csv(
 )
 rownames(codebook) <- gsub("-", ".", rownames(codebook))
 
-# Load demo summary statistics: one row per barcode, with columns
+# Load demo summary statistics: one row per barcode, with columns:
 #   "rates" (mean count per cell), "variance" (across cells), and "counts" (total)
 summary_stats <- read.csv(
   system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"),
@@ -74,7 +76,7 @@ STdata <- STdata[, c("rates", "variance", "counts")]
 # Estimate flip rates and PPV
 qc <- misread.qc(
   STdata, codebook,
-  maxHam  = 1,                                             # decoder corrects single-bit errors
+  maxHam  = 1, # decoder corrects single-bit errors
   weights = list(blank = 10, prior = 0.5, dispersion = 0.5)
 )
 

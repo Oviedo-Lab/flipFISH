@@ -1,22 +1,12 @@
 ---
 title: "Dependency licenses"
-author: "Michael Barkasi"
+author: "Michael Barkasi (drafted by Claude)"
 date: "October 13, 2026 (v1.0)"
 ---
 
 This package uses code from the following packages, which are distributed under the licenses listed below.
 
-* Updated October 13, 2026, by Claude Sonnet 5; checked by MB.
-* Updated October 16, 2026, by Claude Sonnet 5, to add BH (new LinkingTo dependency), and to add
-  parallel and mvtnorm, both already in use (parallel in R/main.R and R/dg_legacy.R; mvtnorm in
-  tests/testthat/) but missing from this file until now; checked by MB
-* Updated October 27, 2026, by Claude Sonnet 5: switched the NLopt dependency from the system
-  library to the nloptr package (new LinkingTo/Imports dependency, entry added below); removed
-  MASS, gridExtra, grid, and dplyr (declared dependencies that turned out not to be used anywhere
-  in the current code); and reclassified Matrix as a test-only dependency (used only in
-  tests/testthat/test-nearPD.R, like mvtnorm) rather than a runtime one.
-
-<h1> Rcpp </h1>
+## Rcpp 
 
 by: Dirk Eddelbuettel, Romain Francois, JJ Allaire, Kevin Ushey, Qiang Kou, Nathan Russell, Iñaki Ucar, Doug Bates, and John Chambers
 
@@ -27,7 +17,7 @@ GNU General Public License v2.0
 https://github.com/RcppCore/Rcpp/blob/master/LICENSE  
 https://github.com/RcppCore/Rcpp/blob/0905d92e0046de5f171d4fde752d97e8733738be/LICENSE
 
-<h1> Eigen </h1>
+## Eigen 
 
 The Eigen project was started by Benoît Jacob (founder) and Gaël Guennebaud (guru). Many other people have since contributed their talents to help make Eigen successful.
 
@@ -37,7 +27,7 @@ https://gitlab.com/libeigen/eigen
 MPL2 (Mozilla Public License)  
 https://www.mozilla.org/en-US/MPL/2.0/FAQ/
 
-<h1> BH </h1>
+## BH 
 
 by: Dirk Eddelbuettel, John W. Emerson, and Michael J. Kane (packaging the Boost C++ libraries' header files for use via LinkingTo)
 
@@ -47,7 +37,7 @@ https://github.com/eddelbuettel/bh
 Boost Software License 1.0 (BSL-1.0)  
 https://www.boost.org/LICENSE_1_0.txt
 
-<h1> nlopt </h1>
+## nlopt 
 
 Steven G. Johnson  
 The NLopt nonlinear-optimization package
@@ -58,7 +48,7 @@ https://nlopt.readthedocs.io/en/latest/
 GNU Lesser General Public License (LGPL)  
 https://nlopt.readthedocs.io/en/latest/NLopt_License_and_Copyright/
 
-<h1> nloptr </h1>
+## nloptr 
 
 by: Jelmer Ypma, Steven G. Johnson (author of the NLopt C library above), Aymeric Stamm, and contributors (R interface to NLopt; this package links against nloptr's bundled NLopt build rather than a system library, via LinkingTo)
 
@@ -68,7 +58,7 @@ https://github.com/astamm/nloptr
 LGPL (>= 3)  
 https://www.r-project.org/Licenses/LGPL-3
 
-<h1> ggplot2 </h1>
+## ggplot2 
 
 by: ggplot2 core developer team
 
@@ -77,7 +67,7 @@ https://ggplot2.tidyverse.org/
 The MIT license  
 https://github.com/tidyverse/ggplot2
 
-<h1> Matrix </h1>
+## Matrix 
 
 by: Douglas Bates, Martin Maechler, and Mikael Jagan (test-only dependency, via Suggests -- not used by the package itself at runtime, only in tests/testthat/test-nearPD.R as a reference implementation to check against)
 
@@ -87,7 +77,7 @@ https://codeberg.org/jaganmn/Matrix
 GPL (>= 2) | file LICENCE  
 https://www.r-project.org/Licenses/GPL-2
 
-<h1> parallel </h1>
+## parallel 
 
 by: R Core Team (part of the base R distribution)
 
@@ -96,7 +86,7 @@ https://stat.ethz.ch/R-manual/R-devel/library/parallel/html/00Index.html
 Part of R -- GPL-2 | GPL-3  
 https://www.r-project.org/Licenses/
 
-<h1> mvtnorm </h1>
+## mvtnorm 
 
 by: Alan Genz, Frank Bretz, Tetsuhisa Miwa, Xuefei Mi, Friedrich Leisch, Fabian Scheipl, Bjoern Bornkamp, Martin Maechler, and Torsten Hothorn (test-only dependency, via Suggests -- not used by the package itself at runtime)
 

@@ -1,6 +1,6 @@
 ---
 title: "Benchmarking against ground truth"
-author: "Michael Barkasi"
+author: "Michael Barkasi (drafted by Claude)"
 date: "`r flipFISH:::.flipFISH_build_stamp('tutorial_benchmarks')`"
 ---
 
