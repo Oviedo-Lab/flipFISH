@@ -3,11 +3,15 @@
 ## Test environments
 
 * local: macOS Tahoe 26.6.2 (aarch64-apple-darwin20), R 4.5.2
-* (win-builder / R-hub / mac-builder / Debian CI not yet run -- to be added before actual submission)
+* win-builder: Windows Server 2022 x64 (x86_64-w64-mingw32, GCC 14.3.0), R-devel (2026-11-17 r90926 ucrt)
+* win-builder: Windows Server 2022 x64 (x86_64-w64-mingw32, GCC 14.3.0), R-release (4.6.2)
 
 ## R CMD check results
 
-`R CMD check --as-cran` reports 0 ERRORs, 1 WARNING, and 2 NOTEs locally. Notes on each:
+On win-builder (R-devel and R-release): 0 ERRORs, 0 WARNINGs, 1 NOTE (new submission; see below).
+
+Locally, `R CMD check --as-cran` reports 0 ERRORs, 1 WARNING, and 2 NOTEs. Neither the WARNING nor the
+timestamp NOTE appears on win-builder. Notes on each:
 
 ### WARNING: compiler warning during install (local environment artifact)
 
@@ -22,12 +26,14 @@ machine between the Apple clang R itself was built with (16.0.0) and the newer A
 used to compile packages (21.0.0; Xcode has been updated since this R binary was built); the header's
 `#pragma clang diagnostic ignored "-Wfixed-enum-extension"` targets a warning-group name the newer
 clang no longer recognizes under that spelling. Not expected to reproduce on CRAN's own build
-machines, where the R binary and compiler toolchain are matched; to be confirmed via
-win-builder/R-hub/mac-builder before submission.
+machines, where the R binary and compiler toolchain are matched; the package installs without
+warnings on win-builder.
 
 ### NOTE: New submission
 
-Expected and informational for a first submission.
+Expected and informational for a first submission. The words flagged as possibly misspelled in
+`DESCRIPTION` are spelled correctly: "Transcriptomic" and "transcriptomics" are standard terms in the
+field, and "Moffitt", "et", and "al" belong to the citation "Moffitt et al. (2016)".
 
 ### NOTE: unable to verify current time
 
@@ -37,7 +43,7 @@ unable to verify current time
 ```
 
 A limitation of the local check environment (the check could not reach an external time server), not
-the package.
+the package. The same check passes on win-builder.
 
 ## Notes for reviewers
 
