@@ -40,23 +40,23 @@ We'll use the demo codebook and the summary statistics for the first mouse, load
 
 ```{r load_data}
 library(flipFISH)
-codebook <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
+codebook           <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
 rownames(codebook) <- gsub("-", ".", rownames(codebook))
 summary_stats_data <- read.csv(system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"), row.names = 1)
-STdata <- summary_stats_data[summary_stats_data$mouse == 1, ]
-rownames(STdata) <- STdata$gene
-STdata <- STdata[, c("rates", "variance", "counts")]
+STdata             <- summary_stats_data[summary_stats_data$mouse == 1, ]
+rownames(STdata)   <- STdata$gene
+STdata             <- STdata[, c("rates", "variance", "counts")]
 ```
 
 The call looks just like a call to <span class = "function">misread.qc</span>, with the same settings for the decoder and the fit as in the basic demo, plus the number of simulations to run. Each simulation involves a full fit, so this takes several times as long as a single call to <span class = "function">misread.qc</span>.
 
 ```{r run_benchmark}
 bm <- sim.benchmark(
-  STdata   = STdata,
-  codebook = codebook,
-  n_sims   = 4,
-  maxHam   = 1,
-  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5),
+  STdata      = STdata,
+  codebook    = codebook,
+  n_sims      = 4,
+  maxHam      = 1,
+  weights     = list(blank = 10, prior = 0.5, dispersion = 0.5),
   report_freq = 100
 )
 ```
@@ -92,7 +92,7 @@ m        <- ncol(codebook)
 
 <h3>Is the simulation behaving?</h3>
 
-Before asking how well the fit recovers the truth, it's worth confirming that the simulations look like the truth they were generated from. The corrected counts in each simulation should scatter around the expected corrected counts, tightly for numerous barcodes and loosely for sparse ones:
+Before asking how well the fit recovers the truth, it's worth confirming that the simulations look like the truth from which they were generated. The corrected counts in each simulation should scatter around the expected corrected counts, tightly for numerous barcodes and loosely for sparse ones:
 
 ```{r sim_vs_expected}
 sim_df <- data.frame(
@@ -241,9 +241,9 @@ Flip rates and correlations are means to an end. What matters is PPV. For each g
 
 ```{r ppv_recovery}
 ppv_df <- data.frame(
-  truth    = bm$PPV_exp[!is_blank],
-  estimate = colMeans(bm$PPV_est[, !is_blank]),
-  count    = STdata[barcode_names[!is_blank], "counts"],
+  truth     = bm$PPV_exp[!is_blank],
+  estimate  = colMeans(bm$PPV_est[, !is_blank]),
+  count     = STdata[barcode_names[!is_blank], "counts"],
   row.names = barcode_names[!is_blank]
 )
 ggplot(ppv_df, aes(x = truth, y = estimate, color = log10(count))) +
@@ -306,14 +306,14 @@ rules <- list(
 classification <- do.call(rbind, lapply(names(rules), function(rule) {
   keep <- rules[[rule]]
   data.frame(
-    rule             = rule,
-    kept             = sum(keep),
-    good_kept        = sum(keep & truly_good),
-    good_discarded   = sum(!keep & truly_good),
-    bad_kept         = sum(keep & !truly_good),
-    bad_discarded    = sum(!keep & !truly_good),
-    sensitivity      = sum(keep & truly_good) / sum(truly_good),
-    specificity      = sum(!keep & !truly_good) / sum(!truly_good)
+    rule           = rule,
+    kept           = sum(keep),
+    good_kept      = sum(keep & truly_good),
+    good_discarded = sum(!keep & truly_good),
+    bad_kept       = sum(keep & !truly_good),
+    bad_discarded  = sum(!keep & !truly_good),
+    sensitivity    = sum(keep & truly_good) / sum(truly_good),
+    specificity    = sum(!keep & !truly_good) / sum(!truly_good)
   )
 }))
 knitr::kable(classification, digits = 2, col.names = c(
@@ -370,8 +370,8 @@ ci_df$width   <- ci_df$PPV_upper - ci_df$PPV_lower
 ci_df$covered <- ci_df$truth >= ci_df$PPV_lower & ci_df$truth <= ci_df$PPV_upper
 cat(
   "Share of intervals containing the true PPV:", round(mean(ci_df$covered), 3),
-  "\nMedian interval width:                     ", round(median(ci_df$width), 3),
-  "\nMedian absolute error of the estimate:     ", round(median(abs(ci_df$PPV - ci_df$truth)), 3)
+  "\nMedian interval width:                   ", round(median(ci_df$width), 3),
+  "\nMedian absolute error of the estimate:   ", round(median(abs(ci_df$PPV - ci_df$truth)), 3)
 )
 ```
 
@@ -401,7 +401,7 @@ ggplot(ci_df, aes(x = width, y = abs(PPV - truth))) +
 
 <h2>Do the penalties help?</h2>
 
-The fits above used the settings recommended in the basic demo: blanks weighted ten times as heavily as genes, with the prior and dispersion penalties turned on. All of these are off by default. Let's rerun the benchmark with the defaults to see what they buy. The stipulated truth is the same in both runs, since it's drawn with a fixed random seed.
+The fits above used the settings recommended in the basic demo: blanks weighted ten times as heavily as genes, with the prior and dispersion penalties turned on. All of these are off by default. Let's rerun the benchmark with the defaults to see what the recommendations buy. The stipulated truth is the same in both runs, since it's drawn with a fixed random seed.
 
 ```{r run_benchmark_unpenalized}
 bm_default <- sim.benchmark(

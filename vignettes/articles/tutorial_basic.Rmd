@@ -18,7 +18,7 @@ MERFISH (multiplexed error-robust fluorescence _in situ_ hybridization) is a pop
   <p class="caption">True-color image of fluorescing probes bound to mRNA molecules in cortical cells, the raw data of spatial transcriptomics.</p>
 </div>
 
-After capturing the images and reidentifying the same spot over the many rounds of hybridization, a "barcode" can be read off each spot. These barcodes are a series of $1$s and $0$s, $1$ if the spot fluoresced in a given round, $0$ if not. Which probes are used and their order are, of course, not haphazard. Probes are selected so that mRNA molecules from genes of interest will exhibit a known barcode. These barcodes are stored in a _codebook_, i.e., a matrix with columns as bits ($1$ or $0$), rows as gene identities, and entries the value $1$ or $0$ according to whether an mRNA molecule of the gene represented by the row is expected to fluoresce in the hybridization round represented by the column.
+After capturing the images and reidentifying the same spot over the many rounds of hybridization, a "barcode" can be read off each spot. These barcodes are a series of $1$s and $0$s, $1$ if the spot fluoresced in a given round, $0$ if not. Which probes are used and their order are, of course, not haphazard. Probes are selected so that mRNA molecules from genes of interest will exhibit a known barcode. These barcodes are stored in a _codebook_, i.e., a matrix with columns as bits, rows as gene identities, and entries the bit values $1$ or $0$ according to whether an mRNA molecule of the gene represented by the row is expected to fluoresce in the hybridization round represented by the column.
 
 As the above image might suggest, reading bits correctly is nontrivial: background luminescence, scattered light, variation in probe luminance, and hybridization failures all contribute to _bit flips_. A $1\rightarrow 0$ bit flip happens when an mRNA molecule of species $g$ is expected (according to the code in the codebook and the underlying biology) to be read as a $1$, but is in fact read as a $0$. Conversely, a $0\rightarrow 1$ bit flip happens when the molecule is expected to be read as a $0$, but is read as a $1$.
 
@@ -34,7 +34,7 @@ Of course, "likely" does not mean "guaranteed". It's been known since the introd
 The figure above shows the three ways a spot can end up counted. For a barcode $b$:
 
 - The _read count_ $k_r(b)$ is the number of spots read as exactly $b$, before any error correction.
-- The _corrected count_ $k_c(b)$ is the number of spots labelled $b$ after error correction, i.e., those read as exactly $b$ plus those read as something else and corrected to $b$. This is the count reported by MERFISH preprocessing software.
+- The _corrected count_ $k_c(b)$ is the number of spots labelled $b$ after error correction, i.e., those read as exactly $b$ plus those read as something else and corrected to $b$. This is the count often reported by MERFISH preprocessing software.
 - The _hit count_ $k_h(b)$ is the number of spots labelled $b$ after error correction which are, in fact, of the gene species encoded by $b$.
 
 The flipFISH package provides a tool for estimating bit-flip rates and bit-flip correlations, and, in turn, the error rate. More specifically, it allows for estimating _positive predictive value_ (PPV), also known as _precision_:
@@ -59,7 +59,7 @@ That is, CR tells us the proportion of spots decoded as $b$ which needed no corr
 
 <h2>What flipFISH needs</h2>
 
-flipFISH needs two things from a MERFISH run: the codebook, and three summary statistics for each barcode in it. It does not need the images, the spot table, or the cell-by-gene count matrix. It does need the run to have included _blank_ barcodes, i.e., barcodes in the codebook which were assigned to no gene. As no molecule can truly have a blank barcode, every spot decoded as a blank is a misread, and it's the pattern of counts across the blanks that carries most of the information about bit-flip rates.
+flipFISH needs two things from a MERFISH run: (1) the codebook, and (2) summary statistics (three total) for each barcode in it. It does not need the images, the spot table, or the cell-by-gene count matrix. It does need the run to have included _blank_ barcodes, i.e., barcodes in the codebook which were assigned to no gene. As no molecule can truly have a blank barcode, every spot decoded as a blank is a misread, and it's the pattern of counts across the blanks that carries most of the information about bit-flip rates.
 
 <h3>The codebook</h3>
 
@@ -213,7 +213,7 @@ If <span class = "code_variable">maxHam</span> is left unspecified, flipFISH def
 
 <h3>Fitting the model</h3>
 
-The main function of the package is <span class = "function">misread.qc</span>. It searches for the bit-flip rates and bit-flip correlations under which the corrected counts expected for each barcode best match the corrected counts observed, where "best" means least mean squared log error (msle). There are a lot of these parameters: a $1\rightarrow 0$ and a $0\rightarrow 1$ flip rate for each of the $28$ bits, plus two correlations (one for when the first bit of the pair is truly $1$, one for when it's truly $0$) for each of the $378$ pairs of bits, for $1{,}568$ in all.
+The main function of the package is <span class = "function">misread.qc</span>. It searches for the bit-flip rates and bit-flip correlations under which the corrected counts expected for each barcode best match the corrected counts observed, where "best" means least mean squared log error (msle). There are a lot of these parameters for the large codebook used in this demo: a $1\rightarrow 0$ and a $0\rightarrow 1$ flip rate for each of the $28$ bits, plus two correlations (one for when the first bit of the pair is truly $1$, one for when it's truly $0$) for each of the $378$ pairs of bits, for $1{,}568$ in all.
 
 ```{r fit_model}
 library(flipFISH)
@@ -230,8 +230,8 @@ The printed report shows what <span class = "function">misread.qc</span> did. It
 A few arguments deserve comment:
 
 - <span class = "code_variable">weights</span> controls the objective function. Its element <span class = "code_variable">blank</span> sets how much more the count of a blank barcode matters to the fit than the count of a gene barcode. As blanks are both the cleanest signal of misreads and heavily outnumbered by genes, weighting them up is advisable. The elements <span class = "code_variable">prior</span> and <span class = "code_variable">dispersion</span> turn on two penalty terms which keep the flip rates and (especially) the bit-flip correlations from wandering far from plausible values without good reason. More on these [below](#adding-what-you-know-about-the-experiment), and in the [benchmarking tutorial](tutorial_benchmarks.html), which explains why they're needed and tests whether they help. All penalties are off by default.
-- <span class = "code_variable">n_forks</span> sets how many processes the computation is spread over. We left it unspecified, so (as the report shows) it defaulted to half the cores on the machine. Forking is not available on Windows, where this is always $1$.
-- <span class = "code_variable">max_flips</span> caps how many simultaneous bit flips the model bothers to consider when working out where the spots decoded as a barcode came from. The default of $6$ is a good trade-off for a codebook like this one; smaller values run faster but ignore some misreads.
+- <span class = "code_variable">n_forks</span> sets how many processes the computation is spread over. We left it unspecified, so it defaulted to half the cores on the machine. Forking is not available on Windows, where this is always $1$.
+- <span class = "code_variable">max_flips</span> caps how many simultaneous bit flips the model bothers to consider when working out where the spots decoded as a barcode came from. The default of $6$ is a good trade-off for a codebook like this one; smaller values run faster but ignore more misreads.
 - <span class = "code_variable">verbose</span> can be set to <span class = "code_variable">FALSE</span> to silence the report.
 
 <h3>What comes back</h3>

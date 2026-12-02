@@ -121,7 +121,7 @@ Both the size of the proposals and the temperature shrink over the course of the
 
 The conditional probability (CP) method never simulates a spot. It works instead with the _transformation rate_ $T(b\rightarrow r)$, the probability that a spot with true barcode $b$ is read as $r$. If we write $x_j=1$ when bit $j$ must flip to turn $b$ into $r$ and $x_j=0$ when it must not, then by the chain rule of probability:
 \[T(b\rightarrow r) = \mathrm{P}(x_1,\ldots,x_m\mid b) = \mathrm{P}(x_1\mid b)\prod_{j=2}^{m}\mathrm{P}(x_j\mid x_1,\ldots,x_{j-1},b)\]
-This much is true of any model. If bits flipped independently, each factor would be simply the flip rate of bit $j$ (or one minus it, for a bit which does not flip). The CP method's assumption is about how the earlier bits change that. Write $f_j(b)$ for the flip rate of bit $j$ which applies to barcode $b$, i.e., $f^{\downarrow}_j$ if $b_j=1$ and $f^{\uparrow}_j$ if $b_j=0$, and likewise $c_{jk}(b)$ for the correlation which applies. The probability that bit $j$ flips, given what the earlier bits did, is taken to be:
+This much is true of any model. If bits flipped independently, each factor would be simply the flip rate of bit $j$ (or one minus it, for a bit which does not flip). The CP method's assumption is about how the earlier bits change that. Write $f_j(b)$ for the flip rate of bit $j$ which applies to barcode $b$, i.e., $f_j(b)=f^{\downarrow}_j$ if $b_j=1$ and $f_j(b)=f^{\uparrow}_j$ if $b_j=0$, and likewise $c_{jk}(b)$ for the correlation which applies. The probability $q_j$ that bit $j$ flips, given what the earlier bits did, is taken to be:
 \[q_j = \frac{f_j(b)}{\prod_{k<j,\,x_k=1}\left(1 - c_{jk}(b)\right)}\]
 That is, the flip rate of bit $j$ is scaled up by a factor of $1/(1-c_{jk})$ for each earlier bit $k$ which flipped. (If the correlation is negative, the factor is less than one and the rate is scaled down.) Bits which did not flip leave it alone. The whole transformation rate is then:
 \[T(b\rightarrow r) = \prod_{j:\,x_j=1}q_j\prod_{j:\,x_j=0}(1-q_j)\]
@@ -173,22 +173,23 @@ cat(
 Since every factor in the product is a probability paired with its complement, the transformation rates from a barcode to all $2^m$ possible reads must sum to one. We can check, both with the function above and with the package's own implementation (which stores each correlation matrix as a vector, running along the rows below the diagonal):
 
 ```{r tr_sums_to_one}
-all_patterns <- as.matrix(expand.grid(rep(list(0:1), m)))
-total <- sum(apply(all_patterns, 1, function(x) transformation_rate(b, x, f10, f01, c1, c0)))
-lower <- function(M) t(M)[upper.tri(M)] # entries [j,k], k < j, row by row
+all_patterns  <- as.matrix(expand.grid(rep(list(0:1), m)))
+total         <- sum(apply(all_patterns, 1, function(x) transformation_rate(b, x, f10, f01, c1, c0)))
+lower         <- function(M) t(M)[upper.tri(M)] # entries [j,k], k < j, row by row
 total_package <- flipFISH:::tr_sum_check(
-  sum(b * 2^(seq_along(b) - 1)), # the barcode, packed into an integer
+  sum(b * 2^(seq_along(b) - 1)),                # the barcode, packed into an integer
   f10, f01, lower(c1), lower(c0)
 )
-cat("Sum over all", nrow(all_patterns), "flip patterns:", total, "\nSame, from the package:      ", total_package)
+cat("Sum over all", nrow(all_patterns), "flip patterns:", total, "\nSame, from the package:       ", total_package)
 ```
 
 <h3>Expected counts</h3>
 
-Given transformation rates, expected counts are a matter of adding up. Suppose the true count of each barcode $b'$ in the codebook is $k_T(b')$, and let $\mathcal{D}^{-1}(b)$ be the set of all reads which the decoder corrects to $b$ (including $b$ itself). The expected corrected count of $b$ is the sum, over every barcode $b'$ and every read $r$ which would be corrected to $b$, of the number of spots of $b'$ expected to be read as $r$:
+Expected counts can be computed by adding up transformation rates. Suppose the true count of each barcode $b'$ in the codebook is $k_T(b')$, and let $\mathcal{D}^{-1}(b)$ be the set of all reads which the decoder corrects to $b$ (including $b$ itself). The expected corrected count of $b$ is the sum, over every barcode $b'$ and every read $r$ which would be corrected to $b$, of the number of spots of $b'$ expected to be read as $r$:
 \[\mathrm{E}[k_c(b)] = \sum_{b'\in\mathcal{C}}k_T(b')\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r)\]
 The expected read count is the same sum restricted to the single read $r=b$, and the expected hit count is the same sum restricted to the single true barcode $b'=b$:
-\[\mathrm{E}[k_r(b)] = \sum_{b'\in\mathcal{C}}k_T(b')\,T(b'\rightarrow b)\qquad\qquad\mathrm{E}[k_h(b)] = k_T(b)\sum_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r)\]
+\[\mathrm{E}[k_r(b)] = \sum_{b'\in\mathcal{C}}k_T(b')\,T(b'\rightarrow b)\]
+\[\mathrm{E}[k_h(b)] = k_T(b)\sum_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r)\]
 For a real codebook these sums have a great many terms, nearly all of them negligible, as most reads which would be corrected to $b$ are many flips away from most other barcodes $b'$. The argument <span class = "code_variable">max_flips</span> of <span class = "function">misread.qc</span> skips any term which would require more than that many flips.
 
 The true counts $k_T$ are not known, but they can be estimated from the observed counts well enough. Blanks have a true count of zero. For genes, the true count is taken to be the observed corrected count, scaled up by a single factor (the same for all genes) to make up for the spots lost in decoding.
@@ -196,7 +197,7 @@ The true counts $k_T$ are not known, but they can be estimated from the observed
 <h3>Fitting</h3>
 
 Because the expected counts are an explicit function of the flip rates and correlations, so are their derivatives. <span class = "function">misread.qc</span> uses these to minimize the mean squared log error between expected and observed corrected counts:
-\[\mathrm{msle} = \frac{1}{\sum_b w_b}\sum_{b\in\mathcal{C}}w_b\left[\log\left(\mathrm{E}[k_c(b)]+1\right)-\log\left(k_c(b)+1\right)\right]^2\]
+\[\mathrm{msle} = \frac{1}{\sum_b w_b}\sum_{b\in\mathcal{C}}w_b\left(\log\left(\mathrm{E}[k_c(b)]+1\right)-\log\left(k_c(b)+1\right)\right)^2\]
 with a quasi-Newton optimizer, L-BFGS (as implemented in [NLopt](https://nlopt.readthedocs.io/)). The weight $w_b$ is one for genes and <span class = "code_variable">weights\$blank</span> for blanks. Optional penalty terms can be added to the objective: a Gaussian prior on the parameters (<span class = "code_variable">weights\$prior</span>), a penalty on the spread of the correlations deviating from what the prior expects (<span class = "code_variable">weights\$dispersion</span>), a second msle term for read counts, if uncorrected counts are available (<span class = "code_variable">weights\$erc</span>), and a penalty on correlations which the DG method could not realize as a valid correlation matrix (<span class = "code_variable">weights\$feasibility</span>).
 
 The same derivatives give a confidence interval for PPV by the delta method. The curvature of the msle at the optimum gives an approximate covariance matrix for the fitted parameters, and the derivatives of $\mathrm{PPV}(b)=\mathrm{E}[k_h(b)]/\mathrm{E}[k_c(b)]$ with respect to the parameters translate that covariance into a variance for PPV.
@@ -211,23 +212,23 @@ We'll use the demo codebook and the summary statistics for the first mouse, load
 
 ```{r load_data}
 library(flipFISH)
-codebook <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
+codebook           <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
 rownames(codebook) <- gsub("-", ".", rownames(codebook))
 summary_stats_data <- read.csv(system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"), row.names = 1)
-STdata <- summary_stats_data[summary_stats_data$mouse == 1, ]
-rownames(STdata) <- STdata$gene
-STdata <- STdata[rownames(codebook), c("rates", "variance", "counts")]
+STdata             <- summary_stats_data[summary_stats_data$mouse == 1, ]
+rownames(STdata)   <- STdata$gene
+STdata             <- STdata[rownames(codebook), c("rates", "variance", "counts")]
 ```
 
 For true counts, we take each gene's observed count and give each blank zero. For flip rates, we draw a value for each bit from a normal distribution centered on $0.03$:
 
 ```{r forward_setup}
-codebook_matrix <- as.matrix(codebook)
+codebook_matrix               <- as.matrix(codebook)
 storage.mode(codebook_matrix) <- "integer"
-is_blank    <- grepl("Blank", rownames(codebook))
-true_counts <- as.integer(ifelse(is_blank, 0, STdata$counts))
-m           <- ncol(codebook)
-n_pairs     <- m * (m - 1) / 2
+is_blank                      <- grepl("Blank", rownames(codebook))
+true_counts                   <- as.integer(ifelse(is_blank, 0, STdata$counts))
+m                             <- ncol(codebook)
+n_pairs                       <- m * (m - 1) / 2
 
 set.seed(123)
 f10 <- pmax(rnorm(m, 0.03, 0.01), 0.005)
@@ -308,16 +309,16 @@ So the same parameter values describe different patterns of dependence in the tw
 set.seed(456)
 corr_draw <- rnorm(2 * n_pairs)
 corr_sds  <- c(0, 0.02, 0.05, 0.1, 0.2)
-drift <- do.call(rbind, lapply(corr_sds, function(s) {
+drift     <- do.call(rbind, lapply(corr_sds, function(s) {
   fc <- forward_compare(c(f10, f01, pmin(pmax(s * corr_draw, -0.9), 0.9)))
   data.frame(
-    corr_sd            = s,
-    DG_vs_expected     = mean(abs(fc$PPV_sim_DG - fc$PPV_expected)),
-    CP_vs_expected     = mean(abs(fc$PPV_sim_CP - fc$PPV_expected)),
-    cor_DG_expected    = cor(fc$PPV_sim_DG, fc$PPV_expected),
-    cor_CP_expected    = cor(fc$PPV_sim_CP, fc$PPV_expected),
-    blanks_expected    = attr(fc, "blank_totals")[["expected"]],
-    blanks_DG          = attr(fc, "blank_totals")[["sim_DG"]]
+    corr_sd         = s,
+    DG_vs_expected  = mean(abs(fc$PPV_sim_DG - fc$PPV_expected)),
+    CP_vs_expected  = mean(abs(fc$PPV_sim_CP - fc$PPV_expected)),
+    cor_DG_expected = cor(fc$PPV_sim_DG, fc$PPV_expected),
+    cor_CP_expected = cor(fc$PPV_sim_CP, fc$PPV_expected),
+    blanks_expected = attr(fc, "blank_totals")[["expected"]],
+    blanks_DG       = attr(fc, "blank_totals")[["sim_DG"]]
   )
 }))
 knitr::kable(
