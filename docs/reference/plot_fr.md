@@ -8,6 +8,8 @@ each bit, separated by flip type (1\>0 vs 0\>1). When given
 `sim.benchmark` output, the plot shows the distribution (violin plots)
 of estimates across replicates; when given `misread.qc` or
 `misread.qc.DG` output, it shows the single point estimate for each bit.
+The violins are all drawn to the same width, so only their vertical
+extent is informative.
 
 ## Usage
 

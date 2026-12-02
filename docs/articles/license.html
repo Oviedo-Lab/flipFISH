@@ -78,8 +78,8 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Dependency licenses</h1>
-                        <h4 data-toc-skip class="author">Michael
-Barkasi</h4>
+                        <h4 data-toc-skip class="author">Michael Barkasi
+(drafted by Claude)</h4>
             
             <h4 data-toc-skip class="date">October 13, 2026 (v1.0)</h4>
       
@@ -91,89 +91,84 @@ Barkasi</h4>
     
 <p>This package uses code from the following packages, which are
 distributed under the licenses listed below.</p>
-<ul>
-<li>Updated October 13, 2026, by Claude Sonnet 5; checked by MB.</li>
-<li>Updated October 16, 2026, by Claude Sonnet 5, to add BH (new
-LinkingTo dependency), and to add parallel and mvtnorm, both already in
-use (parallel in R/main.R and R/dg_legacy.R; mvtnorm in tests/testthat/)
-but missing from this file until now; checked by MB</li>
-<li>Updated October 27, 2026, by Claude Sonnet 5: switched the NLopt
-dependency from the system library to the nloptr package (new
-LinkingTo/Imports dependency, entry added below); removed MASS,
-gridExtra, grid, and dplyr (declared dependencies that turned out not to
-be used anywhere in the current code); and reclassified Matrix as a
-test-only dependency (used only in tests/testthat/test-nearPD.R, like
-mvtnorm) rather than a runtime one.</li>
-</ul>
-<h1>
-Rcpp
-</h1>
+<div class="section level2">
+<h2 id="rcpp">Rcpp<a class="anchor" aria-label="anchor" href="#rcpp"></a>
+</h2>
 <p>by: Dirk Eddelbuettel, Romain Francois, JJ Allaire, Kevin Ushey,
 Qiang Kou, Nathan Russell, Iñaki Ucar, Doug Bates, and John Chambers</p>
 <p><a href="https://cran.r-project.org/web/packages/Rcpp/index.html" class="external-link uri">https://cran.r-project.org/web/packages/Rcpp/index.html</a><br><a href="https://github.com/RcppCore/Rcpp/tree/master" class="external-link uri">https://github.com/RcppCore/Rcpp/tree/master</a></p>
 <p>GNU General Public License v2.0<br><a href="https://github.com/RcppCore/Rcpp/blob/master/LICENSE" class="external-link uri">https://github.com/RcppCore/Rcpp/blob/master/LICENSE</a><br><a href="https://github.com/RcppCore/Rcpp/blob/0905d92e0046de5f171d4fde752d97e8733738be/LICENSE" class="external-link uri">https://github.com/RcppCore/Rcpp/blob/0905d92e0046de5f171d4fde752d97e8733738be/LICENSE</a></p>
-<h1>
-Eigen
-</h1>
+</div>
+<div class="section level2">
+<h2 id="eigen">Eigen<a class="anchor" aria-label="anchor" href="#eigen"></a>
+</h2>
 <p>The Eigen project was started by Benoît Jacob (founder) and Gaël
 Guennebaud (guru). Many other people have since contributed their
 talents to help make Eigen successful.</p>
 <p><a href="https://eigen.tuxfamily.org/" class="external-link uri">https://eigen.tuxfamily.org/</a><br><a href="https://gitlab.com/libeigen/eigen" class="external-link uri">https://gitlab.com/libeigen/eigen</a></p>
 <p>MPL2 (Mozilla Public License)<br><a href="https://www.mozilla.org/en-US/MPL/2.0/FAQ/" class="external-link uri">https://www.mozilla.org/en-US/MPL/2.0/FAQ/</a></p>
-<h1>
-BH
-</h1>
+</div>
+<div class="section level2">
+<h2 id="bh">BH<a class="anchor" aria-label="anchor" href="#bh"></a>
+</h2>
 <p>by: Dirk Eddelbuettel, John W. Emerson, and Michael J. Kane
 (packaging the Boost C++ libraries’ header files for use via
 LinkingTo)</p>
 <p><a href="https://cran.r-project.org/web/packages/BH/index.html" class="external-link uri">https://cran.r-project.org/web/packages/BH/index.html</a><br><a href="https://github.com/eddelbuettel/bh" class="external-link uri">https://github.com/eddelbuettel/bh</a></p>
 <p>Boost Software License 1.0 (BSL-1.0)<br><a href="https://www.boost.org/LICENSE_1_0.txt" class="external-link uri">https://www.boost.org/LICENSE_1_0.txt</a></p>
-<h1>
-nlopt
-</h1>
+</div>
+<div class="section level2">
+<h2 id="nlopt">NLopt<a class="anchor" aria-label="anchor" href="#nlopt"></a>
+</h2>
 <p>Steven G. Johnson<br>
 The NLopt nonlinear-optimization package</p>
 <p><a href="http://github.com/stevengj/nlopt" class="external-link uri">http://github.com/stevengj/nlopt</a><br><a href="https://nlopt.readthedocs.io/en/latest/" class="external-link uri">https://nlopt.readthedocs.io/en/latest/</a></p>
 <p>GNU Lesser General Public License (LGPL)<br><a href="https://nlopt.readthedocs.io/en/latest/NLopt_License_and_Copyright/" class="external-link uri">https://nlopt.readthedocs.io/en/latest/NLopt_License_and_Copyright/</a></p>
-<h1>
-nloptr
-</h1>
+</div>
+<div class="section level2">
+<h2 id="nloptr">nloptr<a class="anchor" aria-label="anchor" href="#nloptr"></a>
+</h2>
 <p>by: Jelmer Ypma, Steven G. Johnson (author of the NLopt C library
 above), Aymeric Stamm, and contributors (R interface to NLopt; this
 package links against nloptr’s bundled NLopt build rather than a system
 library, via LinkingTo)</p>
 <p><a href="https://cran.r-project.org/web/packages/nloptr/index.html" class="external-link uri">https://cran.r-project.org/web/packages/nloptr/index.html</a><br><a href="https://github.com/astamm/nloptr" class="external-link uri">https://github.com/astamm/nloptr</a></p>
 <p>LGPL (&gt;= 3)<br><a href="https://www.r-project.org/Licenses/LGPL-3" class="external-link uri">https://www.r-project.org/Licenses/LGPL-3</a></p>
-<h1>
-ggplot2
-</h1>
+</div>
+<div class="section level2">
+<h2 id="ggplot2">ggplot2<a class="anchor" aria-label="anchor" href="#ggplot2"></a>
+</h2>
 <p>by: ggplot2 core developer team</p>
 <p><a href="https://ggplot2.tidyverse.org/" class="external-link uri">https://ggplot2.tidyverse.org/</a></p>
 <p>The MIT license<br><a href="https://github.com/tidyverse/ggplot2" class="external-link uri">https://github.com/tidyverse/ggplot2</a></p>
-<h1>
-Matrix
-</h1>
+</div>
+<div class="section level2">
+<h2 id="matrix">Matrix<a class="anchor" aria-label="anchor" href="#matrix"></a>
+</h2>
 <p>by: Douglas Bates, Martin Maechler, and Mikael Jagan (test-only
 dependency, via Suggests – not used by the package itself at runtime,
 only in tests/testthat/test-nearPD.R as a reference implementation to
 check against)</p>
 <p><a href="https://cran.r-project.org/web/packages/Matrix/index.html" class="external-link uri">https://cran.r-project.org/web/packages/Matrix/index.html</a><br><a href="https://codeberg.org/jaganmn/Matrix" class="external-link uri">https://codeberg.org/jaganmn/Matrix</a></p>
 <p>GPL (&gt;= 2) | file LICENCE<br><a href="https://www.r-project.org/Licenses/GPL-2" class="external-link uri">https://www.r-project.org/Licenses/GPL-2</a></p>
-<h1>
-parallel
-</h1>
+</div>
+<div class="section level2">
+<h2 id="parallel">parallel<a class="anchor" aria-label="anchor" href="#parallel"></a>
+</h2>
 <p>by: R Core Team (part of the base R distribution)</p>
 <p><a href="https://stat.ethz.ch/R-manual/R-devel/library/parallel/html/00Index.html" class="external-link uri">https://stat.ethz.ch/R-manual/R-devel/library/parallel/html/00Index.html</a></p>
 <p>Part of R – GPL-2 | GPL-3<br><a href="https://www.r-project.org/Licenses/" class="external-link uri">https://www.r-project.org/Licenses/</a></p>
-<h1>
-mvtnorm
-</h1>
+</div>
+<div class="section level2">
+<h2 id="mvtnorm">mvtnorm<a class="anchor" aria-label="anchor" href="#mvtnorm"></a>
+</h2>
 <p>by: Alan Genz, Frank Bretz, Tetsuhisa Miwa, Xuefei Mi, Friedrich
 Leisch, Fabian Scheipl, Bjoern Bornkamp, Martin Maechler, and Torsten
 Hothorn (test-only dependency, via Suggests – not used by the package
 itself at runtime)</p>
 <p><a href="https://cran.r-project.org/web/packages/mvtnorm/index.html" class="external-link uri">https://cran.r-project.org/web/packages/mvtnorm/index.html</a><br><a href="https://codeberg.org/thothorn/mvtnorm" class="external-link uri">https://codeberg.org/thothorn/mvtnorm</a></p>
 <p>GPL-2<br><a href="https://www.r-project.org/Licenses/GPL-2" class="external-link uri">https://www.r-project.org/Licenses/GPL-2</a></p>
+</div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
 </div>

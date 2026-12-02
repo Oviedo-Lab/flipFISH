@@ -58,7 +58,7 @@ sim.benchmark(
   `fliprate_priors` with tiered correlations (`sdcorr_pairs`) via
   [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md).
   Default `NULL` leaves `sdcorr_pairs` empty (no correlation structure).
-  Tiered values for use with `bit_org` structure is set via entries
+  Tiered values for use with `bit_org` structure are set via entries
   `sd_round`, `sd_channel`, and `sd_other` in `fliprate_priors` (see the
   "Flip-rate priors" section below).
 
@@ -84,26 +84,21 @@ sim.benchmark(
   When analytically computing expected counts per barcode, the function
   will ignore misreads larger than this Hamming distance. A value less
   than 1 is interpreted as no limit, which is almost always
-  prohibitively slow – profiling on a 28-bit/819-barcode codebook found
-  the cost of each `expected_bc_counts()` evaluation grows steeply with
-  `max_flips` (going from 4 to 8 was already a ~50x slowdown there), so
-  this is a real speed/completeness trade-off, not just a safety valve.
+  prohibitively slow. There is a real speed/completeness trade-off.
   Default 6: empirically the lowest value that still gave informative
-  (non-degenerate) fits on that same codebook, and within the range this
-  package's own development notes called out as advisable (6 to 10 for
-  production use, 3 or 4 for quick trouble-shooting). Lower it for
-  faster, rougher exploratory runs; raise it (towards 10) if a fit seems
-  to be missing real misread contributions, keeping in mind the cost
-  grows fast as you do.
+  (non-degenerate) fits on the 28-bit/819-barcode codebook used in
+  development. Lower it for faster, rougher exploratory or
+  trouble-shooting runs (e.g., 3 or 4); raise it (towards 10) if a fit
+  seems to be missing real misread contributions.
 
 - report_freq:
 
   Divisor specifying report frequency during optimization; will print
-  updates every `report_freq` accepted calls, default 10.
+  updates every `report_freq` accepted calls. Default 10.
 
 - maxeval:
 
-  Maximum number of objective function evaluations for L-BFGS, default
+  Maximum number of objective function evaluations for L-BFGS. Default
   500.
 
 - n_restarts:
@@ -138,8 +133,8 @@ sim.benchmark(
   rates/correlations (the `fr_stip` returned value), as opposed to
   `fliprate_priors`, which is used for fitting as usual. Default
   [`list()`](https://rdrr.io/r/base/list.html) falls back to
-  `fliprate_priors` itself, i.e. truth and fit share one prior (prior
-  package behavior). Pass a different list here – e.g. from
+  `fliprate_priors` itself, i.e. truth and fit share one prior. Pass a
+  different list here – e.g. from
   [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md)
   with a near-zero `sd_other`, to simulate a correlation structure (such
   as bit pairs sharing an imaging round/channel) – while fitting with a
@@ -228,42 +223,42 @@ structured prior list on flip rates and bit-flip correlations (mirrors
 the C++ `FlipRatePriors` struct, plus possibly additional terms to
 construct `sdcorr_pairs` from `bit_org`), with elements:
 
-- `expected10`: Expected rate at which 1 bits flip to 0s, default 0.01.
+- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.01.
 
-- `expected01`: Expected rate at which 0 bits flip to 1s, default 0.05.
+- `expected01`: Expected rate at which 0 bits flip to 1s. Default 0.05.
 
-- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate, default 0.1.
+- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.
 
-- `sd01`: sd of the 0-to-1 flip rate, default 0.2.
+- `sd01`: sd of the 0-to-1 flip rate. Default 0.2.
 
 - `expectedcorr`: Expected baseline flip-correlation between bits,
-  before considering channels and rounds, default 0.0.
+  before considering channels and rounds. Default 0.0.
 
 - `sdcorr`: sd of flip-correlation between bits, before considering
-  channels and rounds, default 0.2.
+  channels and rounds. Default 0.2.
 
-- `round_corr_sd`: sd fed into each round's own local correlation draw,
-  default 0.2.
+- `round_corr_sd`: sd fed into each round's own local correlation draw.
+  Default 0.2.
 
 - `channel_rho`: Equicorrelation value shared by every pair within a
   channel, before w_channel scaling (must be \>= -1/(m-1) for the
-  smallest channel group of size m), default 0.5.
+  smallest channel group of size m). Default 0.5.
 
 - `w_round`: Fraction of each bit's variance attributed to round
-  membership (0 disables the round tier), default 0.7.
+  membership (0 disables the round tier). Default 0.7.
 
 - `w_channel`: Fraction attributed to channel membership (0 disables the
-  channel tier); w_round + w_channel must be \<= 1, default 0.1.
+  channel tier); w_round + w_channel must be \<= 1. Default 0.1.
 
 - `sd_round`: For use with bit_org; Prior sd for bit pairs sharing an
-  imaging round (tier 1, widest/most permissive), default 0.2 (matches
+  imaging round (tier 1, widest/most permissive). Default 0.2 (matches
   the package's prior `sdcorr` default).
 
 - `sd_channel`: For use with bit_org; Prior sd for bit pairs sharing a
-  color channel but not a round (tier 2), default 0.1.
+  color channel but not a round (tier 2). Default 0.1.
 
 - `sd_other`: For use with bit_org; Prior sd for all remaining bit pairs
-  (tier 3, pinned near `expectedcorr`), default 0.01.
+  (tier 3, pinned near `expectedcorr`). Default 0.01.
 
 Any element omitted from the supplied list falls back to its default.
 These values are used as the Gaussian prior-penalty term (when

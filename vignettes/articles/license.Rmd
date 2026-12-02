@@ -37,7 +37,7 @@ https://github.com/eddelbuettel/bh
 Boost Software License 1.0 (BSL-1.0)  
 https://www.boost.org/LICENSE_1_0.txt
 
-## nlopt 
+## NLopt 
 
 Steven G. Johnson  
 The NLopt nonlinear-optimization package

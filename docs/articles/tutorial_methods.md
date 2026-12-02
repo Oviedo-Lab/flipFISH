@@ -114,18 +114,41 @@ The DG method takes its correlation parameters to describe the binary
 reads, since those are what’s observed. So, for each pair of bits j\>k,
 it must work backwards from the desired correlation between the reads
 r_j and r_k to the Gaussian correlation \rho\_{jk} which will produce
-it. Let p_j=\mathrm{P}(r_j=1)=1-\Phi(\tau_j). The correlation between
-two binary variables is their covariance over the product of their
-standard deviations, and the standard deviation of a binary variable
-with mean p is \sqrt{p(1-p)}, so the Gaussian correlation \rho\_{jk}
-needed is the one which solves: \Phi_2^{+}(\tau_j,\tau_k;\rho\_{jk}) -
-p_jp_k = c\_{jk}\sqrt{p_j(1-p_j)}\sqrt{p_k(1-p_k)} for c\_{jk} the
-desired correlation (which is c^{1}\_{jk} if b_j=1 and c^{0}\_{jk} if
-b_j=0) and \Phi_2^{+}(\tau_j,\tau_k;\rho) the probability that two
-standard normal variables with correlation \rho both exceed their
-thresholds. The left side is the covariance of the two reads, since
-\Phi_2^{+} is the probability both are 1. There is no closed-form
-solution for \rho\_{jk}, so flipFISH finds it by bisection.
+it. Call the desired correlation c\_{jk} (it is c^{1}\_{jk} if b_j=1 and
+c^{0}\_{jk} if b_j=0). The derivation takes three steps.
+
+First, the correlation between any two variables is their covariance
+divided by the product of their standard deviations:
+\mathrm{cor}(r_j,r_k) =
+\frac{\mathrm{cov}(r_j,r_k)}{\mathrm{sd}(r_j)\\\mathrm{sd}(r_k)}
+
+Second, for binary variables both parts of this fraction are simple. Let
+p_j=\mathrm{P}(r_j=1)=1-\Phi(\tau_j) be the probability that bit j is
+read as 1. A variable which is 1 with probability p and 0 otherwise has
+mean p and variance p(1-p), so \mathrm{sd}(r_j)=\sqrt{p_j(1-p_j)}. As
+for the covariance, the product r_jr_k is 1 only when both reads are 1,
+so its mean is the probability of that happening, and:
+\mathrm{cov}(r_j,r_k) = \mathrm{E}\[r_jr_k\] -
+\mathrm{E}\[r_j\]\\\mathrm{E}\[r_k\] = \mathrm{P}(r_j=1,r_k=1) - p_jp_k
+
+Third, both reads are 1 just in case both Gaussians exceed their
+thresholds. Write \Phi_2^{+}(\tau_j,\tau_k;\rho) for the probability
+that two standard normal variables with correlation \rho exceed \tau_j
+and \tau_k, respectively. This is the only place where the Gaussian
+correlation enters. Setting the correlation between the reads equal to
+the desired value c\_{jk}, and multiplying both sides by the two
+standard deviations, gives the equation which \rho\_{jk} must solve:
+\Phi_2^{+}(\tau_j,\tau_k;\rho\_{jk}) - p_jp_k =
+c\_{jk}\sqrt{p_j(1-p_j)}\sqrt{p_k(1-p_k)} The left side is the
+covariance between the reads which a Gaussian correlation of \rho\_{jk}
+produces, and the right side is the covariance wanted. Everything in the
+equation is known except \rho\_{jk}. There is no closed-form solution,
+but the left side rises steadily with \rho\_{jk} (the more strongly two
+Gaussians are correlated, the more often they exceed their thresholds
+together), so a solution, if there is one, is unique, and can be found
+by bisection. flipFISH starts with the interval from -0.999 to 0.999 and
+halves it repeatedly, each time keeping the half in which the two sides
+cross.
 
 We can watch this at work. Take two bits, both truly 0, with
 0\rightarrow 1 flip rates of 0.05 and 0.10, and suppose we want their
@@ -231,24 +254,32 @@ each step of the chain:
     to the current values.
 2.  A full simulation is run with the proposed values, and scored by the
     mean squared log error (msle) between the simulated corrected counts
-    and the observed ones, with blanks weighted more heavily than genes.
+    and the observed ones. Blanks and genes need not count equally
+    toward this score. Their relative weight follows a schedule set by
+    weights\$max_blank and weights\$min_blank, described below.
 3.  The proposal is accepted if its score is better than the current
     one. If it’s worse by \Delta, it’s accepted anyway with probability
     \exp(-\Delta/T), for a “temperature” T. Otherwise the chain stays
     put and a new proposal is made.
 
-Both the size of the proposals and the temperature shrink over the
-course of the chain, so that it explores widely at first and settles
-later. The chain has three phases. The first (FR_search) is a rough
-search for the right overall level of the flip rates, in which simulated
-and observed counts are compared only by rank (the largest simulated
-count against the largest observed count, and so on) and the blanks
-carry all the weight. The chain is then restarted from a fresh draw for
-the second phase (burnin), with the mean flip rates held at the level
-just found, counts compared gene by gene, and weight shifting from the
-blanks back toward the genes. In the third phase (resamples), the
-schedule is held fixed. Only the steps of this last phase are used for
-the results: each reported count and parameter is its median over these
+The chain has three phases. The first (FR_search) is a rough search for
+the right overall level of the flip rates, in which simulated and
+observed counts are compared only by rank (the largest simulated count
+against the largest observed count, and so on). The chain is then
+restarted from a fresh draw for the second phase (burnin), with the mean
+flip rates held at the level just found and counts compared gene by
+gene. Over the course of each of these two phases, three things fall
+steadily: the size of the proposals and the temperature, so that the
+chain explores widely at first and settles later, and the weight of a
+blank’s count in the score, which runs from weights\$max_blank down to
+weights\$min_blank. Under the defaults, the blanks start out carrying
+all the weight, since it’s the blank counts which say most about the
+overall level of the flip rates, and end up with each blank weighted
+about twice as heavily as each gene. (Setting weights\$min_blank to 1,
+its lowest allowed value, would end with blanks and genes weighted
+equally.) In the third phase (resamples), all three are held fixed at
+their final values. Only the steps of this last phase are used for the
+results: each reported count and parameter is its median over these
 steps, and the confidence interval reported for PPV is the central 95%
 of the PPV values seen over them.
 
@@ -267,22 +298,30 @@ true of any model. If bits flipped independently, each factor would be
 simply the flip rate of bit j (or one minus it, for a bit which does not
 flip). The CP method’s assumption is about how the earlier bits change
 that. Write f_j(b) for the flip rate of bit j which applies to barcode
-b, i.e., f^{\downarrow}\_j if b_j=1 and f^{\uparrow}\_j if b_j=0, and
-likewise c\_{jk}(b) for the correlation which applies. The probability
-that bit j flips, given what the earlier bits did, is taken to be: q_j =
-\frac{f_j(b)}{\prod\_{k\<j,\\x_k=1}\left(1 - c\_{jk}(b)\right)} That is,
-the flip rate of bit j is scaled up by a factor of 1/(1-c\_{jk}) for
-each earlier bit k which flipped. (If the correlation is negative, the
-factor is less than one and the rate is scaled down.) Bits which did not
-flip leave it alone. The whole transformation rate is then:
-T(b\rightarrow r) = \prod\_{j:\\x_j=1}q_j\prod\_{j:\\x_j=0}(1-q_j) Two
-things follow from this definition. First, f_j is the rate at which bit
-j flips *when no earlier bit has*. Second, the correlation c\_{jk} has a
-direct reading: if bit k is the only earlier bit to have flipped, the
-probability that bit j flips is f_j/(1-c\_{jk}), so that
-c\_{jk}=1-f_j/\mathrm{P}(\text{\$j\$ flips}\mid\text{only \$k\$
-flipped}). A value of 0.5 means a flip of bit k doubles the chance that
-bit j flips.
+b, i.e., f_j(b)=f^{\downarrow}\_j if b_j=1 and f_j(b)=f^{\uparrow}\_j if
+b_j=0, and likewise c\_{jk}(b) for the correlation which applies. The
+probability q_j that bit j flips, given what the earlier bits did, is
+taken to be: q_j = \frac{f_j(b)}{\prod\_{k\<j,\\x_k=1}\left(1 -
+c\_{jk}(b)\right)} That is, the flip rate of bit j is scaled up by a
+factor of 1/(1-c\_{jk}) for each earlier bit k which flipped. (If the
+correlation is negative, the factor is less than one and the rate is
+scaled down.) Bits which did not flip leave it alone. The whole
+transformation rate is then: T(b\rightarrow r) =
+\prod\_{j:\\x_j=1}q_j\prod\_{j:\\x_j=0}(1-q_j) Two things follow from
+this definition. First, f_j is the rate at which bit j flips *when no
+earlier bit has*. With no earlier flips there is nothing in the
+denominator, and q_j=f_j. Second, the correlation c\_{jk} has a direct
+reading. Suppose bit k is the only earlier bit to have flipped. Then the
+denominator has just one factor, and the probability that bit j flips is
+f_j/(1-c\_{jk}). Solving that for the correlation: c\_{jk} = 1 -
+\frac{f_j}{\mathrm{P}(\text{\$j\$ flips}\mid\text{only \$k\$ flipped})}
+In words, c\_{jk} is the proportion by which bit j’s flip rate with no
+earlier flips falls short of its flip rate after a flip of bit k. If a
+flip of bit k makes no difference, the two rates are equal and
+c\_{jk}=0. If c\_{jk}=0.5, the first rate is half the second, i.e., a
+flip of bit k doubles the chance that bit j flips, as 1/(1-0.5)=2. A
+negative value makes a flip of bit j less likely after a flip of bit k:
+at c\_{jk}=-1, the chance is halved, as 1/(1+1)=1/2.
 
 The formula is simple enough to write out in a few lines of R. This
 function takes a true barcode and a pattern of flips, both as vectors of
@@ -347,24 +386,24 @@ matrix as a vector, running along the rows below the diagonal):
 
 ``` r
 
-all_patterns <- as.matrix(expand.grid(rep(list(0:1), m)))
-total <- sum(apply(all_patterns, 1, function(x) transformation_rate(b, x, f10, f01, c1, c0)))
-lower <- function(M) t(M)[upper.tri(M)] # entries [j,k], k < j, row by row
+all_patterns  <- as.matrix(expand.grid(rep(list(0:1), m)))
+total         <- sum(apply(all_patterns, 1, function(x) transformation_rate(b, x, f10, f01, c1, c0)))
+lower         <- function(M) t(M)[upper.tri(M)] # entries [j,k], k < j, row by row
 total_package <- flipFISH:::tr_sum_check(
-  sum(b * 2^(seq_along(b) - 1)), # the barcode, packed into an integer
+  sum(b * 2^(seq_along(b) - 1)),                # the barcode, packed into an integer
   f10, f01, lower(c1), lower(c0)
 )
-cat("Sum over all", nrow(all_patterns), "flip patterns:", total, "\nSame, from the package:      ", total_package)
+cat("Sum over all", nrow(all_patterns), "flip patterns:", total, "\nSame, from the package:       ", total_package)
 ```
 
 ``` scroll-output
 ## Sum over all 64 flip patterns: 1 
-## Same, from the package:       1
+## Same, from the package:        1
 ```
 
 ### Expected counts
 
-Given transformation rates, expected counts are a matter of adding up.
+Expected counts can be computed by adding up transformation rates.
 Suppose the true count of each barcode b' in the codebook is k_T(b'),
 and let \mathcal{D}^{-1}(b) be the set of all reads which the decoder
 corrects to b (including b itself). The expected corrected count of b is
@@ -375,9 +414,8 @@ to b, of the number of spots of b' expected to be read as r:
 r) The expected read count is the same sum restricted to the single read
 r=b, and the expected hit count is the same sum restricted to the single
 true barcode b'=b: \mathrm{E}\[k_r(b)\] =
-\sum\_{b'\in\mathcal{C}}k_T(b')\\T(b'\rightarrow
-b)\qquad\qquad\mathrm{E}\[k_h(b)\] =
-k_T(b)\sum\_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r) For a real
+\sum\_{b'\in\mathcal{C}}k_T(b')\\T(b'\rightarrow b) \mathrm{E}\[k_h(b)\]
+= k_T(b)\sum\_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r) For a real
 codebook these sums have a great many terms, nearly all of them
 negligible, as most reads which would be corrected to b are many flips
 away from most other barcodes b'. The argument max_flips of misread.qc
@@ -395,7 +433,7 @@ Because the expected counts are an explicit function of the flip rates
 and correlations, so are their derivatives. misread.qc uses these to
 minimize the mean squared log error between expected and observed
 corrected counts: \mathrm{msle} = \frac{1}{\sum_b
-w_b}\sum\_{b\in\mathcal{C}}w_b\left\[\log\left(\mathrm{E}\[k_c(b)\]+1\right)-\log\left(k_c(b)+1\right)\right\]^2
+w_b}\sum\_{b\in\mathcal{C}}w_b\left(\log\left(\mathrm{E}\[k_c(b)\]+1\right)-\log\left(k_c(b)+1\right)\right)^2
 with a quasi-Newton optimizer, L-BFGS (as implemented in
 [NLopt](https://nlopt.readthedocs.io/)). The weight w_b is one for genes
 and weights\$blank for blanks. Optional penalty terms can be added to
@@ -429,19 +467,26 @@ probabilities (which is how sim.benchmark generates data; see the
 [benchmarking
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.md)).
 
-We’ll use the demo codebook and the summary statistics for the first
-mouse, loaded as in the [basic
-demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md):
+We’ll use the demo codebook and summary statistics for the first mouse,
+as in the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md), with
+one difference. The basic demo used the counts from the whole brain
+slice. Here we use only the cells in the primary auditory cortex of that
+slice, which the package ships as a separate file: about 4{,}900 cells
+and 6 million spots, as against about 272{,}000 cells and 225 million
+spots for the whole slice. The reason is cost. This tutorial simulates
+spots one at a time, and the time and memory that takes grow with the
+number of spots.
 
 ``` r
 
 library(flipFISH)
-codebook <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
+codebook           <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
 rownames(codebook) <- gsub("-", ".", rownames(codebook))
 summary_stats_data <- read.csv(system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"), row.names = 1)
-STdata <- summary_stats_data[summary_stats_data$mouse == 1, ]
-rownames(STdata) <- STdata$gene
-STdata <- STdata[rownames(codebook), c("rates", "variance", "counts")]
+STdata             <- summary_stats_data[summary_stats_data$mouse == 1, ]
+rownames(STdata)   <- STdata$gene
+STdata             <- STdata[rownames(codebook), c("rates", "variance", "counts")]
 ```
 
 For true counts, we take each gene’s observed count and give each blank
@@ -450,12 +495,12 @@ distribution centered on 0.03:
 
 ``` r
 
-codebook_matrix <- as.matrix(codebook)
+codebook_matrix               <- as.matrix(codebook)
 storage.mode(codebook_matrix) <- "integer"
-is_blank    <- grepl("Blank", rownames(codebook))
-true_counts <- as.integer(ifelse(is_blank, 0, STdata$counts))
-m           <- ncol(codebook)
-n_pairs     <- m * (m - 1) / 2
+is_blank                      <- grepl("Blank", rownames(codebook))
+true_counts                   <- as.integer(ifelse(is_blank, 0, STdata$counts))
+m                             <- ncol(codebook)
+n_pairs                       <- m * (m - 1) / 2
 
 set.seed(123)
 f10 <- pmax(rnorm(m, 0.03, 0.01), 0.005)
@@ -604,16 +649,16 @@ step by step:
 set.seed(456)
 corr_draw <- rnorm(2 * n_pairs)
 corr_sds  <- c(0, 0.02, 0.05, 0.1, 0.2)
-drift <- do.call(rbind, lapply(corr_sds, function(s) {
+drift     <- do.call(rbind, lapply(corr_sds, function(s) {
   fc <- forward_compare(c(f10, f01, pmin(pmax(s * corr_draw, -0.9), 0.9)))
   data.frame(
-    corr_sd            = s,
-    DG_vs_expected     = mean(abs(fc$PPV_sim_DG - fc$PPV_expected)),
-    CP_vs_expected     = mean(abs(fc$PPV_sim_CP - fc$PPV_expected)),
-    cor_DG_expected    = cor(fc$PPV_sim_DG, fc$PPV_expected),
-    cor_CP_expected    = cor(fc$PPV_sim_CP, fc$PPV_expected),
-    blanks_expected    = attr(fc, "blank_totals")[["expected"]],
-    blanks_DG          = attr(fc, "blank_totals")[["sim_DG"]]
+    corr_sd         = s,
+    DG_vs_expected  = mean(abs(fc$PPV_sim_DG - fc$PPV_expected)),
+    CP_vs_expected  = mean(abs(fc$PPV_sim_CP - fc$PPV_expected)),
+    cor_DG_expected = cor(fc$PPV_sim_DG, fc$PPV_expected),
+    cor_CP_expected = cor(fc$PPV_sim_CP, fc$PPV_expected),
+    blanks_expected = attr(fc, "blank_totals")[["expected"]],
+    blanks_DG       = attr(fc, "blank_totals")[["sim_DG"]]
   )
 }))
 knitr::kable(
@@ -660,9 +705,9 @@ job, the fitted flip rates and the estimated PPV values should.
 
 ### Fitting with conditional probabilities
 
-We fit the first mouse with misread.qc, just as in the [basic
-demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md), and
-time it:
+We fit these counts with misread.qc, with the same settings as in the
+[basic demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md),
+and time it:
 
 ``` r
 
@@ -904,9 +949,9 @@ method.
 The plot also shows that this fit is a loose one. The simulated counts
 sit above the observed counts for most genes, and the simulated blank
 counts are scattered widely around the observed ones, where a good fit
-would track them from blank to blank (compare the [same plot for the
-conditional probability
-fit](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#did-the-model-fit)).
+would track them from blank to blank (compare the same plot for a
+conditional probability fit in the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#did-the-model-fit)).
 
 ### Comparing the estimates
 

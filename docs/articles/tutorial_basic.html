@@ -78,10 +78,10 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Basic demo</h1>
-                        <h4 data-toc-skip class="author">Michael
-Barkasi</h4>
+                        <h4 data-toc-skip class="author">Michael Barkasi
+(drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">November 30, 2026 (v1.0)</h4>
+            <h4 data-toc-skip class="date">December 01, 2026 (v1.0)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_basic.Rmd" class="external-link"><code>vignettes/articles/tutorial_basic.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_basic.Rmd</code></div>
@@ -112,10 +112,10 @@ if the spot fluoresced in a given round, <span class="math inline">0</span> if n
 order are, of course, not haphazard. Probes are selected so that mRNA
 molecules from genes of interest will exhibit a known barcode. These
 barcodes are stored in a <em>codebook</em>, i.e., a matrix with columns
-as bits (<span class="math inline">1</span> or <span class="math inline">0</span>), rows as gene identities, and entries the
-value <span class="math inline">1</span> or <span class="math inline">0</span> according to whether an mRNA molecule of
-the gene represented by the row is expected to fluoresce in the
-hybridization round represented by the column.</p>
+as bits, rows as gene identities, and entries the bit values <span class="math inline">1</span> or <span class="math inline">0</span>
+according to whether an mRNA molecule of the gene represented by the row
+is expected to fluoresce in the hybridization round represented by the
+column.</p>
 <p>As the above image might suggest, reading bits correctly is
 nontrivial: background luminescence, scattered light, variation in probe
 luminance, and hybridization failures all contribute to <em>bit
@@ -160,7 +160,7 @@ before any error correction.</li>
 <li>The <em>corrected count</em> <span class="math inline">k_c(b)</span>
 is the number of spots labelled <span class="math inline">b</span> after
 error correction, i.e., those read as exactly <span class="math inline">b</span> plus those read as something else and
-corrected to <span class="math inline">b</span>. This is the count
+corrected to <span class="math inline">b</span>. This is the count often
 reported by MERFISH preprocessing software.</li>
 <li>The <em>hit count</em> <span class="math inline">k_h(b)</span> is
 the number of spots labelled <span class="math inline">b</span> after
@@ -196,14 +196,14 @@ calculate PPV.</p>
 <h2>
 What flipFISH needs
 </h2>
-<p>flipFISH needs two things from a MERFISH run: the codebook, and three
-summary statistics for each barcode in it. It does not need the images,
-the spot table, or the cell-by-gene count matrix. It does need the run
-to have included <em>blank</em> barcodes, i.e., barcodes in the codebook
-which were assigned to no gene. As no molecule can truly have a blank
-barcode, every spot decoded as a blank is a misread, and it’s the
-pattern of counts across the blanks that carries most of the information
-about bit-flip rates.</p>
+<p>flipFISH needs two things from a MERFISH run: (1) the codebook, and
+(2) summary statistics (three total) for each barcode in it. It does not
+need the images, the spot table, or the cell-by-gene count matrix. It
+does need the run to have included <em>blank</em> barcodes, i.e.,
+barcodes in the codebook which were assigned to no gene. As no molecule
+can truly have a blank barcode, every spot decoded as a blank is a
+misread, and it’s the pattern of counts across the blanks that carries
+most of the information about bit-flip rates.</p>
 <h3>
 The codebook
 </h3>
@@ -313,34 +313,36 @@ hundred cells:</p>
 <span><span class="co">## Blank.2  0.03 0.02939394      3</span></span></code></pre>
 <p>The package ships with summary statistics computed this way from five
 MERFISH runs, one per mouse, each on a horizontal brain slice from a
-mouse eighteen days old or younger. Only cells in the primary auditory
-cortex are included.</p>
+mouse eighteen days old or younger. The statistics are computed over all
+the cells in each slice, which gives the fit as many spots as possible
+to work with. The more spots there are, the less the counts (the blank
+counts especially) are blurred by sampling noise.</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">file_path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span></span>
 <span>  <span class="st">"extdata"</span>,</span>
-<span>  <span class="st">"summary_stats_ACx_all_mice.csv"</span>,</span>
+<span>  <span class="st">"summary_stats_all_mice.csv"</span>,</span>
 <span>  package <span class="op">=</span> <span class="st">"flipFISH"</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">summary_stats_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="va">file_path</span>, row.names <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">summary_stats_data</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">##              gene mouse      rates   variance counts</span></span>
-<span><span class="co">## Nxph1       Nxph1     1 0.31423928 0.64422426   1547</span></span>
-<span><span class="co">## Syt10       Syt10     1 0.33719277 0.59737099   1660</span></span>
-<span><span class="co">## Ubl7         Ubl7     1 0.85882592 1.09688826   4228</span></span>
-<span><span class="co">## Fndc7       Fndc7     1 0.10115783 0.10882231    498</span></span>
-<span><span class="co">## Blank.81 Blank.81     1 0.04590697 0.04705913    226</span></span>
-<span><span class="co">## Ccdc162   Ccdc162     1 0.17204956 0.20464730    847</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">##              gene mouse     rates   variance counts</span></span>
+<span><span class="co">## Nxph1       Nxph1     1 0.2423009 0.57341663  66019</span></span>
+<span><span class="co">## Syt10       Syt10     1 0.4382182 1.95952796 119400</span></span>
+<span><span class="co">## Ubl7         Ubl7     1 0.7025842 0.88027354 191431</span></span>
+<span><span class="co">## Fndc7       Fndc7     1 0.0496684 0.05306658  13533</span></span>
+<span><span class="co">## Blank.81 Blank.81     1 0.0272143 0.02841898   7415</span></span>
+<span><span class="co">## Ccdc162   Ccdc162     1 0.0995827 0.19105878  27133</span></span></code></pre>
 <p>We’ll work with the first mouse. flipFISH expects the barcode names
 to be the row names of the summary statistics, so we set them from the
 <span class="code_variable">gene</span> column and keep only the three
 columns needed:</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="va">summary_stats_data</span><span class="op">[</span><span class="va">summary_stats_data</span><span class="op">$</span><span class="va">mouse</span> <span class="op">==</span> <span class="fl">1</span>, <span class="op">]</span></span>
+<code class="sourceCode R"><span><span class="va">STdata</span>           <span class="op">&lt;-</span> <span class="va">summary_stats_data</span><span class="op">[</span><span class="va">summary_stats_data</span><span class="op">$</span><span class="va">mouse</span> <span class="op">==</span> <span class="fl">1</span>, <span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">$</span><span class="va">gene</span></span>
-<span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"rates"</span>, <span class="st">"variance"</span>, <span class="st">"counts"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">STdata</span>           <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"rates"</span>, <span class="st">"variance"</span>, <span class="st">"counts"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Cells (approx.):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">$</span><span class="va">counts</span> <span class="op">/</span> <span class="va">STdata</span><span class="op">$</span><span class="va">rates</span><span class="op">)</span><span class="op">)</span>, <span class="st">"\nTotal spots:    "</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">$</span><span class="va">counts</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Cells (approx.): 4923 </span></span>
-<span><span class="co">## Total spots:     6025863</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Cells (approx.): 272467 </span></span>
+<span><span class="co">## Total spots:     224550557</span></span></code></pre>
 <p>Every row name in the summary statistics must appear among the row
 names of the codebook. (The order of the rows does not matter; flipFISH
 aligns the two itself.) Here there is a snag of a kind that’s common in
@@ -357,7 +359,10 @@ the same replacement in the codebook:</p>
 <pre class="scroll-output"><code><span><span class="co">## Names matching after:  819 of 819</span></span></code></pre>
 <p>Before fitting anything, it’s worth looking at the problem. Here are
 the observed counts of all <span class="math inline">819</span>
-barcodes, sorted from largest to smallest, with blanks in red:</p>
+barcodes, sorted from largest to smallest, with blanks in red. As the
+blanks are hard to pick out along the curve, each is also marked with a
+tick at the bottom of the plot, and a dashed line marks the most
+numerous of them:</p>
 <div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span>
 <span><span class="va">raw_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
@@ -366,10 +371,19 @@ barcodes, sorted from largest to smallest, with blanks in red:</p>
 <span><span class="op">)</span></span>
 <span><span class="va">raw_df</span>      <span class="op">&lt;-</span> <span class="va">raw_df</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">raw_df</span><span class="op">$</span><span class="va">count</span>, decreasing <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="va">raw_df</span><span class="op">$</span><span class="va">rank</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">raw_df</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">genes_df</span>    <span class="op">&lt;-</span> <span class="va">raw_df</span><span class="op">[</span><span class="va">raw_df</span><span class="op">$</span><span class="va">type</span> <span class="op">==</span> <span class="st">"Gene"</span>, <span class="op">]</span></span>
+<span><span class="va">blanks_df</span>   <span class="op">&lt;-</span> <span class="va">raw_df</span><span class="op">[</span><span class="va">raw_df</span><span class="op">$</span><span class="va">type</span> <span class="op">==</span> <span class="st">"Blank"</span>, <span class="op">]</span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">raw_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">rank</span>, y <span class="op">=</span> <span class="va">count</span>, color <span class="op">=</span> <span class="va">type</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">genes_df</span>, size <span class="op">=</span> <span class="fl">0.8</span>, alpha <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">blanks_df</span>, size <span class="op">=</span> <span class="fl">1.6</span><span class="op">)</span> <span class="op">+</span>                          <span class="co"># blanks drawn last, on top of the genes</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_rug.html" class="external-link">geom_rug</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">blanks_df</span>, sides <span class="op">=</span> <span class="st">"b"</span>, show.legend <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span> <span class="op">+</span>      <span class="co"># a tick for each blank</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_vline</a></span><span class="op">(</span>xintercept <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">min</a></span><span class="op">(</span><span class="va">blanks_df</span><span class="op">$</span><span class="va">rank</span><span class="op">)</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span> <span class="co"># the most numerous blank</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/annotate.html" class="external-link">annotate</a></span><span class="op">(</span></span>
+<span>    <span class="st">"text"</span>, label <span class="op">=</span> <span class="st">"Most numerous blank"</span>,</span>
+<span>    x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">min</a></span><span class="op">(</span><span class="va">blanks_df</span><span class="op">$</span><span class="va">rank</span><span class="op">)</span> <span class="op">+</span> <span class="fl">8</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">raw_df</span><span class="op">$</span><span class="va">count</span><span class="op">)</span>, hjust <span class="op">=</span> <span class="fl">0</span>, vjust <span class="op">=</span> <span class="fl">1</span>, size <span class="op">=</span> <span class="fl">3.5</span></span>
+<span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_continuous.html" class="external-link">scale_y_log10</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_color_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Gene"</span> <span class="op">=</span> <span class="st">"skyblue4"</span>, <span class="st">"Blank"</span> <span class="op">=</span> <span class="st">"red3"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_color_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Gene"</span> <span class="op">=</span> <span class="st">"skyblue3"</span>, <span class="st">"Blank"</span> <span class="op">=</span> <span class="st">"red3"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
 <span>    title <span class="op">=</span> <span class="st">"Observed counts, mouse 1"</span>,</span>
 <span>    x     <span class="op">=</span> <span class="st">"Barcodes sorted by count"</span>,</span>
@@ -383,10 +397,10 @@ barcodes, sorted from largest to smallest, with blanks in red:</p>
 <span>  <span class="op">)</span></span></code></pre></div>
 <p><img src="tutorial_basic_files/figure-html/plot_raw_counts-1.png" class="r-plt" alt="" width="700"></p>
 <p>Not one of these blank spots is real, and yet the most numerous blank
-has a count of 2,160, which is higher than the count of 391 of the 721
+has a count of 66,270, which is higher than the count of 346 of the 721
 genes. A common form of quality control is to trust a gene’s count only
 if it exceeds that of the most numerous blank. Here that would mean
-discarding 54% of the panel. The question flipFISH is built to answer is
+discarding 48% of the panel. The question flipFISH is built to answer is
 whether that’s necessary: a gene with a low count might still be decoded
 with high precision, and a gene with a high count might not be.</p>
 <h2>
@@ -402,17 +416,25 @@ distance”). A spot is corrected to barcode <span class="math inline">b</span> 
 spot read as something within <span class="code_variable">maxHam</span>
 flips of no barcode, or of more than one, is thrown out as
 undecodable.</p>
-<p>The decoders used with MERFISH correct single-bit errors, so for
-MERFISH data the right setting is:</p>
+<p>The answer depends on the software used to decode the run, and on how
+it was configured, so it’s worth checking for your own data. The runs
+used here were decoded with <a href="https://github.com/emanuega/MERlin" class="external-link">MERlin</a> at its default
+settings, which amount to correcting single-bit errors only. (MERlin
+measures the distance between a spot and a barcode in normalized pixel
+intensities, not in bit flips, but for a codebook like this one its
+default threshold works out to a single flip.) So the right setting for
+this demo is:</p>
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">max_correctable_Hamming_distance</span> <span class="op">&lt;-</span> <span class="fl">1</span></span></code></pre></div>
 <p>If <span class="code_variable">maxHam</span> is left unspecified,
 flipFISH defaults to one less than the smallest Hamming distance between
 any two barcodes in the codebook, which is the most aggressive error
-correction a codebook can support (here, three). That default describes
-a hypothetical decoder, not the one that produced MERFISH counts, and it
+correction a codebook can support (here, three). That default is a
+guess, and need not match the decoder which produced your counts. It
+does not match the one which produced the counts used here. It also
 makes for much slower fits, as the number of misreads which could be
-corrected to each barcode grows quickly with <span class="code_variable">maxHam</span>.</p>
+corrected to each barcode grows quickly with <span class="code_variable">maxHam</span>. If you know what your decoder
+corrects, set <span class="code_variable">maxHam</span> to match.</p>
 <h3>
 Fitting the model
 </h3>
@@ -420,10 +442,9 @@ Fitting the model
 and bit-flip correlations under which the corrected counts expected for
 each barcode best match the corrected counts observed, where “best”
 means least mean squared log error (msle). There are a lot of these
-parameters: a <span class="math inline">1\rightarrow 0</span> and a
-<span class="math inline">0\rightarrow 1</span> flip rate for each of
-the <span class="math inline">28</span> bits, plus two correlations (one
-for when the first bit of the pair is truly <span class="math inline">1</span>, one for when it’s truly <span class="math inline">0</span>) for each of the <span class="math inline">378</span> pairs of bits, for <span class="math inline">1{,}568</span> in all.</p>
+parameters for the large codebook used in this demo: a <span class="math inline">1\rightarrow 0</span> and a <span class="math inline">0\rightarrow 1</span> flip rate for each of the
+<span class="math inline">28</span> bits, plus two correlations (one for
+when the first bit of the pair is truly <span class="math inline">1</span>, one for when it’s truly <span class="math inline">0</span>) for each of the <span class="math inline">378</span> pairs of bits, for <span class="math inline">1{,}568</span> in all.</p>
 <div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://oviedolab.org/flipFISH/">flipFISH</a></span><span class="op">)</span></span>
 <span><span class="va">qc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
@@ -433,7 +454,7 @@ for when the first bit of the pair is truly <span class="math inline">1</span>, 
 <span>  weights  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## </span></span>
-<span><span class="co">## Running misread QC with L-BFGS (nlopt)</span></span>
+<span><span class="co">## Running misread QC with L-BFGS (NLopt)</span></span>
 <span><span class="co">## Max evaluations: 500</span></span>
 <span><span class="co">## n_forks not specified, defaulting to 12</span></span>
 <span><span class="co">## Number of forks to use: 12</span></span>
@@ -447,18 +468,16 @@ for when the first bit of the pair is truly <span class="math inline">1</span>, 
 <span><span class="co">## Correction table inverted.</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1</span></span>
-<span><span class="co">##   eval 1, msle: 3.99444</span></span>
-<span><span class="co">##   eval 10, msle: 0.365863</span></span>
-<span><span class="co">##   eval 20, msle: 0.252631</span></span>
-<span><span class="co">##   eval 30, msle: 0.110642</span></span>
-<span><span class="co">##   eval 40, msle: 0.0968292</span></span>
-<span><span class="co">##   eval 50, msle: 0.0950813</span></span>
-<span><span class="co">##   eval 60, msle: 0.0944565</span></span>
-<span><span class="co">##   eval 70, msle: 0.0944143</span></span>
-<span><span class="co">##   eval 80, msle: 0.094404</span></span>
-<span><span class="co">##   eval 90, msle: 0.0944035</span></span>
-<span><span class="co">##   eval 100, msle: 0.0944035</span></span>
-<span><span class="co">##   L-BFGS finished (result code 3), final msle: 0.0944035</span></span>
+<span><span class="co">##   eval 1, msle: 3.68294</span></span>
+<span><span class="co">##   eval 10, msle: 0.344907</span></span>
+<span><span class="co">##   eval 20, msle: 0.195793</span></span>
+<span><span class="co">##   eval 40, msle: 0.0863936</span></span>
+<span><span class="co">##   eval 50, msle: 0.0834338</span></span>
+<span><span class="co">##   eval 60, msle: 0.0813751</span></span>
+<span><span class="co">##   eval 70, msle: 0.0813155</span></span>
+<span><span class="co">##   eval 80, msle: 0.0813051</span></span>
+<span><span class="co">##   eval 90, msle: 0.0813048</span></span>
+<span><span class="co">##   L-BFGS finished (result code 3), final msle: 0.0813048</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Building summary tables</span></span></code></pre>
 <p>The printed report shows what <span class="function">misread.qc</span> did. It checked the codebook, built a
@@ -483,14 +502,14 @@ explains why they’re needed and tests whether they help. All penalties
 are off by default.</li>
 <li>
 <span class="code_variable">n_forks</span> sets how many processes
-the computation is spread over. We left it unspecified, so (as the
-report shows) it defaulted to half the cores on the machine. Forking is
-not available on Windows, where this is always <span class="math inline">1</span>.</li>
+the computation is spread over. We left it unspecified, so it defaulted
+to half the cores on the machine. Forking is not available on Windows,
+where this is always <span class="math inline">1</span>.</li>
 <li>
 <span class="code_variable">max_flips</span> caps how many
 simultaneous bit flips the model bothers to consider when working out
 where the spots decoded as a barcode came from. The default of <span class="math inline">6</span> is a good trade-off for a codebook like
-this one; smaller values run faster but ignore some misreads.</li>
+this one; smaller values run faster but ignore more misreads.</li>
 <li>
 <span class="code_variable">verbose</span> can be set to <span class="code_variable">FALSE</span> to silence the report.</li>
 </ul>
@@ -505,13 +524,13 @@ What comes back
 barcode:</p>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">##              erc       ecc       ehc        CR       PPV PPV_lower PPV_upper</span></span>
-<span><span class="co">## Sparcl1 23256.83 119712.62 119526.58 0.1942722 0.9984459 0.9839998         1</span></span>
-<span><span class="co">## Mbp     19470.78 101408.75 101298.38 0.1920029 0.9989116 0.9867413         1</span></span>
-<span><span class="co">## Dlgap3  24523.70 120742.80 120624.23 0.2031070 0.9990180 0.9896936         1</span></span>
-<span><span class="co">## Ptprs   23812.26 114858.32 114417.08 0.2073185 0.9961584 0.9765632         1</span></span>
-<span><span class="co">## Camk2a  22629.54 108899.46 108344.62 0.2078021 0.9949050 0.9568900         1</span></span>
-<span><span class="co">## Grin1   16797.34  83441.79  83203.42 0.2013061 0.9971433 0.9751239         1</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">##               erc      ecc      ehc        CR       PPV PPV_lower PPV_upper</span></span>
+<span><span class="co">## Mbp     2439015.3 12444894 12442368 0.1959852 0.9997970 0.9974244         1</span></span>
+<span><span class="co">## Sparcl1 1186624.5  6011747  6006648 0.1973843 0.9991518 0.9917132         1</span></span>
+<span><span class="co">## Ptprs    854255.8  4095978  4080775 0.2085597 0.9962883 0.9776291         1</span></span>
+<span><span class="co">## Dlgap3   574457.0  2817185  2813272 0.2039117 0.9986109 0.9874866         1</span></span>
+<span><span class="co">## Grin1    606465.0  2928979  2919280 0.2070568 0.9966887 0.9681245         1</span></span>
+<span><span class="co">## Cyfip2   572342.9  2769086  2758604 0.2066902 0.9962148 0.9731596         1</span></span></code></pre>
 <p>The first three columns are the <em>expected</em> read count (<span class="code_variable">erc</span>), corrected count (<span class="code_variable">ecc</span>), and hit count (<span class="code_variable">ehc</span>) of each barcode implied by the fitted
 flip rates and correlations. The next two are the confidence ratio
 (<span class="code_variable">CR</span>) and positive predictive value
@@ -529,7 +548,7 @@ Plotting the results
 </h2>
 <p>flipFISH has three functions for plotting the results of <span class="function">misread.qc</span>, each of which returns a ggplot
 object.</p>
-<h3>
+<h3 id="did-the-model-fit">
 Did the model fit?
 </h3>
 <p>The first thing to check is whether the fitted model reproduces the
@@ -547,19 +566,21 @@ count:</p>
 <p><img src="tutorial_basic_files/figure-html/plot_counts-1.png" class="r-plt" alt="" width="700"></p>
 <p>For the genes, expected and observed counts should track each other
 closely, and they do. That part comes nearly for free, as the model
-takes each gene’s true count from its observed count. (Where a light
-point sits visibly above its dark one, most often among the least
-numerous genes, the model expects a good share of that barcode’s count
-to be misreads of other genes on top of its own spots.) The blanks are
-the real test. The true count of every blank is zero, so the only way
-for the model to put counts on the blanks is through misreads of genes,
-and the only way for it to put the <em>right</em> count on each
-individual blank is to have the flip rates about right. Here the model
-captures both the overall level of the blank counts and much of the
-variation between blanks (the correlation between expected and observed
-log counts is 0.93 among the blanks alone, and 0.984 over all barcodes).
-A fit in which the light and dark blank points formed two separate bands
-would not be worth interpreting.</p>
+takes each gene’s true count to be its observed count, scaled up by a
+single factor (the same for every gene) to allow for the spots lost in
+decoding, as the <a href="tutorial_methods.html#expected-counts">next
+tutorial</a> explains. (Where a light point sits visibly above its dark
+one, most often among the least numerous genes, the model expects a good
+share of that barcode’s count to be misreads of other genes on top of
+its own spots.) The blanks are the real test. The true count of every
+blank is zero, so the only way for the model to put counts on the blanks
+is through misreads of genes, and the only way for it to put the
+<em>right</em> count on each individual blank is to have the flip rates
+about right. Here the model captures both the overall level of the blank
+counts and much of the variation between blanks (the correlation between
+expected and observed log counts is 0.93 among the blanks alone, and
+0.987 over all barcodes). A fit in which the light and dark blank points
+formed two separate bands would not be worth interpreting.</p>
 <h3>
 Flip rates
 </h3>
@@ -585,8 +606,8 @@ out of the results by name:</p>
 <span>  <span class="st">"Mean 1&gt;0 flip rate:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">rate10</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
 <span>  <span class="st">"\nMean 0&gt;1 flip rate:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">rate01</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Mean 1&gt;0 flip rate: 0.068 </span></span>
-<span><span class="co">## Mean 0&gt;1 flip rate: 0.125</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Mean 1&gt;0 flip rate: 0.058 </span></span>
+<span><span class="co">## Mean 0&gt;1 flip rate: 0.126</span></span></code></pre>
 <p>It’s important to understand what these numbers are. They are the
 flip rates which, <em>if bit flips of true transcripts were the only
 source of misreads</em>, would produce blank counts like those observed.
@@ -616,15 +637,21 @@ definition.)</p>
 default <span class="math inline">0.8</span> and adjustable through the
 argument <span class="code_variable">min_PPV</span>. Barcodes are
 colored blue if their entire confidence interval sits above the cutoff.
-In this run, 316 of the 721 genes have an estimated PPV above <span class="math inline">0.8</span>, and 77 have a confidence interval
+In this run, 378 of the 721 genes have an estimated PPV above <span class="math inline">0.8</span>, and 97 have a confidence interval
 entirely above it.</p>
 <p>A word on those intervals, which are wide. They are computed by the
 delta method: the uncertainty in the fitted parameters is approximated
 from the curvature of the objective function at the optimum and then
-propagated through to PPV. With more parameters than barcodes, much of
-the parameter space is not constrained by the data at all, and flipFISH
-errs deliberately on the side of caution in the directions which are. In
-<a href="tutorial_benchmarks.html">simulations where the true PPV is
+propagated through to PPV. With more parameters than barcodes, there are
+many combinations of parameters about which the counts say nothing, or
+next to nothing: the parameters can be changed together, in the right
+proportions, with little or no change in the expected count of any
+barcode. These combinations (or “directions” in parameter space) are
+left out of the calculation. For the remaining directions, the ones
+which the counts do constrain, flipFISH errs on the side of caution,
+assuming more uncertainty in the fitted parameters than the textbook
+formula would. (The <a href="tutorial_benchmarks.html#are-the-confidence-intervals-trustworthy">benchmarking
+tutorial</a> explains how.) In <a href="tutorial_benchmarks.html">simulations where the true PPV is
 known</a>, the intervals contain the truth essentially every time and
 are several times wider than they would need to be to do so 95% of the
 time. So they should be read as conservative: a barcode colored blue is
@@ -647,20 +674,20 @@ observed counts:</p>
 <span><span class="op">)</span></span>
 <span><span class="va">gene_results</span> <span class="op">&lt;-</span> <span class="va">results</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">results</span><span class="op">)</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">gene_results</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">gene_results</span><span class="op">$</span><span class="va">PPV</span><span class="op">)</span>, <span class="op">]</span>, <span class="fl">10</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">##        count    CR   PPV PPV_lower PPV_upper</span></span>
-<span><span class="co">## Sulf1    123 0.074 0.314         0         1</span></span>
-<span><span class="co">## Otx2     199 0.077 0.329         0         1</span></span>
-<span><span class="co">## Atp11c   143 0.075 0.336         0         1</span></span>
-<span><span class="co">## Kcnt2    439 0.088 0.340         0         1</span></span>
-<span><span class="co">## Fgf8     293 0.085 0.354         0         1</span></span>
-<span><span class="co">## Scn11a   215 0.086 0.358         0         1</span></span>
-<span><span class="co">## Prokr2   232 0.088 0.365         0         1</span></span>
-<span><span class="co">## Igfals   308 0.086 0.367         0         1</span></span>
-<span><span class="co">## Ncmap    413 0.095 0.368         0         1</span></span>
-<span><span class="co">## Olah     194 0.086 0.373         0         1</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">##         count    CR   PPV PPV_lower PPV_upper</span></span>
+<span><span class="co">## Sulf1    4996 0.079 0.334         0         1</span></span>
+<span><span class="co">## Kcnt2   12029 0.085 0.342         0         1</span></span>
+<span><span class="co">## Atp11c   5661 0.083 0.353         0         1</span></span>
+<span><span class="co">## Olah     7245 0.086 0.385         0         1</span></span>
+<span><span class="co">## Gtf3c2   9481 0.086 0.386         0         1</span></span>
+<span><span class="co">## Chrna9   6229 0.085 0.390         0         1</span></span>
+<span><span class="co">## Igfals  10115 0.090 0.393         0         1</span></span>
+<span><span class="co">## Nps      7625 0.091 0.394         0         1</span></span>
+<span><span class="co">## Kcnk4    5193 0.086 0.395         0         1</span></span>
+<span><span class="co">## Slc17a1 25533 0.095 0.399         0         1</span></span></code></pre>
 <p>How do these estimates compare with the usual quality control by
 count cutoff? Recall that the most numerous blank had a higher count
-than 391 of the genes. Let’s cross-tabulate the two criteria, i.e.,
+than 346 of the genes. Let’s cross-tabulate the two criteria, i.e.,
 whether a gene’s count exceeds that of the most numerous blank and
 whether its estimated PPV exceeds <span class="math inline">0.8</span>:</p>
 <div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
@@ -671,11 +698,11 @@ whether its estimated PPV exceeds <span class="math inline">0.8</span>:</p>
 <span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">##                      PPV above 0.8</span></span>
 <span><span class="co">## Count above max blank FALSE TRUE</span></span>
-<span><span class="co">##                 FALSE   364   27</span></span>
-<span><span class="co">##                 TRUE     41  289</span></span></code></pre>
-<p>The two criteria disagree in both directions. Of the 391 genes which
-the count cutoff would discard, 27 have an estimated PPV above <span class="math inline">0.8</span>. And of the 330 genes which the count
-cutoff would keep, 41 have an estimated PPV at or below <span class="math inline">0.8</span>. The reason is visible if PPV is plotted
+<span><span class="co">##                 FALSE   318   28</span></span>
+<span><span class="co">##                 TRUE     25  350</span></span></code></pre>
+<p>The two criteria disagree in both directions. Of the 346 genes which
+the count cutoff would discard, 28 have an estimated PPV above <span class="math inline">0.8</span>. And of the 375 genes which the count
+cutoff would keep, 25 have an estimated PPV at or below <span class="math inline">0.8</span>. The reason is visible if PPV is plotted
 against count:</p>
 <div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">gene_results</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">count</span>, y <span class="op">=</span> <span class="va">PPV</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
@@ -706,16 +733,17 @@ values, because how many misreads land on a barcode depends on which
 bits it has set and which other barcodes sit nearby in the codebook. A
 single count cutoff cannot capture that; a per-barcode estimate of PPV
 can.</p>
-<h2>
+<h2 id="adding-what-you-know-about-the-experiment">
 Adding what you know about the experiment
 </h2>
-<p>The bits of a MERFISH barcode are not imaged one at a time. On the
-MERSCOPE, each round of imaging reads three bits, one in each of three
-color channels. Bits which share an imaging round, or share a color
-channel, are natural candidates for correlated flips, while bits which
-share neither are not. If this organization is known, it can be given to
-<span class="function">misread.qc</span> through the argument <span class="code_variable">bit_org</span>, a data frame with one row per bit
-and columns <span class="code_variable">imagingRound</span> and <span class="code_variable">color</span>. The package ships with this table
+<p>The bits of a MERFISH barcode need not be imaged one at a time. In
+the runs used here, each round of imaging read up to three bits, one in
+each of three color channels. Bits which share an imaging round, or
+share a color channel, are natural candidates for correlated flips,
+while bits which share neither are not. If this organization is known,
+it can be given to <span class="function">misread.qc</span> through the
+argument <span class="code_variable">bit_org</span>, a data frame with
+one row per bit and columns <span class="code_variable">imagingRound</span> and <span class="code_variable">color</span>. The package ships with this table
 for the demo codebook:</p>
 <div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">file_path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span></span>
@@ -791,7 +819,7 @@ with the tiered prior:</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Correlation between the two sets of estimates:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">ppv_compare</span><span class="op">$</span><span class="va">uniform</span>, <span class="va">ppv_compare</span><span class="op">$</span><span class="va">tiered</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## Correlation between the two sets of estimates: 1</span></span></code></pre>
 <p>The two sets of estimates are nearly identical, with a mean absolute
-difference of 0.004. This is typical, and reassuring: estimates of PPV
+difference of 0.003. This is typical, and reassuring: estimates of PPV
 are driven mostly by the flip rates, which the data pin down well, and
 much less by the bit-flip correlations, which they do not. The <a href="tutorial_benchmarks.html">benchmarking tutorial</a> makes that
 claim precise, using simulations in which the true values are known.</p>

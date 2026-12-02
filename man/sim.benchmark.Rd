@@ -26,17 +26,17 @@ sim.benchmark(
 
 \item{codebook}{Numeric matrix with barcodes as row names and bits as columns. All entries should be 1 or 0, depending on whether an mRNA molecule of the species represented by the row is expected to luminescence in the bit represented by the column. All row names from \code{STdata} must be included in the row names for \code{codebook}.}
 
-\item{bit_org}{Optional data frame (or matrix) with one row per bit (columns \code{imagingRound} and \code{color}) giving the imaging-round plus color-channel structure of the codebook, used to enrich \code{fliprate_priors} with tiered correlations (\code{sdcorr_pairs}) via \code{build_corr_priors()}. Default \code{NULL} leaves \code{sdcorr_pairs} empty (no correlation structure). Tiered values for use with \code{bit_org} structure is set via entries \code{sd_round}, \code{sd_channel}, and \code{sd_other} in \code{fliprate_priors} (see the "Flip-rate priors" section below).}
+\item{bit_org}{Optional data frame (or matrix) with one row per bit (columns \code{imagingRound} and \code{color}) giving the imaging-round plus color-channel structure of the codebook, used to enrich \code{fliprate_priors} with tiered correlations (\code{sdcorr_pairs}) via \code{build_corr_priors()}. Default \code{NULL} leaves \code{sdcorr_pairs} empty (no correlation structure). Tiered values for use with \code{bit_org} structure are set via entries \code{sd_round}, \code{sd_channel}, and \code{sd_other} in \code{fliprate_priors} (see the "Flip-rate priors" section below).}
 
 \item{n_sims}{Number of Bernoulli simulations to run. The default is 5.}
 
 \item{n_forks}{Number of process forks to use for parallelizable computation (expected-count computation of \code{misread.qc()}, spot simulation in \code{misread.qc.DG()}). Default \code{NULL} resolves to half the detected cores (\code{parallel::detectCores()}, floored, minimum 1) on Mac/Linux, or 1 on Windows. Must be 1 on Windows; can be set higher than the default on Mac and Linux, up to the detected core count.}
 
-\item{max_flips}{When analytically computing expected counts per barcode, the function will ignore misreads larger than this Hamming distance. A value less than 1 is interpreted as no limit, which is almost always prohibitively slow -- profiling on a 28-bit/819-barcode codebook found the cost of each \code{expected_bc_counts()} evaluation grows steeply with \code{max_flips} (going from 4 to 8 was already a ~50x slowdown there), so this is a real speed/completeness trade-off, not just a safety valve. Default 6: empirically the lowest value that still gave informative (non-degenerate) fits on that same codebook, and within the range this package's own development notes called out as advisable (6 to 10 for production use, 3 or 4 for quick trouble-shooting). Lower it for faster, rougher exploratory runs; raise it (towards 10) if a fit seems to be missing real misread contributions, keeping in mind the cost grows fast as you do.}
+\item{max_flips}{When analytically computing expected counts per barcode, the function will ignore misreads larger than this Hamming distance. A value less than 1 is interpreted as no limit, which is almost always prohibitively slow. There is a real speed/completeness trade-off. Default 6: empirically the lowest value that still gave informative (non-degenerate) fits on the 28-bit/819-barcode codebook used in development. Lower it for faster, rougher exploratory or trouble-shooting runs (e.g., 3 or 4); raise it (towards 10) if a fit seems to be missing real misread contributions.}
 
-\item{report_freq}{Divisor specifying report frequency during optimization; will print updates every \code{report_freq} accepted calls, default 10.}
+\item{report_freq}{Divisor specifying report frequency during optimization; will print updates every \code{report_freq} accepted calls. Default 10.}
 
-\item{maxeval}{Maximum number of objective function evaluations for L-BFGS, default 500.}
+\item{maxeval}{Maximum number of objective function evaluations for L-BFGS. Default 500.}
 
 \item{n_restarts}{Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from \code{fliprate_priors}: the first restart always uses the same fixed seed (so a single run, the default, is reproducible across calls), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).}
 
@@ -44,7 +44,7 @@ sim.benchmark(
 
 \item{fliprate_priors}{Structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}); see the "Flip-rate priors" section below for the full element list.}
 
-\item{stip_fliprate_priors}{Priors used ONLY for drawing the simulated "true" flip rates/correlations (the \code{fr_stip} returned value), as opposed to \code{fliprate_priors}, which is used for fitting as usual. Default \code{list()} falls back to \code{fliprate_priors} itself, i.e. truth and fit share one prior (prior package behavior). Pass a different list here -- e.g. from \code{build_corr_priors()} with a near-zero \code{sd_other}, to simulate a correlation structure (such as bit pairs sharing an imaging round/channel) -- while fitting with a different prior (e.g. an unstructured one, or one with different tier weights) via \code{fliprate_priors}. This is what lets \code{sim.benchmark} test whether a structured fitting prior actually helps when the simulated truth really has that structure, as opposed to when it doesn't.}
+\item{stip_fliprate_priors}{Priors used ONLY for drawing the simulated "true" flip rates/correlations (the \code{fr_stip} returned value), as opposed to \code{fliprate_priors}, which is used for fitting as usual. Default \code{list()} falls back to \code{fliprate_priors} itself, i.e. truth and fit share one prior. Pass a different list here -- e.g. from \code{build_corr_priors()} with a near-zero \code{sd_other}, to simulate a correlation structure (such as bit pairs sharing an imaging round/channel) -- while fitting with a different prior (e.g. an unstructured one, or one with different tier weights) via \code{fliprate_priors}. This is what lets \code{sim.benchmark} test whether a structured fitting prior actually helps when the simulated truth really has that structure, as opposed to when it doesn't.}
 
 \item{weights}{List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.}
 
@@ -70,19 +70,19 @@ This function takes the same summary statistics (\code{STdata}) and barcode code
 \section{Flip-rate priors}{
 
 \code{fliprate_priors} (and, where applicable, \code{stip_fliprate_priors}) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}), with elements: \itemize{
-   \item \code{expected10}: Expected rate at which 1 bits flip to 0s, default 0.01.
-   \item \code{expected01}: Expected rate at which 0 bits flip to 1s, default 0.05.
-   \item \code{sd10}: Standard deviation (sd) of the 1-to-0 flip rate, default 0.1.
-   \item \code{sd01}: sd of the 0-to-1 flip rate, default 0.2.
-   \item \code{expectedcorr}: Expected baseline flip-correlation between bits, before considering channels and rounds, default 0.0.
-   \item \code{sdcorr}: sd of flip-correlation between bits, before considering channels and rounds, default 0.2.
-   \item \code{round_corr_sd}: sd fed into each round's own local correlation draw, default 0.2.
-   \item \code{channel_rho}: Equicorrelation value shared by every pair within a channel, before w_channel scaling (must be >= -1/(m-1) for the smallest channel group of size m), default 0.5.
-   \item \code{w_round}: Fraction of each bit's variance attributed to round membership (0 disables the round tier), default 0.7.
-   \item \code{w_channel}: Fraction attributed to channel membership (0 disables the channel tier); w_round + w_channel must be <= 1, default 0.1.
-   \item \code{sd_round}: For use with bit_org; Prior sd for bit pairs sharing an imaging round (tier 1, widest/most permissive), default 0.2 (matches the package's prior \code{sdcorr} default).
-   \item \code{sd_channel}: For use with bit_org; Prior sd for bit pairs sharing a color channel but not a round (tier 2), default 0.1.
-   \item \code{sd_other}: For use with bit_org; Prior sd for all remaining bit pairs (tier 3, pinned near \code{expectedcorr}), default 0.01.
+   \item \code{expected10}: Expected rate at which 1 bits flip to 0s. Default 0.01.
+   \item \code{expected01}: Expected rate at which 0 bits flip to 1s. Default 0.05.
+   \item \code{sd10}: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.
+   \item \code{sd01}: sd of the 0-to-1 flip rate. Default 0.2.
+   \item \code{expectedcorr}: Expected baseline flip-correlation between bits, before considering channels and rounds. Default 0.0.
+   \item \code{sdcorr}: sd of flip-correlation between bits, before considering channels and rounds. Default 0.2.
+   \item \code{round_corr_sd}: sd fed into each round's own local correlation draw. Default 0.2.
+   \item \code{channel_rho}: Equicorrelation value shared by every pair within a channel, before w_channel scaling (must be >= -1/(m-1) for the smallest channel group of size m). Default 0.5.
+   \item \code{w_round}: Fraction of each bit's variance attributed to round membership (0 disables the round tier). Default 0.7.
+   \item \code{w_channel}: Fraction attributed to channel membership (0 disables the channel tier); w_round + w_channel must be <= 1. Default 0.1.
+   \item \code{sd_round}: For use with bit_org; Prior sd for bit pairs sharing an imaging round (tier 1, widest/most permissive). Default 0.2 (matches the package's prior \code{sdcorr} default).
+   \item \code{sd_channel}: For use with bit_org; Prior sd for bit pairs sharing a color channel but not a round (tier 2). Default 0.1.
+   \item \code{sd_other}: For use with bit_org; Prior sd for all remaining bit pairs (tier 3, pinned near \code{expectedcorr}). Default 0.01.
 }
 Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when \code{weights$prior} or \code{weights$dispersion} are non-zero) and to draw the initial parameter point(s) before fitting begins. When \code{bit_org} is also supplied, \code{latent_bit_round} and \code{latent_bit_channel} will be extracted automatically and \code{sdcorr_pairs} will be automatically built from these two factors plus the values for \code{sd_round}, \code{sd_channel}, and \code{sd_other} (see \code{build_corr_priors()}).
 }

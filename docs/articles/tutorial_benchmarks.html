@@ -78,8 +78,8 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Benchmarking against ground truth</h1>
-                        <h4 data-toc-skip class="author">Michael
-Barkasi</h4>
+                        <h4 data-toc-skip class="author">Michael Barkasi
+(drafted by Claude)</h4>
             
             <h4 data-toc-skip class="date">November 30, 2026 (v1.0)</h4>
       
@@ -149,32 +149,36 @@ times, each with a fresh simulation from the same stipulated values.</p>
 <h2>
 Running a benchmark
 </h2>
-<p>We’ll use the demo codebook and the summary statistics for the first
-mouse, loaded as in the <a href="tutorial_basic.html">basic
-demo</a>:</p>
+<p>We’ll use the demo codebook and summary statistics for the first
+mouse, as in the <a href="tutorial_basic.html">basic demo</a>, with one
+difference. The basic demo used the counts from the whole brain slice.
+Here we use only the cells in the primary auditory cortex of that slice,
+which the package ships as a separate file: about <span class="math inline">4{,}900</span> cells and <span class="math inline">6</span> million spots, as against about <span class="math inline">272{,}000</span> cells and <span class="math inline">225</span> million spots for the whole slice. The
+reason is cost. The benchmark simulates every spot individually, several
+times over, so its run time grows with the number of spots.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://oviedolab.org/flipFISH/">flipFISH</a></span><span class="op">)</span></span>
-<span><span class="va">codebook</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"codebook_obs.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">codebook</span>           <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"codebook_obs.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">gsub</a></span><span class="op">(</span><span class="st">"-"</span>, <span class="st">"."</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">summary_stats_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"summary_stats_ACx_all_mice.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="va">summary_stats_data</span><span class="op">[</span><span class="va">summary_stats_data</span><span class="op">$</span><span class="va">mouse</span> <span class="op">==</span> <span class="fl">1</span>, <span class="op">]</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">$</span><span class="va">gene</span></span>
-<span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"rates"</span>, <span class="st">"variance"</span>, <span class="st">"counts"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<span><span class="va">STdata</span>             <span class="op">&lt;-</span> <span class="va">summary_stats_data</span><span class="op">[</span><span class="va">summary_stats_data</span><span class="op">$</span><span class="va">mouse</span> <span class="op">==</span> <span class="fl">1</span>, <span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span>   <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">$</span><span class="va">gene</span></span>
+<span><span class="va">STdata</span>             <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"rates"</span>, <span class="st">"variance"</span>, <span class="st">"counts"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>The call looks just like a call to <span class="function">misread.qc</span>, with the same settings for the
 decoder and the fit as in the basic demo, plus the number of simulations
 to run. Each simulation involves a full fit, so this takes several times
 as long as a single call to <span class="function">misread.qc</span>.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">bm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim.benchmark.html">sim.benchmark</a></span><span class="op">(</span></span>
-<span>  STdata   <span class="op">=</span> <span class="va">STdata</span>,</span>
-<span>  codebook <span class="op">=</span> <span class="va">codebook</span>,</span>
-<span>  n_sims   <span class="op">=</span> <span class="fl">4</span>,</span>
-<span>  maxHam   <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  weights  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span>
+<span>  STdata      <span class="op">=</span> <span class="va">STdata</span>,</span>
+<span>  codebook    <span class="op">=</span> <span class="va">codebook</span>,</span>
+<span>  n_sims      <span class="op">=</span> <span class="fl">4</span>,</span>
+<span>  maxHam      <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  weights     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span>
 <span>  report_freq <span class="op">=</span> <span class="fl">100</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## </span></span>
-<span><span class="co">## Benchmarking misread QC with Bernoulli simulations, using L-BFGS (nlopt)</span></span>
+<span><span class="co">## Benchmarking misread QC with Bernoulli simulations, using L-BFGS (NLopt)</span></span>
 <span><span class="co">## n_forks not specified, defaulting to 12</span></span>
 <span><span class="co">## Number of forks to use: 12</span></span>
 <span><span class="co">## ------ Running Pass Number 1/4 ------</span></span>
@@ -182,7 +186,7 @@ as long as a single call to <span class="function">misread.qc</span>.</p>
 <span><span class="co">## Making Bernoulli simulation with given data ...</span></span>
 <span><span class="co">## Simulating and decoding spot counts for each barcode.</span></span>
 <span><span class="co">## </span></span>
-<span><span class="co">## Running misread QC with L-BFGS (nlopt) to recover flip rates...</span></span>
+<span><span class="co">## Running misread QC with L-BFGS (NLopt) to recover flip rates...</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Codebook stats:</span></span>
 <span><span class="co">##   N_bits: 28</span></span>
@@ -205,7 +209,7 @@ as long as a single call to <span class="function">misread.qc</span>.</p>
 <span><span class="co">## Making Bernoulli simulation with given data ...</span></span>
 <span><span class="co">## Simulating and decoding spot counts for each barcode.</span></span>
 <span><span class="co">## </span></span>
-<span><span class="co">## Running misread QC with L-BFGS (nlopt) to recover flip rates...</span></span>
+<span><span class="co">## Running misread QC with L-BFGS (NLopt) to recover flip rates...</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Codebook stats:</span></span>
 <span><span class="co">##   N_bits: 28</span></span>
@@ -228,7 +232,7 @@ as long as a single call to <span class="function">misread.qc</span>.</p>
 <span><span class="co">## Making Bernoulli simulation with given data ...</span></span>
 <span><span class="co">## Simulating and decoding spot counts for each barcode.</span></span>
 <span><span class="co">## </span></span>
-<span><span class="co">## Running misread QC with L-BFGS (nlopt) to recover flip rates...</span></span>
+<span><span class="co">## Running misread QC with L-BFGS (NLopt) to recover flip rates...</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Codebook stats:</span></span>
 <span><span class="co">##   N_bits: 28</span></span>
@@ -251,7 +255,7 @@ as long as a single call to <span class="function">misread.qc</span>.</p>
 <span><span class="co">## Making Bernoulli simulation with given data ...</span></span>
 <span><span class="co">## Simulating and decoding spot counts for each barcode.</span></span>
 <span><span class="co">## </span></span>
-<span><span class="co">## Running misread QC with L-BFGS (nlopt) to recover flip rates...</span></span>
+<span><span class="co">## Running misread QC with L-BFGS (NLopt) to recover flip rates...</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Codebook stats:</span></span>
 <span><span class="co">##   N_bits: 28</span></span>
@@ -312,29 +316,29 @@ later use:</p>
 Is the simulation behaving?
 </h3>
 <p>Before asking how well the fit recovers the truth, it’s worth
-confirming that the simulations look like the truth they were generated
-from. The corrected counts in each simulation should scatter around the
-expected corrected counts, tightly for numerous barcodes and loosely for
-sparse ones:</p>
+confirming that the simulations look like the truth from which they were
+generated. The corrected counts in each simulation should scatter around
+the expected corrected counts, tightly for numerous barcodes and loosely
+for sparse ones:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sim_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  expected  <span class="op">=</span> <span class="va">bm</span><span class="op">$</span><span class="va">ecc_exp</span>,</span>
 <span>  simulated <span class="op">=</span> <span class="va">bm</span><span class="op">$</span><span class="va">occ_sim</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span>,</span>
 <span>  type      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">is_blank</span>, <span class="st">"Blank"</span>, <span class="st">"Gene"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">sim_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">expected</span>, y <span class="op">=</span> <span class="va">simulated</span>, color <span class="op">=</span> <span class="va">type</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span><span class="co"># One is added to each count, as a count of zero cannot be drawn on a log scale</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">sim_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">expected</span> <span class="op">+</span> <span class="fl">1</span>, y <span class="op">=</span> <span class="va">simulated</span> <span class="op">+</span> <span class="fl">1</span>, color <span class="op">=</span> <span class="va">type</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_abline</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="fl">1</span>, intercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_continuous.html" class="external-link">scale_x_log10</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_continuous.html" class="external-link">scale_y_log10</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_color_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Gene"</span> <span class="op">=</span> <span class="st">"skyblue4"</span>, <span class="st">"Blank"</span> <span class="op">=</span> <span class="st">"red3"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
 <span>    title <span class="op">=</span> <span class="st">"Corrected counts: first simulation vs expectation"</span>,</span>
-<span>    x     <span class="op">=</span> <span class="st">"Expected corrected count"</span>,</span>
-<span>    y     <span class="op">=</span> <span class="st">"Simulated corrected count"</span>,</span>
+<span>    x     <span class="op">=</span> <span class="st">"Expected corrected count + 1"</span>,</span>
+<span>    y     <span class="op">=</span> <span class="st">"Simulated corrected count + 1"</span>,</span>
 <span>    color <span class="op">=</span> <span class="st">"Barcode type"</span></span>
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
-<pre><code><span><span class="co">## Warning in scale_y_log10(): <span style="color: #00BB00;">log-10</span> transformation introduced infinite values.</span></span></code></pre>
 <p><img src="tutorial_benchmarks_files/figure-html/sim_vs_expected-1.png" class="r-plt" alt="" width="700"></p>
 <p>They do. Note where the blanks sit. Their true counts were zero, so
 every one of these simulated blank spots is a misread, and in this
@@ -351,25 +355,26 @@ Recovering flip rates
 output of <span class="function">sim.benchmark</span>, plots the
 distribution of the estimated flip rates for each bit across the
 simulations, as violins. To these we add the stipulated values, as black
-points:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+crosses:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">truth_fr</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  bit   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">m</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>  value <span class="op">=</span> <span class="va">bm</span><span class="op">$</span><span class="va">fr_stip</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fl">2</span> <span class="op">*</span> <span class="va">m</span><span class="op">)</span><span class="op">]</span>,</span>
 <span>  type  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1&gt;0"</span>, <span class="st">"0&gt;1"</span><span class="op">)</span>, each <span class="op">=</span> <span class="va">m</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/plot_fr.html">plot_fr</a></span><span class="op">(</span><span class="va">bm</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">truth_fr</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">bit</span>, y <span class="op">=</span> <span class="va">value</span><span class="op">)</span>, inherit.aes <span class="op">=</span> <span class="cn">FALSE</span>, size <span class="op">=</span> <span class="fl">1.5</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">truth_fr</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">bit</span>, y <span class="op">=</span> <span class="va">value</span><span class="op">)</span>, inherit.aes <span class="op">=</span> <span class="cn">FALSE</span>, shape <span class="op">=</span> <span class="fl">4</span>, size <span class="op">=</span> <span class="fl">2</span>, stroke <span class="op">=</span> <span class="fl">0.9</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="va">white_bg</span></span></code></pre></div>
 <p><img src="tutorial_benchmarks_files/figure-html/plot_fr_benchmark-1.png" class="r-plt" alt="" width="864"></p>
-<p>The violins are narrow, meaning the estimates hardly change from one
-simulation to the next, and most of them sit on or near the black
-points. Across the <span class="math inline">28</span> bits, the
-estimated <span class="math inline">0\rightarrow 1</span> flip rates
-(averaged over simulations) have a correlation of 0.98 with the
-stipulated ones, and the estimated <span class="math inline">1\rightarrow 0</span> flip rates a correlation of
-0.88. The means are recovered closely too:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<p>Each violin spans the estimates for one bit across the simulations.
+(All are drawn to the same width, so only their height carries
+information.) Most are short, meaning the estimates change little from
+one simulation to the next, and most sit on or near the black crosses.
+Across the <span class="math inline">28</span> bits, the estimated <span class="math inline">0\rightarrow 1</span> flip rates (averaged over
+simulations) have a correlation of 0.98 with the stipulated ones, and
+the estimated <span class="math inline">1\rightarrow 0</span> flip rates
+a correlation of 0.88. The means are recovered closely too:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  flip_type  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1&gt;0"</span>, <span class="st">"0&gt;1"</span><span class="op">)</span>,</span>
 <span>  stipulated <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">true10</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">true01</span><span class="op">)</span><span class="op">)</span>,</span>
@@ -416,7 +421,7 @@ correspondingly more information about them in the counts.</p>
 Recovering correlations
 </h2>
 <p>The bit-flip correlations are another story:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">is_corr</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^corr"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">bm</span><span class="op">$</span><span class="va">fr_stip</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">corr_df</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  stipulated <span class="op">=</span> <span class="va">bm</span><span class="op">$</span><span class="va">fr_stip</span><span class="op">[</span><span class="va">is_corr</span><span class="op">]</span>,</span>
@@ -433,7 +438,7 @@ Recovering correlations
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
 <p><img src="tutorial_benchmarks_files/figure-html/corr_recovery-1.png" class="r-plt" alt="" width="700"></p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Correlation between estimated and stipulated values:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">corr_df</span><span class="op">$</span><span class="va">stipulated</span>, <span class="va">corr_df</span><span class="op">$</span><span class="va">estimated</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## Correlation between estimated and stipulated values: 0.088</span></span></code></pre>
 <p>The estimates are unrelated to the truth. The fit has left nearly all
@@ -448,7 +453,7 @@ expected counts are to each parameter, using an internal function which
 returns the matrix of derivatives (the Jacobian) of every barcode’s
 expected corrected count with respect to every parameter, here evaluated
 at the true values:</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Rebuild the data of the first simulation, in the order the fit used</span></span>
 <span><span class="va">sim_data</span> <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">[</span><span class="va">barcode_names</span>, <span class="op">]</span></span>
 <span><span class="va">sim_data</span><span class="op">$</span><span class="va">counts</span> <span class="op">&lt;-</span> <span class="va">bm</span><span class="op">$</span><span class="va">occ_sim</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span></span>
@@ -470,14 +475,15 @@ parameter space. A direction with a singular value near zero is one the
 data cannot see. Let’s compute them separately for the block of columns
 belonging to the flip rates and the block belonging to the
 correlations:</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sv_rates</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/svd.html" class="external-link">svd</a></span><span class="op">(</span><span class="va">J_log</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fl">2</span> <span class="op">*</span> <span class="va">m</span><span class="op">)</span><span class="op">]</span>, nu <span class="op">=</span> <span class="fl">0</span>, nv <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">$</span><span class="va">d</span></span>
 <span><span class="va">sv_corrs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/svd.html" class="external-link">svd</a></span><span class="op">(</span><span class="va">J_log</span><span class="op">[</span>, <span class="op">-</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fl">2</span> <span class="op">*</span> <span class="va">m</span><span class="op">)</span><span class="op">]</span>, nu <span class="op">=</span> <span class="fl">0</span>, nv <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">$</span><span class="va">d</span></span>
 <span><span class="va">sv_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>rank <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">sv_rates</span><span class="op">)</span>, value <span class="op">=</span> <span class="va">sv_rates</span>, block <span class="op">=</span> <span class="st">"Flip rates (56 parameters)"</span><span class="op">)</span>,</span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>rank <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">sv_corrs</span><span class="op">)</span>, value <span class="op">=</span> <span class="va">sv_corrs</span>, block <span class="op">=</span> <span class="st">"Correlations (756 parameters)"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">sv_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">rank</span>, y <span class="op">=</span> <span class="va">value</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">sv_df</span><span class="op">$</span><span class="va">value</span><span class="op">)</span>, color <span class="op">=</span> <span class="va">block</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span><span class="va">sv_df</span><span class="op">$</span><span class="va">relative_value</span> <span class="op">&lt;-</span> <span class="va">sv_df</span><span class="op">$</span><span class="va">value</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">sv_df</span><span class="op">$</span><span class="va">value</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">sv_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">rank</span>, y <span class="op">=</span> <span class="va">relative_value</span>, color <span class="op">=</span> <span class="va">block</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>linewidth <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_continuous.html" class="external-link">scale_y_log10</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_color_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Flip rates (56 parameters)"</span> <span class="op">=</span> <span class="st">"red3"</span>, <span class="st">"Correlations (756 parameters)"</span> <span class="op">=</span> <span class="st">"skyblue4"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
@@ -489,8 +495,6 @@ correlations:</p>
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>legend.position <span class="op">=</span> <span class="st">"bottom"</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## Warning: Use of `sv_df$value` is discouraged.</span></span>
-<span><span class="co">## <span style="color: #00BBBB;">ℹ</span> Use `value` instead.</span></span></code></pre>
 <p><img src="tutorial_benchmarks_files/figure-html/jacobian_svd-1.png" class="r-plt" alt="" width="700"></p>
 <p>The two blocks live on different scales. Every one of the <span class="math inline">56</span> directions in the flip-rate block moves
 the counts more than the single most influential direction in the
@@ -509,11 +513,11 @@ Recovering PPV
 <p>Flip rates and correlations are means to an end. What matters is PPV.
 For each gene barcode, we compare the true PPV with the estimate,
 averaged over the simulations:</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ppv_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  truth    <span class="op">=</span> <span class="va">bm</span><span class="op">$</span><span class="va">PPV_exp</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span>,</span>
-<span>  estimate <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colMeans</a></span><span class="op">(</span><span class="va">bm</span><span class="op">$</span><span class="va">PPV_est</span><span class="op">[</span>, <span class="op">!</span><span class="va">is_blank</span><span class="op">]</span><span class="op">)</span>,</span>
-<span>  count    <span class="op">=</span> <span class="va">STdata</span><span class="op">[</span><span class="va">barcode_names</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span>, <span class="st">"counts"</span><span class="op">]</span>,</span>
+<span>  truth     <span class="op">=</span> <span class="va">bm</span><span class="op">$</span><span class="va">PPV_exp</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span>,</span>
+<span>  estimate  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colMeans</a></span><span class="op">(</span><span class="va">bm</span><span class="op">$</span><span class="va">PPV_est</span><span class="op">[</span>, <span class="op">!</span><span class="va">is_blank</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>  count     <span class="op">=</span> <span class="va">STdata</span><span class="op">[</span><span class="va">barcode_names</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span>, <span class="st">"counts"</span><span class="op">]</span>,</span>
 <span>  row.names <span class="op">=</span> <span class="va">barcode_names</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">ppv_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">truth</span>, y <span class="op">=</span> <span class="va">estimate</span>, color <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log10</a></span><span class="op">(</span><span class="va">count</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
@@ -537,7 +541,7 @@ the cost of not knowing the correlations.</p>
 <p>That cost is not spread evenly. The estimates run high on average (by
 0.017), and the excess is concentrated among the barcodes with the
 lowest true PPV, as binning by true PPV shows:</p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ppv_df</span><span class="op">$</span><span class="va">bin</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cut.html" class="external-link">cut</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">truth</span>, breaks <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0.6</span>, <span class="fl">0.8</span>, <span class="fl">0.9</span>, <span class="fl">0.95</span>, <span class="fl">1</span><span class="op">)</span>, include.lowest <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">calibration</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/aggregate.html" class="external-link">aggregate</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">truth</span>, <span class="va">estimate</span><span class="op">)</span> <span class="op">~</span> <span class="va">bin</span>, data <span class="op">=</span> <span class="va">ppv_df</span>, FUN <span class="op">=</span> <span class="va">mean</span><span class="op">)</span></span>
 <span><span class="va">calibration</span><span class="op">$</span><span class="va">n_genes</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/vector.html" class="external-link">as.vector</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">bin</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">calibration</span><span class="op">$</span><span class="va">bin</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span>
@@ -615,7 +619,7 @@ exceeds <span class="math inline">0.8</span>.</li>
 rule, the following code counts the genes kept, and reports the rule’s
 <em>sensitivity</em> (the share of truly good genes it keeps) and
 <em>specificity</em> (the share of truly bad genes it discards):</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sim_corrected</span> <span class="op">&lt;-</span> <span class="va">bm</span><span class="op">$</span><span class="va">occ_sim</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span></span>
 <span><span class="va">sim_read</span>      <span class="op">&lt;-</span> <span class="va">bm</span><span class="op">$</span><span class="va">orc_sim</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span></span>
 <span><span class="va">sim_CR</span>        <span class="op">&lt;-</span> <span class="va">sim_read</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmax</a></span><span class="op">(</span><span class="va">sim_corrected</span>, <span class="fl">1</span><span class="op">)</span></span>
@@ -628,14 +632,14 @@ rule, the following code counts the genes kept, and reports the rule’s
 <span><span class="va">classification</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">rules</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">rule</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">keep</span> <span class="op">&lt;-</span> <span class="va">rules</span><span class="op">[[</span><span class="va">rule</span><span class="op">]</span><span class="op">]</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>    rule             <span class="op">=</span> <span class="va">rule</span>,</span>
-<span>    kept             <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span><span class="op">)</span>,</span>
-<span>    good_kept        <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="va">truly_good</span><span class="op">)</span>,</span>
-<span>    good_discarded   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="va">truly_good</span><span class="op">)</span>,</span>
-<span>    bad_kept         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">truly_good</span><span class="op">)</span>,</span>
-<span>    bad_discarded    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">truly_good</span><span class="op">)</span>,</span>
-<span>    sensitivity      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="va">truly_good</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">truly_good</span><span class="op">)</span>,</span>
-<span>    specificity      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">truly_good</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">truly_good</span><span class="op">)</span></span>
+<span>    rule           <span class="op">=</span> <span class="va">rule</span>,</span>
+<span>    kept           <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span><span class="op">)</span>,</span>
+<span>    good_kept      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="va">truly_good</span><span class="op">)</span>,</span>
+<span>    good_discarded <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="va">truly_good</span><span class="op">)</span>,</span>
+<span>    bad_kept       <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">truly_good</span><span class="op">)</span>,</span>
+<span>    bad_discarded  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">truly_good</span><span class="op">)</span>,</span>
+<span>    sensitivity    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="va">truly_good</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">truly_good</span><span class="op">)</span>,</span>
+<span>    specificity    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">keep</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">truly_good</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">truly_good</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">classification</span>, digits <span class="op">=</span> <span class="fl">2</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
@@ -718,7 +722,7 @@ discarding some good genes.</p>
 <p>A comparison at a single cutoff can hide a good deal, so it’s worth
 asking the threshold-free question as well: how well does each score
 <em>rank</em> the genes by their true PPV?</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">scores</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  <span class="st">"Count"</span>         <span class="op">=</span> <span class="va">sim_corrected</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span>,</span>
 <span>  <span class="st">"CR"</span>            <span class="op">=</span> <span class="va">sim_CR</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span>,</span>
@@ -752,13 +756,13 @@ asking the threshold-free question as well: how well does each score
 true precision nearly perfectly. Count does so only loosely, and CR
 hardly at all. Whatever cutoff one settles on, estimated PPV is the
 score to put it on.</p>
-<h2>
+<h2 id="are-the-confidence-intervals-trustworthy">
 Are the confidence intervals trustworthy?
 </h2>
 <p><span class="function">sim.benchmark</span> does not return the
 confidence intervals of its fits, but they’re easy to get: fit the
 simulated counts of one simulation with <span class="function">misread.qc</span> directly.</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">qc_sim</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
 <span>  <span class="va">sim_data</span>, <span class="va">codebook</span>,</span>
 <span>  maxHam  <span class="op">=</span> <span class="fl">1</span>,</span>
@@ -773,29 +777,39 @@ simulated counts of one simulation with <span class="function">misread.qc</span>
 <span><span class="va">ci_df</span><span class="op">$</span><span class="va">covered</span> <span class="op">&lt;-</span> <span class="va">ci_df</span><span class="op">$</span><span class="va">truth</span> <span class="op">&gt;=</span> <span class="va">ci_df</span><span class="op">$</span><span class="va">PPV_lower</span> <span class="op">&amp;</span> <span class="va">ci_df</span><span class="op">$</span><span class="va">truth</span> <span class="op">&lt;=</span> <span class="va">ci_df</span><span class="op">$</span><span class="va">PPV_upper</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
 <span>  <span class="st">"Share of intervals containing the true PPV:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">ci_df</span><span class="op">$</span><span class="va">covered</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nMedian interval width:                     "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ci_df</span><span class="op">$</span><span class="va">width</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nMedian absolute error of the estimate:     "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">ci_df</span><span class="op">$</span><span class="va">PPV</span> <span class="op">-</span> <span class="va">ci_df</span><span class="op">$</span><span class="va">truth</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span>  <span class="st">"\nMedian interval width:                   "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ci_df</span><span class="op">$</span><span class="va">width</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nMedian absolute error of the estimate:   "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">ci_df</span><span class="op">$</span><span class="va">PPV</span> <span class="op">-</span> <span class="va">ci_df</span><span class="op">$</span><span class="va">truth</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## Share of intervals containing the true PPV: 1 </span></span>
-<span><span class="co">## Median interval width:                      0.201 </span></span>
-<span><span class="co">## Median absolute error of the estimate:      0.006</span></span></code></pre>
+<span><span class="co">## Median interval width:                    0.201 </span></span>
+<span><span class="co">## Median absolute error of the estimate:    0.006</span></span></code></pre>
 <p>A 95% confidence interval ought to contain the truth 95% of the time.
 These contain it 100% of the time, and no wonder: the typical interval
 is 34 times as wide as the typical error. The intervals are
 conservative, by a wide margin.</p>
-<p>The reason is a deliberate choice in how they’re computed. The delta
-method needs an estimate of how uncertain the fitted parameters are, and
-the textbook estimate shrinks as the number of observations grows beyond
-the number of parameters. Here there are more parameters than
-observations, so flipFISH declines to shrink it at all. The result errs
-on the safe side, which seems the right way to err for a quality-control
-tool, but it should be understood for what it is. A barcode whose whole
-interval clears a cutoff has cleared it with room to spare. A barcode
-whose interval straddles the cutoff may well be fine.</p>
+<p>The reason lies in how they’re computed. The delta method needs an
+estimate of how uncertain the fitted parameters are. The textbook
+estimate is built from two things: how far the fitted model still is
+from the observations (the residual error), and how much information the
+observations carry about the parameters. Each observation adds its own
+share of information, so the total grows with the number of observations
+<span class="math inline">n</span>, and the uncertainty in the
+parameters shrinks accordingly, in proportion to <span class="math inline">1/(n-p)</span> for a model with <span class="math inline">p</span> parameters. (The <span class="math inline">p</span> is subtracted because fitting each
+parameter uses up one observation’s worth of information. A model with
+as many parameters as observations can match the data exactly, and the
+data then say nothing about how far off it might be.) That formula makes
+sense only when <span class="math inline">n</span> exceeds <span class="math inline">p</span>. Here there are <span class="math inline">n=819</span> barcodes and <span class="math inline">p=1{,}568</span> parameters, so flipFISH does not
+apply it. It works with the <em>average</em> information per barcode in
+place of the total, which amounts to leaving out the factor of <span class="math inline">1/(n-p)</span>, so that the uncertainty does not
+shrink with the number of barcodes at all. The result errs on the safe
+side, which seems the right way to err for a quality-control tool, but
+it should be understood for what it is. A barcode whose whole interval
+clears a cutoff has cleared it with room to spare. A barcode whose
+interval straddles the cutoff may well be fine.</p>
 <p>The intervals do carry real information about which estimates are
 fragile. Their widths have a rank correlation of 0.79 with the actual
 size of the error:</p>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">ci_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">width</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">PPV</span> <span class="op">-</span> <span class="va">truth</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span>, alpha <span class="op">=</span> <span class="fl">0.5</span>, color <span class="op">=</span> <span class="st">"skyblue4"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
@@ -811,10 +825,10 @@ Do the penalties help?
 <p>The fits above used the settings recommended in the basic demo:
 blanks weighted ten times as heavily as genes, with the prior and
 dispersion penalties turned on. All of these are off by default. Let’s
-rerun the benchmark with the defaults to see what they buy. The
-stipulated truth is the same in both runs, since it’s drawn with a fixed
-random seed.</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+rerun the benchmark with the defaults to see what the recommendations
+buy. The stipulated truth is the same in both runs, since it’s drawn
+with a fixed random seed.</p>
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">bm_default</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim.benchmark.html">sim.benchmark</a></span><span class="op">(</span></span>
 <span>  STdata   <span class="op">=</span> <span class="va">STdata</span>,</span>
 <span>  codebook <span class="op">=</span> <span class="va">codebook</span>,</span>
@@ -822,7 +836,7 @@ random seed.</p>
 <span>  maxHam   <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  verbose  <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">recovery_metrics</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">bm</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">truth</span>    <span class="op">&lt;-</span> <span class="va">bm</span><span class="op">$</span><span class="va">PPV_exp</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank</span><span class="op">]</span></span>
 <span>  <span class="va">estimate</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colMeans</a></span><span class="op">(</span><span class="va">bm</span><span class="op">$</span><span class="va">PPV_est</span><span class="op">[</span>, <span class="op">!</span><span class="va">is_blank</span><span class="op">]</span><span class="op">)</span></span>
@@ -891,7 +905,7 @@ falls apart, and the estimates of PPV get worse by every measure.
 Neither set of fits recovers the bit-flip correlations. What the
 penalties do is stop the unidentifiable correlations from dragging the
 identifiable flip rates off course.</p>
-<h2>
+<h2 id="what-if-the-prior-is-wrong">
 What if the prior is wrong?
 </h2>
 <p>So far the truth has been drawn from the very prior used to fit it.
@@ -902,7 +916,7 @@ correlations organized by the imaging rounds and color channels of the
 bits (see the <a href="tutorial_basic.html#adding-what-you-know-about-the-experiment">basic
 demo</a>), while fitting with the same default prior as before, which
 knows nothing of that organization:</p>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"bit_organization.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="va">bit_org</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">bit_org</span><span class="op">$</span><span class="va">bitNumber</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="va">structured_truth</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/build_corr_priors.html">build_corr_priors</a></span><span class="op">(</span></span>
@@ -918,7 +932,7 @@ knows nothing of that organization:</p>
 <span>  stip_fliprate_priors <span class="op">=</span> <span class="va">structured_truth</span>,</span>
 <span>  verbose  <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">truth_summary</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">bm</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>    mean_rate10 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">bm</span><span class="op">$</span><span class="va">fr_stip</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"rate10"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">bm</span><span class="op">$</span><span class="va">fr_stip</span><span class="op">)</span><span class="op">)</span><span class="op">]</span><span class="op">)</span>,</span>

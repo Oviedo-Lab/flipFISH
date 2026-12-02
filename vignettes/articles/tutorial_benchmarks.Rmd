@@ -36,7 +36,7 @@ Steps 4 and 5 are repeated <span class = "code_variable">n_sims</span> times, ea
 
 <h2>Running a benchmark</h2>
 
-We'll use the demo codebook and the summary statistics for the first mouse, loaded as in the [basic demo](tutorial_basic.html):
+We'll use the demo codebook and summary statistics for the first mouse, as in the [basic demo](tutorial_basic.html), with one difference. The basic demo used the counts from the whole brain slice. Here we use only the cells in the primary auditory cortex of that slice, which the package ships as a separate file: about $4{,}900$ cells and $6$ million spots, as against about $272{,}000$ cells and $225$ million spots for the whole slice. The reason is cost. The benchmark simulates every spot individually, several times over, so its run time grows with the number of spots.
 
 ```{r load_data}
 library(flipFISH)
@@ -100,15 +100,16 @@ sim_df <- data.frame(
   simulated = bm$occ_sim[1, ],
   type      = ifelse(is_blank, "Blank", "Gene")
 )
-ggplot(sim_df, aes(x = expected, y = simulated, color = type)) +
+# One is added to each count, as a count of zero cannot be drawn on a log scale
+ggplot(sim_df, aes(x = expected + 1, y = simulated + 1, color = type)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   geom_point(size = 1) +
   scale_x_log10() + scale_y_log10() +
   scale_color_manual(values = c("Gene" = "skyblue4", "Blank" = "red3")) +
   labs(
     title = "Corrected counts: first simulation vs expectation",
-    x     = "Expected corrected count",
-    y     = "Simulated corrected count",
+    x     = "Expected corrected count + 1",
+    y     = "Simulated corrected count + 1",
     color = "Barcode type"
   ) +
   theme_minimal() + white_bg
@@ -126,7 +127,7 @@ They do. Note where the blanks sit. Their true counts were zero, so every one of
 
 <h2>Recovering flip rates</h2>
 
-The function <span class = "function">plot_fr</span>, when given the output of <span class = "function">sim.benchmark</span>, plots the distribution of the estimated flip rates for each bit across the simulations, as violins. To these we add the stipulated values, as black points:
+The function <span class = "function">plot_fr</span>, when given the output of <span class = "function">sim.benchmark</span>, plots the distribution of the estimated flip rates for each bit across the simulations, as violins. To these we add the stipulated values, as black crosses:
 
 ```{r plot_fr_benchmark, fig.width = 9, fig.height = 5}
 truth_fr <- data.frame(
@@ -135,7 +136,7 @@ truth_fr <- data.frame(
   type  = rep(c("1>0", "0>1"), each = m)
 )
 plot_fr(bm) +
-  geom_point(data = truth_fr, aes(x = bit, y = value), inherit.aes = FALSE, size = 1.5) +
+  geom_point(data = truth_fr, aes(x = bit, y = value), inherit.aes = FALSE, shape = 4, size = 2, stroke = 0.9) +
   white_bg
 ```
 
@@ -146,7 +147,7 @@ cor10 <- cor(true10, est10)
 cor01 <- cor(true01, est01)
 ```
 
-The violins are narrow, meaning the estimates hardly change from one simulation to the next, and most of them sit on or near the black points. Across the $28$ bits, the estimated $0\rightarrow 1$ flip rates (averaged over simulations) have a correlation of `r round(cor01, 2)` with the stipulated ones, and the estimated $1\rightarrow 0$ flip rates a correlation of `r round(cor10, 2)`. The means are recovered closely too:
+Each violin spans the estimates for one bit across the simulations. (All are drawn to the same width, so only their height carries information.) Most are short, meaning the estimates change little from one simulation to the next, and most sit on or near the black crosses. Across the $28$ bits, the estimated $0\rightarrow 1$ flip rates (averaged over simulations) have a correlation of `r round(cor01, 2)` with the stipulated ones, and the estimated $1\rightarrow 0$ flip rates a correlation of `r round(cor10, 2)`. The means are recovered closely too:
 
 ```{r fr_recovery_table}
 knitr::kable(data.frame(
@@ -212,7 +213,8 @@ sv_df <- rbind(
   data.frame(rank = seq_along(sv_rates), value = sv_rates, block = "Flip rates (56 parameters)"),
   data.frame(rank = seq_along(sv_corrs), value = sv_corrs, block = "Correlations (756 parameters)")
 )
-ggplot(sv_df, aes(x = rank, y = value / max(sv_df$value), color = block)) +
+sv_df$relative_value <- sv_df$value / max(sv_df$value)
+ggplot(sv_df, aes(x = rank, y = relative_value, color = block)) +
   geom_line(linewidth = 1) +
   scale_y_log10() +
   scale_color_manual(values = c("Flip rates (56 parameters)" = "red3", "Correlations (756 parameters)" = "skyblue4")) +
@@ -351,7 +353,7 @@ knitr::kable(data.frame(
 
 Here the difference is plain. Estimated PPV orders the genes by their true precision nearly perfectly. Count does so only loosely, and CR hardly at all. Whatever cutoff one settles on, estimated PPV is the score to put it on. 
 
-<h2>Are the confidence intervals trustworthy?</h2>
+<h2 id="are-the-confidence-intervals-trustworthy">Are the confidence intervals trustworthy?</h2>
 
 <span class = "function">sim.benchmark</span> does not return the confidence intervals of its fits, but they're easy to get: fit the simulated counts of one simulation with <span class = "function">misread.qc</span> directly.
 
@@ -384,7 +386,7 @@ ci_rank   <- cor(ci_df$width, abs(ci_df$PPV - ci_df$truth), method = "spearman")
 
 A 95% confidence interval ought to contain the truth 95% of the time. These contain it `r round(100 * ci_cover)`% of the time, and no wonder: the typical interval is `r round(ci_width / ci_error)` times as wide as the typical error. The intervals are conservative, by a wide margin.
 
-The reason is a deliberate choice in how they're computed. The delta method needs an estimate of how uncertain the fitted parameters are, and the textbook estimate shrinks as the number of observations grows beyond the number of parameters. Here there are more parameters than observations, so flipFISH declines to shrink it at all. The result errs on the safe side, which seems the right way to err for a quality-control tool, but it should be understood for what it is. A barcode whose whole interval clears a cutoff has cleared it with room to spare. A barcode whose interval straddles the cutoff may well be fine.
+The reason lies in how they're computed. The delta method needs an estimate of how uncertain the fitted parameters are. The textbook estimate is built from two things: how far the fitted model still is from the observations (the residual error), and how much information the observations carry about the parameters. Each observation adds its own share of information, so the total grows with the number of observations $n$, and the uncertainty in the parameters shrinks accordingly, in proportion to $1/(n-p)$ for a model with $p$ parameters. (The $p$ is subtracted because fitting each parameter uses up one observation's worth of information. A model with as many parameters as observations can match the data exactly, and the data then say nothing about how far off it might be.) That formula makes sense only when $n$ exceeds $p$. Here there are $n=819$ barcodes and $p=1{,}568$ parameters, so flipFISH does not apply it. It works with the _average_ information per barcode in place of the total, which amounts to leaving out the factor of $1/(n-p)$, so that the uncertainty does not shrink with the number of barcodes at all. The result errs on the safe side, which seems the right way to err for a quality-control tool, but it should be understood for what it is. A barcode whose whole interval clears a cutoff has cleared it with room to spare. A barcode whose interval straddles the cutoff may well be fine.
 
 The intervals do carry real information about which estimates are fragile. Their widths have a rank correlation of `r round(ci_rank, 2)` with the actual size of the error:
 
@@ -441,7 +443,7 @@ knitr::kable(comparison, digits = 3, col.names = c(
 
 Without the penalties, the bit-by-bit recovery of the flip rates falls apart, and the estimates of PPV get worse by every measure. Neither set of fits recovers the bit-flip correlations. What the penalties do is stop the unidentifiable correlations from dragging the identifiable flip rates off course.
 
-<h2>What if the prior is wrong?</h2>
+<h2 id="what-if-the-prior-is-wrong">What if the prior is wrong?</h2>
 
 So far the truth has been drawn from the very prior used to fit it. To see how much the results lean on that, we can draw the truth from one distribution and fit with another, using <span class = "code_variable">stip_fliprate_priors</span>. Here we draw a truth with overall higher flip rates than the fit's prior expects, and with correlations organized by the imaging rounds and color channels of the bits (see the [basic demo](tutorial_basic.html#adding-what-you-know-about-the-experiment)), while fitting with the same default prior as before, which knows nothing of that organization:
 

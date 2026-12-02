@@ -13,7 +13,7 @@ plot_fr(qc)
 ggplot object showing estimated flip rates for each bit and flip type; a distribution (violin plots) when \code{qc} comes from \code{sim.benchmark}, or point estimates when \code{qc} comes from \code{misread.qc} or \code{misread.qc.DG}.
 }
 \description{
-This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} or \code{misread.qc.DG} output, it shows the single point estimate for each bit.
+This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} or \code{misread.qc.DG} output, it shows the single point estimate for each bit. The violins are all drawn to the same width, so only their vertical extent is informative.
 }
 \examples{
 codebook <- matrix(c(

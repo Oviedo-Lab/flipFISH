@@ -198,7 +198,7 @@ build_corr_priors <- function(
 
 #' Run misread QC analysis on summary stats data from spatial transcriptomics experiment
 #'
-#' This function takes summary statistics (\code{STdata}) from a FISH-based spatial transcriptomics experiment and the barcode codebook (including blanks labelled with "Blank") and runs L-BFGS (via nlopt) to make a best-fit estimate of the bit-flip rates and correlations while using the delta method to estimate 95\% confidence intervals. The estimation uses an analytic conditional probability model to compute, for each barcode \emph{b}, values expected based on bit-flip rates and bit-flip correlations, for: \itemize{
+#' This function takes summary statistics (\code{STdata}) from a FISH-based spatial transcriptomics experiment and the barcode codebook (including blanks labelled with "Blank") and runs L-BFGS (via NLopt) to make a best-fit estimate of the bit-flip rates and correlations, and then uses the delta method to estimate a 95\% confidence interval for the positive predictive value of each barcode. The estimation uses an analytic conditional probability model to compute, for each barcode \emph{b}, values expected based on bit-flip rates and bit-flip correlations, for: \itemize{
 #'   \item \strong{Read Count}: The number of spots labelled \emph{b} before error correction.
 #'   \item \strong{Corrected Count}: The number of spots labelled \emph{b} after error correction.
 #'   \item \strong{Hit Count}: The number of spots labelled \emph{b} after error correction which are in fact \emph{b}, i.e., the number of reads error-corrected to \emph{b} which are correct, aka a "hit". 
@@ -221,7 +221,7 @@ build_corr_priors <- function(
 #' @return A list giving:\itemize{
 #'    \item \code{STdata}: a dataframe giving the summary data used in the fit, one row per barcode (genes and blanks); gives the same values as the input \code{STdata}'s \code{rates}/\code{variance}/\code{counts}, just reshaped (species moved from row names into its own column).
 #'    \item \code{fliprates}: a labeled vector giving the best-fit (L-BFGS optimum) flip rates and bit-flip correlations: one \code{rate10_bit}\emph{i}/\code{rate01_bit}\emph{i} entry per bit, and one \code{corr_}\emph{k} entry per bit pair.
-#'    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), giving the read, corrected, and hit counts (\code{erc}/\code{ecc}/\code{ehc}) and the \code{CR} and \code{PPV} values analytically implied by the conditional probability model at the fitted \code{fliprates}, plus a 95\% confidence interval on \code{PPV} (\code{PPV_lower} and \code{PPV_upper}) from a delta-method (Laplace) approximation. This approximation workings by propagating uncertainty in the fitted flip-rate and correlation parameters through to PPV, via a Gauss-Newton information matrix truncated to its well-conditioned directions, rather than treating PPV as a simple binomial proportion. Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper".
+#'    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), giving the read, corrected, and hit counts (\code{erc}/\code{ecc}/\code{ehc}) and the \code{CR} and \code{PPV} values analytically implied by the conditional probability model at the fitted \code{fliprates}, plus a 95\% confidence interval on \code{PPV} (\code{PPV_lower} and \code{PPV_upper}) from a delta-method (Laplace) approximation. This approximation works by propagating uncertainty in the fitted flip-rate and correlation parameters through to PPV, via a Gauss-Newton information matrix truncated to its well-conditioned directions, rather than treating PPV as a simple binomial proportion. Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper".
 #'    \item \code{msle}: a single numeric value, the minimal mean squared log error found by the L-BFGS optimization of the flip rates and bit-flip correlations.
 #' }
 #' @section Flip-rate priors:
@@ -278,7 +278,7 @@ misread.qc <- function(
     verbose         = TRUE
   ) {
     if (verbose) {
-      cat("\nRunning misread QC with L-BFGS (nlopt)")
+      cat("\nRunning misread QC with L-BFGS (NLopt)")
       cat("\nMax evaluations:", maxeval)
     }
     
@@ -538,7 +538,7 @@ sim.benchmark <- function(
     weights              = list(),
     verbose              = TRUE
   ) {
-    if (verbose) cat("\nBenchmarking misread QC with Bernoulli simulations, using L-BFGS (nlopt)")
+    if (verbose) cat("\nBenchmarking misread QC with Bernoulli simulations, using L-BFGS (NLopt)")
    
     # Confirm forking is possible and check number of cores
     n_forks    <- check_forks(n_forks, verbose)
@@ -749,7 +749,7 @@ plot_counts <- function(
 
 #' Plot estimated flip rates from \code{misread.qc}, \code{misread.qc.DG}, or \code{sim.benchmark} results
 #' 
-#' This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} or \code{misread.qc.DG} output, it shows the single point estimate for each bit.
+#' This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function (a single point estimate of the bit-flip rates) or the \code{sim.benchmark} function (bit-flip rates estimated across simulation replicates) and makes a plot showing the estimated bit-flip rates for each bit, separated by flip type (1>0 vs 0>1). When given \code{sim.benchmark} output, the plot shows the distribution (violin plots) of estimates across replicates; when given \code{misread.qc} or \code{misread.qc.DG} output, it shows the single point estimate for each bit. The violins are all drawn to the same width, so only their vertical extent is informative.
 #' 
 #' @param qc List, results from the \code{misread.qc}, \code{misread.qc.DG}, or \code{sim.benchmark} function.
 #' @return ggplot object showing estimated flip rates for each bit and flip type; a distribution (violin plots) when \code{qc} comes from \code{sim.benchmark}, or point estimates when \code{qc} comes from \code{misread.qc} or \code{misread.qc.DG}.
@@ -822,12 +822,14 @@ plot_fr <- function(
     }
     fr$bit <- as.factor(fr$bit)
     # Make plot: violin distributions across replicates for sim.benchmark output, 
-    # points for a single point estimate. geom_point() doesn't render `fill`, so 
+    # points for a single point estimate. Violins are scaled to a common width 
+    # (scale = "width") and outlined in their fill color, as under the default 
+    # equal-area scaling a tall violin is drawn too thin for its fill to show. geom_point() doesn't render `fill`, so 
     # it's mapped to `color` instead in that case.
     if (n_samples > 1) {
-      plt <- ggplot(fr, aes(.data$bit, .data$value, fill = .data$type)) +
-        geom_violin() +
-        labs(title = "Estimated Flip Rate Distributions Across Simulations", x = "Bit", y = "Flip Rate", fill = "Flip Type")
+      plt <- ggplot(fr, aes(.data$bit, .data$value, fill = .data$type, color = .data$type)) +
+        geom_violin(scale = "width", width = 0.8, alpha = 0.6, linewidth = 0.3) +
+        labs(title = "Estimated Flip Rate Distributions Across Simulations", x = "Bit", y = "Flip Rate", fill = "Flip Type", color = "Flip Type")
     } else {
       plt <- ggplot(fr, aes(.data$bit, .data$value, color = .data$type)) +
         geom_point(size = 3) +

@@ -58,19 +58,26 @@ from the same stipulated values.
 
 ## Running a benchmark
 
-We’ll use the demo codebook and the summary statistics for the first
-mouse, loaded as in the [basic
-demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md):
+We’ll use the demo codebook and summary statistics for the first mouse,
+as in the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.md), with
+one difference. The basic demo used the counts from the whole brain
+slice. Here we use only the cells in the primary auditory cortex of that
+slice, which the package ships as a separate file: about 4{,}900 cells
+and 6 million spots, as against about 272{,}000 cells and 225 million
+spots for the whole slice. The reason is cost. The benchmark simulates
+every spot individually, several times over, so its run time grows with
+the number of spots.
 
 ``` r
 
 library(flipFISH)
-codebook <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
+codebook           <- read.csv(system.file("extdata", "codebook_obs.csv", package = "flipFISH"), row.names = 1)
 rownames(codebook) <- gsub("-", ".", rownames(codebook))
 summary_stats_data <- read.csv(system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"), row.names = 1)
-STdata <- summary_stats_data[summary_stats_data$mouse == 1, ]
-rownames(STdata) <- STdata$gene
-STdata <- STdata[, c("rates", "variance", "counts")]
+STdata             <- summary_stats_data[summary_stats_data$mouse == 1, ]
+rownames(STdata)   <- STdata$gene
+STdata             <- STdata[, c("rates", "variance", "counts")]
 ```
 
 The call looks just like a call to misread.qc, with the same settings
@@ -81,18 +88,18 @@ several times as long as a single call to misread.qc.
 ``` r
 
 bm <- sim.benchmark(
-  STdata   = STdata,
-  codebook = codebook,
-  n_sims   = 4,
-  maxHam   = 1,
-  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5),
+  STdata      = STdata,
+  codebook    = codebook,
+  n_sims      = 4,
+  maxHam      = 1,
+  weights     = list(blank = 10, prior = 0.5, dispersion = 0.5),
   report_freq = 100
 )
 ```
 
 ``` scroll-output
 ## 
-## Benchmarking misread QC with Bernoulli simulations, using L-BFGS (nlopt)
+## Benchmarking misread QC with Bernoulli simulations, using L-BFGS (NLopt)
 ## n_forks not specified, defaulting to 12
 ## Number of forks to use: 12
 ## ------ Running Pass Number 1/4 ------
@@ -100,7 +107,7 @@ bm <- sim.benchmark(
 ## Making Bernoulli simulation with given data ...
 ## Simulating and decoding spot counts for each barcode.
 ## 
-## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## Running misread QC with L-BFGS (NLopt) to recover flip rates...
 ## 
 ## Codebook stats:
 ##   N_bits: 28
@@ -123,7 +130,7 @@ bm <- sim.benchmark(
 ## Making Bernoulli simulation with given data ...
 ## Simulating and decoding spot counts for each barcode.
 ## 
-## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## Running misread QC with L-BFGS (NLopt) to recover flip rates...
 ## 
 ## Codebook stats:
 ##   N_bits: 28
@@ -146,7 +153,7 @@ bm <- sim.benchmark(
 ## Making Bernoulli simulation with given data ...
 ## Simulating and decoding spot counts for each barcode.
 ## 
-## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## Running misread QC with L-BFGS (NLopt) to recover flip rates...
 ## 
 ## Codebook stats:
 ##   N_bits: 28
@@ -169,7 +176,7 @@ bm <- sim.benchmark(
 ## Making Bernoulli simulation with given data ...
 ## Simulating and decoding spot counts for each barcode.
 ## 
-## Running misread QC with L-BFGS (nlopt) to recover flip rates...
+## Running misread QC with L-BFGS (NLopt) to recover flip rates...
 ## 
 ## Codebook stats:
 ##   N_bits: 28
@@ -240,10 +247,10 @@ m        <- ncol(codebook)
 ### Is the simulation behaving?
 
 Before asking how well the fit recovers the truth, it’s worth confirming
-that the simulations look like the truth they were generated from. The
-corrected counts in each simulation should scatter around the expected
-corrected counts, tightly for numerous barcodes and loosely for sparse
-ones:
+that the simulations look like the truth from which they were generated.
+The corrected counts in each simulation should scatter around the
+expected corrected counts, tightly for numerous barcodes and loosely for
+sparse ones:
 
 ``` r
 
@@ -252,21 +259,20 @@ sim_df <- data.frame(
   simulated = bm$occ_sim[1, ],
   type      = ifelse(is_blank, "Blank", "Gene")
 )
-ggplot(sim_df, aes(x = expected, y = simulated, color = type)) +
+# One is added to each count, as a count of zero cannot be drawn on a log scale
+ggplot(sim_df, aes(x = expected + 1, y = simulated + 1, color = type)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   geom_point(size = 1) +
   scale_x_log10() + scale_y_log10() +
   scale_color_manual(values = c("Gene" = "skyblue4", "Blank" = "red3")) +
   labs(
     title = "Corrected counts: first simulation vs expectation",
-    x     = "Expected corrected count",
-    y     = "Simulated corrected count",
+    x     = "Expected corrected count + 1",
+    y     = "Simulated corrected count + 1",
     color = "Barcode type"
   ) +
   theme_minimal() + white_bg
 ```
-
-    ## Warning in scale_y_log10(): log-10 transformation introduced infinite values.
 
 ![](tutorial_benchmarks_files/figure-html/sim_vs_expected-1.png)
 
@@ -283,7 +289,7 @@ with a median of 0.975.
 The function plot_fr, when given the output of sim.benchmark, plots the
 distribution of the estimated flip rates for each bit across the
 simulations, as violins. To these we add the stipulated values, as black
-points:
+crosses:
 
 ``` r
 
@@ -293,18 +299,20 @@ truth_fr <- data.frame(
   type  = rep(c("1>0", "0>1"), each = m)
 )
 plot_fr(bm) +
-  geom_point(data = truth_fr, aes(x = bit, y = value), inherit.aes = FALSE, size = 1.5) +
+  geom_point(data = truth_fr, aes(x = bit, y = value), inherit.aes = FALSE, shape = 4, size = 2, stroke = 0.9) +
   white_bg
 ```
 
 ![](tutorial_benchmarks_files/figure-html/plot_fr_benchmark-1.png)
 
-The violins are narrow, meaning the estimates hardly change from one
-simulation to the next, and most of them sit on or near the black
-points. Across the 28 bits, the estimated 0\rightarrow 1 flip rates
-(averaged over simulations) have a correlation of 0.98 with the
-stipulated ones, and the estimated 1\rightarrow 0 flip rates a
-correlation of 0.88. The means are recovered closely too:
+Each violin spans the estimates for one bit across the simulations. (All
+are drawn to the same width, so only their height carries information.)
+Most are short, meaning the estimates change little from one simulation
+to the next, and most sit on or near the black crosses. Across the 28
+bits, the estimated 0\rightarrow 1 flip rates (averaged over
+simulations) have a correlation of 0.98 with the stipulated ones, and
+the estimated 1\rightarrow 0 flip rates a correlation of 0.88. The means
+are recovered closely too:
 
 ``` r
 
@@ -411,7 +419,8 @@ sv_df <- rbind(
   data.frame(rank = seq_along(sv_rates), value = sv_rates, block = "Flip rates (56 parameters)"),
   data.frame(rank = seq_along(sv_corrs), value = sv_corrs, block = "Correlations (756 parameters)")
 )
-ggplot(sv_df, aes(x = rank, y = value / max(sv_df$value), color = block)) +
+sv_df$relative_value <- sv_df$value / max(sv_df$value)
+ggplot(sv_df, aes(x = rank, y = relative_value, color = block)) +
   geom_line(linewidth = 1) +
   scale_y_log10() +
   scale_color_manual(values = c("Flip rates (56 parameters)" = "red3", "Correlations (756 parameters)" = "skyblue4")) +
@@ -424,9 +433,6 @@ ggplot(sv_df, aes(x = rank, y = value / max(sv_df$value), color = block)) +
   theme_minimal() + white_bg +
   theme(legend.position = "bottom")
 ```
-
-    ## Warning: Use of `sv_df$value` is discouraged.
-    ## ℹ Use `value` instead.
 
 ![](tutorial_benchmarks_files/figure-html/jacobian_svd-1.png)
 
@@ -452,9 +458,9 @@ averaged over the simulations:
 ``` r
 
 ppv_df <- data.frame(
-  truth    = bm$PPV_exp[!is_blank],
-  estimate = colMeans(bm$PPV_est[, !is_blank]),
-  count    = STdata[barcode_names[!is_blank], "counts"],
+  truth     = bm$PPV_exp[!is_blank],
+  estimate  = colMeans(bm$PPV_est[, !is_blank]),
+  count     = STdata[barcode_names[!is_blank], "counts"],
   row.names = barcode_names[!is_blank]
 )
 ggplot(ppv_df, aes(x = truth, y = estimate, color = log10(count))) +
@@ -544,14 +550,14 @@ rules <- list(
 classification <- do.call(rbind, lapply(names(rules), function(rule) {
   keep <- rules[[rule]]
   data.frame(
-    rule             = rule,
-    kept             = sum(keep),
-    good_kept        = sum(keep & truly_good),
-    good_discarded   = sum(!keep & truly_good),
-    bad_kept         = sum(keep & !truly_good),
-    bad_discarded    = sum(!keep & !truly_good),
-    sensitivity      = sum(keep & truly_good) / sum(truly_good),
-    specificity      = sum(!keep & !truly_good) / sum(!truly_good)
+    rule           = rule,
+    kept           = sum(keep),
+    good_kept      = sum(keep & truly_good),
+    good_discarded = sum(!keep & truly_good),
+    bad_kept       = sum(keep & !truly_good),
+    bad_discarded  = sum(!keep & !truly_good),
+    sensitivity    = sum(keep & truly_good) / sum(truly_good),
+    specificity    = sum(!keep & !truly_good) / sum(!truly_good)
   )
 }))
 knitr::kable(classification, digits = 2, col.names = c(
@@ -639,15 +645,15 @@ ci_df$width   <- ci_df$PPV_upper - ci_df$PPV_lower
 ci_df$covered <- ci_df$truth >= ci_df$PPV_lower & ci_df$truth <= ci_df$PPV_upper
 cat(
   "Share of intervals containing the true PPV:", round(mean(ci_df$covered), 3),
-  "\nMedian interval width:                     ", round(median(ci_df$width), 3),
-  "\nMedian absolute error of the estimate:     ", round(median(abs(ci_df$PPV - ci_df$truth)), 3)
+  "\nMedian interval width:                   ", round(median(ci_df$width), 3),
+  "\nMedian absolute error of the estimate:   ", round(median(abs(ci_df$PPV - ci_df$truth)), 3)
 )
 ```
 
 ``` scroll-output
 ## Share of intervals containing the true PPV: 1 
-## Median interval width:                      0.201 
-## Median absolute error of the estimate:      0.006
+## Median interval width:                    0.201 
+## Median absolute error of the estimate:    0.006
 ```
 
 A 95% confidence interval ought to contain the truth 95% of the time.
@@ -655,15 +661,26 @@ These contain it 100% of the time, and no wonder: the typical interval
 is 34 times as wide as the typical error. The intervals are
 conservative, by a wide margin.
 
-The reason is a deliberate choice in how they’re computed. The delta
-method needs an estimate of how uncertain the fitted parameters are, and
-the textbook estimate shrinks as the number of observations grows beyond
-the number of parameters. Here there are more parameters than
-observations, so flipFISH declines to shrink it at all. The result errs
-on the safe side, which seems the right way to err for a quality-control
-tool, but it should be understood for what it is. A barcode whose whole
-interval clears a cutoff has cleared it with room to spare. A barcode
-whose interval straddles the cutoff may well be fine.
+The reason lies in how they’re computed. The delta method needs an
+estimate of how uncertain the fitted parameters are. The textbook
+estimate is built from two things: how far the fitted model still is
+from the observations (the residual error), and how much information the
+observations carry about the parameters. Each observation adds its own
+share of information, so the total grows with the number of observations
+n, and the uncertainty in the parameters shrinks accordingly, in
+proportion to 1/(n-p) for a model with p parameters. (The p is
+subtracted because fitting each parameter uses up one observation’s
+worth of information. A model with as many parameters as observations
+can match the data exactly, and the data then say nothing about how far
+off it might be.) That formula makes sense only when n exceeds p. Here
+there are n=819 barcodes and p=1{,}568 parameters, so flipFISH does not
+apply it. It works with the *average* information per barcode in place
+of the total, which amounts to leaving out the factor of 1/(n-p), so
+that the uncertainty does not shrink with the number of barcodes at all.
+The result errs on the safe side, which seems the right way to err for a
+quality-control tool, but it should be understood for what it is. A
+barcode whose whole interval clears a cutoff has cleared it with room to
+spare. A barcode whose interval straddles the cutoff may well be fine.
 
 The intervals do carry real information about which estimates are
 fragile. Their widths have a rank correlation of 0.79 with the actual
@@ -688,8 +705,9 @@ ggplot(ci_df, aes(x = width, y = abs(PPV - truth))) +
 The fits above used the settings recommended in the basic demo: blanks
 weighted ten times as heavily as genes, with the prior and dispersion
 penalties turned on. All of these are off by default. Let’s rerun the
-benchmark with the defaults to see what they buy. The stipulated truth
-is the same in both runs, since it’s drawn with a fixed random seed.
+benchmark with the defaults to see what the recommendations buy. The
+stipulated truth is the same in both runs, since it’s drawn with a fixed
+random seed.
 
 ``` r
 

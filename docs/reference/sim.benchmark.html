@@ -91,7 +91,7 @@
 
 
 <dt id="arg-bit-org">bit_org<a class="anchor" aria-label="anchor" href="#arg-bit-org"></a></dt>
-<dd><p>Optional data frame (or matrix) with one row per bit (columns <code>imagingRound</code> and <code>color</code>) giving the imaging-round plus color-channel structure of the codebook, used to enrich <code>fliprate_priors</code> with tiered correlations (<code>sdcorr_pairs</code>) via <code><a href="build_corr_priors.html">build_corr_priors()</a></code>. Default <code>NULL</code> leaves <code>sdcorr_pairs</code> empty (no correlation structure). Tiered values for use with <code>bit_org</code> structure is set via entries <code>sd_round</code>, <code>sd_channel</code>, and <code>sd_other</code> in <code>fliprate_priors</code> (see the "Flip-rate priors" section below).</p></dd>
+<dd><p>Optional data frame (or matrix) with one row per bit (columns <code>imagingRound</code> and <code>color</code>) giving the imaging-round plus color-channel structure of the codebook, used to enrich <code>fliprate_priors</code> with tiered correlations (<code>sdcorr_pairs</code>) via <code><a href="build_corr_priors.html">build_corr_priors()</a></code>. Default <code>NULL</code> leaves <code>sdcorr_pairs</code> empty (no correlation structure). Tiered values for use with <code>bit_org</code> structure are set via entries <code>sd_round</code>, <code>sd_channel</code>, and <code>sd_other</code> in <code>fliprate_priors</code> (see the "Flip-rate priors" section below).</p></dd>
 
 
 <dt id="arg-n-sims">n_sims<a class="anchor" aria-label="anchor" href="#arg-n-sims"></a></dt>
@@ -103,15 +103,15 @@
 
 
 <dt id="arg-max-flips">max_flips<a class="anchor" aria-label="anchor" href="#arg-max-flips"></a></dt>
-<dd><p>When analytically computing expected counts per barcode, the function will ignore misreads larger than this Hamming distance. A value less than 1 is interpreted as no limit, which is almost always prohibitively slow – profiling on a 28-bit/819-barcode codebook found the cost of each <code>expected_bc_counts()</code> evaluation grows steeply with <code>max_flips</code> (going from 4 to 8 was already a ~50x slowdown there), so this is a real speed/completeness trade-off, not just a safety valve. Default 6: empirically the lowest value that still gave informative (non-degenerate) fits on that same codebook, and within the range this package's own development notes called out as advisable (6 to 10 for production use, 3 or 4 for quick trouble-shooting). Lower it for faster, rougher exploratory runs; raise it (towards 10) if a fit seems to be missing real misread contributions, keeping in mind the cost grows fast as you do.</p></dd>
+<dd><p>When analytically computing expected counts per barcode, the function will ignore misreads larger than this Hamming distance. A value less than 1 is interpreted as no limit, which is almost always prohibitively slow. There is a real speed/completeness trade-off. Default 6: empirically the lowest value that still gave informative (non-degenerate) fits on the 28-bit/819-barcode codebook used in development. Lower it for faster, rougher exploratory or trouble-shooting runs (e.g., 3 or 4); raise it (towards 10) if a fit seems to be missing real misread contributions.</p></dd>
 
 
 <dt id="arg-report-freq">report_freq<a class="anchor" aria-label="anchor" href="#arg-report-freq"></a></dt>
-<dd><p>Divisor specifying report frequency during optimization; will print updates every <code>report_freq</code> accepted calls, default 10.</p></dd>
+<dd><p>Divisor specifying report frequency during optimization; will print updates every <code>report_freq</code> accepted calls. Default 10.</p></dd>
 
 
 <dt id="arg-maxeval">maxeval<a class="anchor" aria-label="anchor" href="#arg-maxeval"></a></dt>
-<dd><p>Maximum number of objective function evaluations for L-BFGS, default 500.</p></dd>
+<dd><p>Maximum number of objective function evaluations for L-BFGS. Default 500.</p></dd>
 
 
 <dt id="arg-n-restarts">n_restarts<a class="anchor" aria-label="anchor" href="#arg-n-restarts"></a></dt>
@@ -127,7 +127,7 @@
 
 
 <dt id="arg-stip-fliprate-priors">stip_fliprate_priors<a class="anchor" aria-label="anchor" href="#arg-stip-fliprate-priors"></a></dt>
-<dd><p>Priors used ONLY for drawing the simulated "true" flip rates/correlations (the <code>fr_stip</code> returned value), as opposed to <code>fliprate_priors</code>, which is used for fitting as usual. Default <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code> falls back to <code>fliprate_priors</code> itself, i.e. truth and fit share one prior (prior package behavior). Pass a different list here – e.g. from <code><a href="build_corr_priors.html">build_corr_priors()</a></code> with a near-zero <code>sd_other</code>, to simulate a correlation structure (such as bit pairs sharing an imaging round/channel) – while fitting with a different prior (e.g. an unstructured one, or one with different tier weights) via <code>fliprate_priors</code>. This is what lets <code>sim.benchmark</code> test whether a structured fitting prior actually helps when the simulated truth really has that structure, as opposed to when it doesn't.</p></dd>
+<dd><p>Priors used ONLY for drawing the simulated "true" flip rates/correlations (the <code>fr_stip</code> returned value), as opposed to <code>fliprate_priors</code>, which is used for fitting as usual. Default <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code> falls back to <code>fliprate_priors</code> itself, i.e. truth and fit share one prior. Pass a different list here – e.g. from <code><a href="build_corr_priors.html">build_corr_priors()</a></code> with a near-zero <code>sd_other</code>, to simulate a correlation structure (such as bit pairs sharing an imaging round/channel) – while fitting with a different prior (e.g. an unstructured one, or one with different tier weights) via <code>fliprate_priors</code>. This is what lets <code>sim.benchmark</code> test whether a structured fitting prior actually helps when the simulated truth really has that structure, as opposed to when it doesn't.</p></dd>
 
 
 <dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
@@ -155,19 +155,19 @@
     <h2 id="flip-rate-priors">Flip-rate priors<a class="anchor" aria-label="anchor" href="#flip-rate-priors"></a></h2>
 
 
-<p><code>fliprate_priors</code> (and, where applicable, <code>stip_fliprate_priors</code>) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ <code>FlipRatePriors</code> struct, plus possibly additional terms to construct <code>sdcorr_pairs</code> from <code>bit_org</code>), with elements:</p><ul><li><p><code>expected10</code>: Expected rate at which 1 bits flip to 0s, default 0.01.</p></li>
-<li><p><code>expected01</code>: Expected rate at which 0 bits flip to 1s, default 0.05.</p></li>
-<li><p><code>sd10</code>: Standard deviation (sd) of the 1-to-0 flip rate, default 0.1.</p></li>
-<li><p><code>sd01</code>: sd of the 0-to-1 flip rate, default 0.2.</p></li>
-<li><p><code>expectedcorr</code>: Expected baseline flip-correlation between bits, before considering channels and rounds, default 0.0.</p></li>
-<li><p><code>sdcorr</code>: sd of flip-correlation between bits, before considering channels and rounds, default 0.2.</p></li>
-<li><p><code>round_corr_sd</code>: sd fed into each round's own local correlation draw, default 0.2.</p></li>
-<li><p><code>channel_rho</code>: Equicorrelation value shared by every pair within a channel, before w_channel scaling (must be &gt;= -1/(m-1) for the smallest channel group of size m), default 0.5.</p></li>
-<li><p><code>w_round</code>: Fraction of each bit's variance attributed to round membership (0 disables the round tier), default 0.7.</p></li>
-<li><p><code>w_channel</code>: Fraction attributed to channel membership (0 disables the channel tier); w_round + w_channel must be &lt;= 1, default 0.1.</p></li>
-<li><p><code>sd_round</code>: For use with bit_org; Prior sd for bit pairs sharing an imaging round (tier 1, widest/most permissive), default 0.2 (matches the package's prior <code>sdcorr</code> default).</p></li>
-<li><p><code>sd_channel</code>: For use with bit_org; Prior sd for bit pairs sharing a color channel but not a round (tier 2), default 0.1.</p></li>
-<li><p><code>sd_other</code>: For use with bit_org; Prior sd for all remaining bit pairs (tier 3, pinned near <code>expectedcorr</code>), default 0.01.</p></li>
+<p><code>fliprate_priors</code> (and, where applicable, <code>stip_fliprate_priors</code>) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ <code>FlipRatePriors</code> struct, plus possibly additional terms to construct <code>sdcorr_pairs</code> from <code>bit_org</code>), with elements:</p><ul><li><p><code>expected10</code>: Expected rate at which 1 bits flip to 0s. Default 0.01.</p></li>
+<li><p><code>expected01</code>: Expected rate at which 0 bits flip to 1s. Default 0.05.</p></li>
+<li><p><code>sd10</code>: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.</p></li>
+<li><p><code>sd01</code>: sd of the 0-to-1 flip rate. Default 0.2.</p></li>
+<li><p><code>expectedcorr</code>: Expected baseline flip-correlation between bits, before considering channels and rounds. Default 0.0.</p></li>
+<li><p><code>sdcorr</code>: sd of flip-correlation between bits, before considering channels and rounds. Default 0.2.</p></li>
+<li><p><code>round_corr_sd</code>: sd fed into each round's own local correlation draw. Default 0.2.</p></li>
+<li><p><code>channel_rho</code>: Equicorrelation value shared by every pair within a channel, before w_channel scaling (must be &gt;= -1/(m-1) for the smallest channel group of size m). Default 0.5.</p></li>
+<li><p><code>w_round</code>: Fraction of each bit's variance attributed to round membership (0 disables the round tier). Default 0.7.</p></li>
+<li><p><code>w_channel</code>: Fraction attributed to channel membership (0 disables the channel tier); w_round + w_channel must be &lt;= 1. Default 0.1.</p></li>
+<li><p><code>sd_round</code>: For use with bit_org; Prior sd for bit pairs sharing an imaging round (tier 1, widest/most permissive). Default 0.2 (matches the package's prior <code>sdcorr</code> default).</p></li>
+<li><p><code>sd_channel</code>: For use with bit_org; Prior sd for bit pairs sharing a color channel but not a round (tier 2). Default 0.1.</p></li>
+<li><p><code>sd_other</code>: For use with bit_org; Prior sd for all remaining bit pairs (tier 3, pinned near <code>expectedcorr</code>). Default 0.01.</p></li>
 </ul><p>Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when <code>weights$prior</code> or <code>weights$dispersion</code> are non-zero) and to draw the initial parameter point(s) before fitting begins. When <code>bit_org</code> is also supplied, <code>latent_bit_round</code> and <code>latent_bit_channel</code> will be extracted automatically and <code>sdcorr_pairs</code> will be automatically built from these two factors plus the values for <code>sd_round</code>, <code>sd_channel</code>, and <code>sd_other</code> (see <code><a href="build_corr_priors.html">build_corr_priors()</a></code>).</p>
     </div>
 

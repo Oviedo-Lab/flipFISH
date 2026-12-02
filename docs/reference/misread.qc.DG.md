@@ -5,8 +5,8 @@
 observed barcode counts via a Markov Chain Monte Carlo with Simulated
 Annealing (MCMCSA) search over bit-flip rates and bit-flip correlations.
 The random-walk and annealing schedules use a two-phase
-FR_search-then-burn-in design, stochastic bit/pair pruning, and burn-in
-mean-rate enforcement.
+flip-rate-search-then-burn-in design, stochastic bit/pair pruning, and
+burn-in mean-rate enforcement.
 
 ## Usage
 
@@ -66,7 +66,7 @@ misread.qc.DG(
   `fliprate_priors` with tiered correlations (`sdcorr_pairs`) via
   [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md).
   Default `NULL` leaves `sdcorr_pairs` empty (no correlation structure).
-  Tiered values for use with `bit_org` structure is set via entries
+  Tiered values for use with `bit_org` structure are set via entries
   `sd_round`, `sd_channel`, and `sd_other` in `fliprate_priors` (see the
   "Flip-rate priors" section below).
 
@@ -107,53 +107,52 @@ misread.qc.DG(
 
 - burnin:
 
-  Number of burn-in steps before resampling begins, default
+  Number of burn-in steps before resampling begins. Default
   `resamples/2`.
 
 - FR_search:
 
   Number of initial steps used to search for a reasonable overall (mean)
-  flip rate before burn-in, default `resamples/2`.
+  flip rate before burn-in. Default `resamples/2`.
 
 - max_calls_per_step:
 
   Cap on proposal attempts within a single step before it is
   force-accepted regardless of the simulated-annealing acceptance rule,
   bounding how long any one step (and so the whole walk) can run.
-  Default 0 (unlimited, i.e. no change from prior behavior) – see
-  `N_cells`'s own note on acceptance-rate collapse for why a step can
-  otherwise need many proposals to advance. Intended as a safety valve
-  for development/test use (small codebooks, small `N_cells`) rather
-  than for routine production fits, where an unbounded search is
-  normally preferable to a silently truncated one.
+  Default 0 (unlimited – see `N_cells`'s own note on acceptance-rate
+  collapse for why a step can otherwise need many proposals to advance.
+  Intended as a safety valve for development/test use (small codebooks,
+  small `N_cells`) rather than for routine production fits, where an
+  unbounded search is normally preferable to a silently truncated one.
 
 - max_step_size:
 
-  Size of the largest per-step Gaussian proposal in the random walk,
-  default 0.2.
+  Size of the largest per-step Gaussian proposal in the random walk.
+  Default 0.2.
 
 - min_step_size_divider:
 
   Step size is scaled down linearly to
-  `max_step_size/min_step_size_divider` over burn-in, default 10.
+  `max_step_size/min_step_size_divider` over burn-in. Default 10.
 
 - max_temperature:
 
-  Simulated-annealing temperature at the start of the walk, default 0.2.
+  Simulated-annealing temperature at the start of the walk. Default 0.2.
 
 - min_temperature_scale:
 
   Temperature is scaled down linearly to
   `max_temperature/(min_step_size_divider/min_temperature_scale)` over
-  burn-in, default 0.5.
+  burn-in. Default 0.5.
 
 - n_tracker_updates:
 
-  Number of progress updates to print over the full walk, default 100.
+  Number of progress updates to print over the full walk. Default 100.
 
 - N_cells:
 
-  Number of cells to simulate at each step, default 1000. Lowering this
+  Number of cells to simulate at each step. Default 1000. Lowering this
   trades simulation accuracy for speed – useful for quick/development
   runs. Caution: too small a value (a few dozen, on a codebook with many
   bits) can make the MCMCSA walk itself pathologically slow rather than
@@ -192,7 +191,7 @@ misread.qc.DG(
   Integer seed for the walk's random draws (proposals, stochastic
   bit/pair pruning, acceptance, and the per-step dichotomized-Gaussian
   spot simulation), via a dedicated `boost::random::mt19937` generator
-  on the C++ side. Default a fixed constant, so a single call is
+  on the C++ side. Default is a fixed constant, so a single call is
   reproducible by default without needing
   [`set.seed()`](https://rdrr.io/r/base/Random.html). Note this is
   unrelated to R's own RNG: calling
@@ -275,42 +274,42 @@ structured prior list on flip rates and bit-flip correlations (mirrors
 the C++ `FlipRatePriors` struct, plus possibly additional terms to
 construct `sdcorr_pairs` from `bit_org`), with elements:
 
-- `expected10`: Expected rate at which 1 bits flip to 0s, default 0.01.
+- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.01.
 
-- `expected01`: Expected rate at which 0 bits flip to 1s, default 0.05.
+- `expected01`: Expected rate at which 0 bits flip to 1s. Default 0.05.
 
-- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate, default 0.1.
+- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.
 
-- `sd01`: sd of the 0-to-1 flip rate, default 0.2.
+- `sd01`: sd of the 0-to-1 flip rate. Default 0.2.
 
 - `expectedcorr`: Expected baseline flip-correlation between bits,
-  before considering channels and rounds, default 0.0.
+  before considering channels and rounds. Default 0.0.
 
 - `sdcorr`: sd of flip-correlation between bits, before considering
-  channels and rounds, default 0.2.
+  channels and rounds. Default 0.2.
 
-- `round_corr_sd`: sd fed into each round's own local correlation draw,
-  default 0.2.
+- `round_corr_sd`: sd fed into each round's own local correlation draw.
+  Default 0.2.
 
 - `channel_rho`: Equicorrelation value shared by every pair within a
   channel, before w_channel scaling (must be \>= -1/(m-1) for the
-  smallest channel group of size m), default 0.5.
+  smallest channel group of size m). Default 0.5.
 
 - `w_round`: Fraction of each bit's variance attributed to round
-  membership (0 disables the round tier), default 0.7.
+  membership (0 disables the round tier). Default 0.7.
 
 - `w_channel`: Fraction attributed to channel membership (0 disables the
-  channel tier); w_round + w_channel must be \<= 1, default 0.1.
+  channel tier); w_round + w_channel must be \<= 1. Default 0.1.
 
 - `sd_round`: For use with bit_org; Prior sd for bit pairs sharing an
-  imaging round (tier 1, widest/most permissive), default 0.2 (matches
+  imaging round (tier 1, widest/most permissive). Default 0.2 (matches
   the package's prior `sdcorr` default).
 
 - `sd_channel`: For use with bit_org; Prior sd for bit pairs sharing a
-  color channel but not a round (tier 2), default 0.1.
+  color channel but not a round (tier 2). Default 0.1.
 
 - `sd_other`: For use with bit_org; Prior sd for all remaining bit pairs
-  (tier 3, pinned near `expectedcorr`), default 0.01.
+  (tier 3, pinned near `expectedcorr`). Default 0.01.
 
 Any element omitted from the supplied list falls back to its default.
 These values are used as the Gaussian prior-penalty term (when

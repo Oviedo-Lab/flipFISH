@@ -3,9 +3,11 @@
 
 # flipFISH: An R package for barcode-decoding quality control in FISH-based spatial transcriptomics
 
-Michael Barkasi
+Michael Barkasi, principal developer and final author
 
-November 30, 2026 (v1.0)
+Claude, initial prose drafting, software cleanup and testing
+
+December 01, 2026 (v1.0)
 
 ## Introduction
 
@@ -48,7 +50,7 @@ A third function, <span class="function">sim.benchmark</span>, checks how well t
 
 ## Quick start
 
-The package ships with a 28-bit MERFISH codebook (721 genes and 98 blanks) and summary statistics from five runs on mouse auditory cortex. The following code estimates PPV for every gene barcode in the first run:
+The package ships with a 28-bit MERFISH codebook (721 genes and 98 blanks) and summary statistics from five MERFISH runs on mouse brain slices. The following code estimates PPV for every gene barcode in the first run:
 
 ``` r
 # Load flipFISH
@@ -61,10 +63,10 @@ codebook <- read.csv(
 )
 rownames(codebook) <- gsub("-", ".", rownames(codebook))
 
-# Load demo summary statistics: one row per barcode, with columns
+# Load demo summary statistics: one row per barcode, with columns:
 #   "rates" (mean count per cell), "variance" (across cells), and "counts" (total)
 summary_stats <- read.csv(
-  system.file("extdata", "summary_stats_ACx_all_mice.csv", package = "flipFISH"),
+  system.file("extdata", "summary_stats_all_mice.csv", package = "flipFISH"),
   row.names = 1
 )
 STdata <- summary_stats[summary_stats$mouse == 1, ]
@@ -74,7 +76,7 @@ STdata <- STdata[, c("rates", "variance", "counts")]
 # Estimate flip rates and PPV
 qc <- misread.qc(
   STdata, codebook,
-  maxHam  = 1,                                             # decoder corrects single-bit errors
+  maxHam  = 1, # these runs were decoded with single-bit error correction
   weights = list(blank = 10, prior = 0.5, dispersion = 0.5)
 )
 

@@ -20,10 +20,10 @@ barcodes are a series of 1s and 0s, 1 if the spot fluoresced in a given
 round, 0 if not. Which probes are used and their order are, of course,
 not haphazard. Probes are selected so that mRNA molecules from genes of
 interest will exhibit a known barcode. These barcodes are stored in a
-*codebook*, i.e., a matrix with columns as bits (1 or 0), rows as gene
-identities, and entries the value 1 or 0 according to whether an mRNA
-molecule of the gene represented by the row is expected to fluoresce in
-the hybridization round represented by the column.
+*codebook*, i.e., a matrix with columns as bits, rows as gene
+identities, and entries the bit values 1 or 0 according to whether an
+mRNA molecule of the gene represented by the row is expected to
+fluoresce in the hybridization round represented by the column.
 
 As the above image might suggest, reading bits correctly is nontrivial:
 background luminescence, scattered light, variation in probe luminance,
@@ -69,7 +69,7 @@ barcode b:
   before any error correction.
 - The *corrected count* k_c(b) is the number of spots labelled b after
   error correction, i.e., those read as exactly b plus those read as
-  something else and corrected to b. This is the count reported by
+  something else and corrected to b. This is the count often reported by
   MERFISH preprocessing software.
 - The *hit count* k_h(b) is the number of spots labelled b after error
   correction which are, in fact, of the gene species encoded by b.
@@ -91,14 +91,14 @@ overview of using flipFISH to calculate PPV.
 
 ## What flipFISH needs
 
-flipFISH needs two things from a MERFISH run: the codebook, and three
-summary statistics for each barcode in it. It does not need the images,
-the spot table, or the cell-by-gene count matrix. It does need the run
-to have included *blank* barcodes, i.e., barcodes in the codebook which
-were assigned to no gene. As no molecule can truly have a blank barcode,
-every spot decoded as a blank is a misread, and it’s the pattern of
-counts across the blanks that carries most of the information about
-bit-flip rates.
+flipFISH needs two things from a MERFISH run: (1) the codebook, and (2)
+summary statistics (three total) for each barcode in it. It does not
+need the images, the spot table, or the cell-by-gene count matrix. It
+does need the run to have included *blank* barcodes, i.e., barcodes in
+the codebook which were assigned to no gene. As no molecule can truly
+have a blank barcode, every spot decoded as a blank is a misread, and
+it’s the pattern of counts across the blanks that carries most of the
+information about bit-flip rates.
 
 ### The codebook
 
@@ -242,14 +242,16 @@ print(summary_stats_from_data(toy_counts))
 
 The package ships with summary statistics computed this way from five
 MERFISH runs, one per mouse, each on a horizontal brain slice from a
-mouse eighteen days old or younger. Only cells in the primary auditory
-cortex are included.
+mouse eighteen days old or younger. The statistics are computed over all
+the cells in each slice, which gives the fit as many spots as possible
+to work with. The more spots there are, the less the counts (the blank
+counts especially) are blurred by sampling noise.
 
 ``` r
 
 file_path <- system.file(
   "extdata",
-  "summary_stats_ACx_all_mice.csv",
+  "summary_stats_all_mice.csv",
   package = "flipFISH"
 )
 summary_stats_data <- read.csv(file_path, row.names = 1)
@@ -257,13 +259,13 @@ print(head(summary_stats_data))
 ```
 
 ``` scroll-output
-##              gene mouse      rates   variance counts
-## Nxph1       Nxph1     1 0.31423928 0.64422426   1547
-## Syt10       Syt10     1 0.33719277 0.59737099   1660
-## Ubl7         Ubl7     1 0.85882592 1.09688826   4228
-## Fndc7       Fndc7     1 0.10115783 0.10882231    498
-## Blank.81 Blank.81     1 0.04590697 0.04705913    226
-## Ccdc162   Ccdc162     1 0.17204956 0.20464730    847
+##              gene mouse     rates   variance counts
+## Nxph1       Nxph1     1 0.2423009 0.57341663  66019
+## Syt10       Syt10     1 0.4382182 1.95952796 119400
+## Ubl7         Ubl7     1 0.7025842 0.88027354 191431
+## Fndc7       Fndc7     1 0.0496684 0.05306658  13533
+## Blank.81 Blank.81     1 0.0272143 0.02841898   7415
+## Ccdc162   Ccdc162     1 0.0995827 0.19105878  27133
 ```
 
 We’ll work with the first mouse. flipFISH expects the barcode names to
@@ -272,15 +274,15 @@ column and keep only the three columns needed:
 
 ``` r
 
-STdata <- summary_stats_data[summary_stats_data$mouse == 1, ]
+STdata           <- summary_stats_data[summary_stats_data$mouse == 1, ]
 rownames(STdata) <- STdata$gene
-STdata <- STdata[, c("rates", "variance", "counts")]
+STdata           <- STdata[, c("rates", "variance", "counts")]
 cat("Cells (approx.):", round(median(STdata$counts / STdata$rates)), "\nTotal spots:    ", sum(STdata$counts))
 ```
 
 ``` scroll-output
-## Cells (approx.): 4923 
-## Total spots:     6025863
+## Cells (approx.): 272467 
+## Total spots:     224550557
 ```
 
 Every row name in the summary statistics must appear among the row names
@@ -312,7 +314,9 @@ cat("Names matching after: ", sum(rownames(STdata) %in% rownames(codebook)), "of
 
 Before fitting anything, it’s worth looking at the problem. Here are the
 observed counts of all 819 barcodes, sorted from largest to smallest,
-with blanks in red:
+with blanks in red. As the blanks are hard to pick out along the curve,
+each is also marked with a tick at the bottom of the plot, and a dashed
+line marks the most numerous of them:
 
 ``` r
 
@@ -323,10 +327,19 @@ raw_df <- data.frame(
 )
 raw_df      <- raw_df[order(raw_df$count, decreasing = TRUE), ]
 raw_df$rank <- seq_len(nrow(raw_df))
+genes_df    <- raw_df[raw_df$type == "Gene", ]
+blanks_df   <- raw_df[raw_df$type == "Blank", ]
 ggplot(raw_df, aes(x = rank, y = count, color = type)) +
-  geom_point(size = 1) +
+  geom_point(data = genes_df, size = 0.8, alpha = 0.5) +
+  geom_point(data = blanks_df, size = 1.6) +                          # blanks drawn last, on top of the genes
+  geom_rug(data = blanks_df, sides = "b", show.legend = FALSE) +      # a tick for each blank
+  geom_vline(xintercept = min(blanks_df$rank), linetype = "dashed") + # the most numerous blank
+  annotate(
+    "text", label = "Most numerous blank",
+    x = min(blanks_df$rank) + 8, y = max(raw_df$count), hjust = 0, vjust = 1, size = 3.5
+  ) +
   scale_y_log10() +
-  scale_color_manual(values = c("Gene" = "skyblue4", "Blank" = "red3")) +
+  scale_color_manual(values = c("Gene" = "skyblue3", "Blank" = "red3")) +
   labs(
     title = "Observed counts, mouse 1",
     x     = "Barcodes sorted by count",
@@ -343,10 +356,10 @@ ggplot(raw_df, aes(x = rank, y = count, color = type)) +
 ![](tutorial_basic_files/figure-html/plot_raw_counts-1.png)
 
 Not one of these blank spots is real, and yet the most numerous blank
-has a count of 2,160, which is higher than the count of 391 of the 721
+has a count of 66,270, which is higher than the count of 346 of the 721
 genes. A common form of quality control is to trust a gene’s count only
 if it exceeds that of the most numerous blank. Here that would mean
-discarding 54% of the panel. The question flipFISH is built to answer is
+discarding 48% of the panel. The question flipFISH is built to answer is
 whether that’s necessary: a gene with a low count might still be decoded
 with high precision, and a gene with a high count might not be.
 
@@ -361,8 +374,14 @@ b if what was read is within maxHam bit flips of b and of no other
 barcode in the codebook. A spot read as something within maxHam flips of
 no barcode, or of more than one, is thrown out as undecodable.
 
-The decoders used with MERFISH correct single-bit errors, so for MERFISH
-data the right setting is:
+The answer depends on the software used to decode the run, and on how it
+was configured, so it’s worth checking for your own data. The runs used
+here were decoded with [MERlin](https://github.com/emanuega/MERlin) at
+its default settings, which amount to correcting single-bit errors only.
+(MERlin measures the distance between a spot and a barcode in normalized
+pixel intensities, not in bit flips, but for a codebook like this one
+its default threshold works out to a single flip.) So the right setting
+for this demo is:
 
 ``` r
 
@@ -372,10 +391,11 @@ max_correctable_Hamming_distance <- 1
 If maxHam is left unspecified, flipFISH defaults to one less than the
 smallest Hamming distance between any two barcodes in the codebook,
 which is the most aggressive error correction a codebook can support
-(here, three). That default describes a hypothetical decoder, not the
-one that produced MERFISH counts, and it makes for much slower fits, as
-the number of misreads which could be corrected to each barcode grows
-quickly with maxHam.
+(here, three). That default is a guess, and need not match the decoder
+which produced your counts. It does not match the one which produced the
+counts used here. It also makes for much slower fits, as the number of
+misreads which could be corrected to each barcode grows quickly with
+maxHam. If you know what your decoder corrects, set maxHam to match.
 
 ### Fitting the model
 
@@ -383,10 +403,11 @@ The main function of the package is misread.qc. It searches for the
 bit-flip rates and bit-flip correlations under which the corrected
 counts expected for each barcode best match the corrected counts
 observed, where “best” means least mean squared log error (msle). There
-are a lot of these parameters: a 1\rightarrow 0 and a 0\rightarrow 1
-flip rate for each of the 28 bits, plus two correlations (one for when
-the first bit of the pair is truly 1, one for when it’s truly 0) for
-each of the 378 pairs of bits, for 1{,}568 in all.
+are a lot of these parameters for the large codebook used in this demo:
+a 1\rightarrow 0 and a 0\rightarrow 1 flip rate for each of the 28 bits,
+plus two correlations (one for when the first bit of the pair is truly
+1, one for when it’s truly 0) for each of the 378 pairs of bits, for
+1{,}568 in all.
 
 ``` r
 
@@ -401,7 +422,7 @@ qc <- misread.qc(
 
 ``` scroll-output
 ## 
-## Running misread QC with L-BFGS (nlopt)
+## Running misread QC with L-BFGS (NLopt)
 ## Max evaluations: 500
 ## n_forks not specified, defaulting to 12
 ## Number of forks to use: 12
@@ -415,18 +436,16 @@ qc <- misread.qc(
 ## Correction table inverted.
 ## 
 ## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1
-##   eval 1, msle: 3.99444
-##   eval 10, msle: 0.365863
-##   eval 20, msle: 0.252631
-##   eval 30, msle: 0.110642
-##   eval 40, msle: 0.0968292
-##   eval 50, msle: 0.0950813
-##   eval 60, msle: 0.0944565
-##   eval 70, msle: 0.0944143
-##   eval 80, msle: 0.094404
-##   eval 90, msle: 0.0944035
-##   eval 100, msle: 0.0944035
-##   L-BFGS finished (result code 3), final msle: 0.0944035
+##   eval 1, msle: 3.68294
+##   eval 10, msle: 0.344907
+##   eval 20, msle: 0.195793
+##   eval 40, msle: 0.0863936
+##   eval 50, msle: 0.0834338
+##   eval 60, msle: 0.0813751
+##   eval 70, msle: 0.0813155
+##   eval 80, msle: 0.0813051
+##   eval 90, msle: 0.0813048
+##   L-BFGS finished (result code 3), final msle: 0.0813048
 ## 
 ## Building summary tables
 ```
@@ -453,13 +472,12 @@ A few arguments deserve comment:
   which explains why they’re needed and tests whether they help. All
   penalties are off by default.
 - n_forks sets how many processes the computation is spread over. We
-  left it unspecified, so (as the report shows) it defaulted to half the
-  cores on the machine. Forking is not available on Windows, where this
-  is always 1.
+  left it unspecified, so it defaulted to half the cores on the machine.
+  Forking is not available on Windows, where this is always 1.
 - max_flips caps how many simultaneous bit flips the model bothers to
   consider when working out where the spots decoded as a barcode came
   from. The default of 6 is a good trade-off for a codebook like this
-  one; smaller values run faster but ignore some misreads.
+  one; smaller values run faster but ignore more misreads.
 - verbose can be set to FALSE to silence the report.
 
 ### What comes back
@@ -484,13 +502,13 @@ print(head(qc$erctc_plus))
 ```
 
 ``` scroll-output
-##              erc       ecc       ehc        CR       PPV PPV_lower PPV_upper
-## Sparcl1 23256.83 119712.62 119526.58 0.1942722 0.9984459 0.9839998         1
-## Mbp     19470.78 101408.75 101298.38 0.1920029 0.9989116 0.9867413         1
-## Dlgap3  24523.70 120742.80 120624.23 0.2031070 0.9990180 0.9896936         1
-## Ptprs   23812.26 114858.32 114417.08 0.2073185 0.9961584 0.9765632         1
-## Camk2a  22629.54 108899.46 108344.62 0.2078021 0.9949050 0.9568900         1
-## Grin1   16797.34  83441.79  83203.42 0.2013061 0.9971433 0.9751239         1
+##               erc      ecc      ehc        CR       PPV PPV_lower PPV_upper
+## Mbp     2439015.3 12444894 12442368 0.1959852 0.9997970 0.9974244         1
+## Sparcl1 1186624.5  6011747  6006648 0.1973843 0.9991518 0.9917132         1
+## Ptprs    854255.8  4095978  4080775 0.2085597 0.9962883 0.9776291         1
+## Dlgap3   574457.0  2817185  2813272 0.2039117 0.9986109 0.9874866         1
+## Grin1    606465.0  2928979  2919280 0.2070568 0.9966887 0.9681245         1
+## Cyfip2   572342.9  2769086  2758604 0.2066902 0.9962148 0.9731596         1
 ```
 
 The first three columns are the *expected* read count (erc), corrected
@@ -533,19 +551,22 @@ plot_counts(qc) +
 
 For the genes, expected and observed counts should track each other
 closely, and they do. That part comes nearly for free, as the model
-takes each gene’s true count from its observed count. (Where a light
-point sits visibly above its dark one, most often among the least
-numerous genes, the model expects a good share of that barcode’s count
-to be misreads of other genes on top of its own spots.) The blanks are
-the real test. The true count of every blank is zero, so the only way
-for the model to put counts on the blanks is through misreads of genes,
-and the only way for it to put the *right* count on each individual
-blank is to have the flip rates about right. Here the model captures
-both the overall level of the blank counts and much of the variation
-between blanks (the correlation between expected and observed log counts
-is 0.93 among the blanks alone, and 0.984 over all barcodes). A fit in
-which the light and dark blank points formed two separate bands would
-not be worth interpreting.
+takes each gene’s true count to be its observed count, scaled up by a
+single factor (the same for every gene) to allow for the spots lost in
+decoding, as the [next
+tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.html#expected-counts)
+explains. (Where a light point sits visibly above its dark one, most
+often among the least numerous genes, the model expects a good share of
+that barcode’s count to be misreads of other genes on top of its own
+spots.) The blanks are the real test. The true count of every blank is
+zero, so the only way for the model to put counts on the blanks is
+through misreads of genes, and the only way for it to put the *right*
+count on each individual blank is to have the flip rates about right.
+Here the model captures both the overall level of the blank counts and
+much of the variation between blanks (the correlation between expected
+and observed log counts is 0.93 among the blanks alone, and 0.987 over
+all barcodes). A fit in which the light and dark blank points formed two
+separate bands would not be worth interpreting.
 
 ### Flip rates
 
@@ -580,8 +601,8 @@ cat(
 ```
 
 ``` scroll-output
-## Mean 1>0 flip rate: 0.068 
-## Mean 0>1 flip rate: 0.125
+## Mean 1>0 flip rate: 0.058 
+## Mean 0>1 flip rate: 0.126
 ```
 
 It’s important to understand what these numbers are. They are the flip
@@ -616,16 +637,23 @@ plot_PPV(qc) +
 The dashed red line marks a cutoff for acceptable precision, by default
 0.8 and adjustable through the argument min_PPV. Barcodes are colored
 blue if their entire confidence interval sits above the cutoff. In this
-run, 316 of the 721 genes have an estimated PPV above 0.8, and 77 have a
+run, 378 of the 721 genes have an estimated PPV above 0.8, and 97 have a
 confidence interval entirely above it.
 
 A word on those intervals, which are wide. They are computed by the
 delta method: the uncertainty in the fitted parameters is approximated
 from the curvature of the objective function at the optimum and then
-propagated through to PPV. With more parameters than barcodes, much of
-the parameter space is not constrained by the data at all, and flipFISH
-errs deliberately on the side of caution in the directions which are. In
-[simulations where the true PPV is
+propagated through to PPV. With more parameters than barcodes, there are
+many combinations of parameters about which the counts say nothing, or
+next to nothing: the parameters can be changed together, in the right
+proportions, with little or no change in the expected count of any
+barcode. These combinations (or “directions” in parameter space) are
+left out of the calculation. For the remaining directions, the ones
+which the counts do constrain, flipFISH errs on the side of caution,
+assuming more uncertainty in the fitted parameters than the textbook
+formula would. (The [benchmarking
+tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html#are-the-confidence-intervals-trustworthy)
+explains how.) In [simulations where the true PPV is
 known](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.md),
 the intervals contain the truth essentially every time and are several
 times wider than they would need to be to do so 95% of the time. So they
@@ -654,21 +682,21 @@ print(head(gene_results[order(gene_results$PPV), ], 10))
 ```
 
 ``` scroll-output
-##        count    CR   PPV PPV_lower PPV_upper
-## Sulf1    123 0.074 0.314         0         1
-## Otx2     199 0.077 0.329         0         1
-## Atp11c   143 0.075 0.336         0         1
-## Kcnt2    439 0.088 0.340         0         1
-## Fgf8     293 0.085 0.354         0         1
-## Scn11a   215 0.086 0.358         0         1
-## Prokr2   232 0.088 0.365         0         1
-## Igfals   308 0.086 0.367         0         1
-## Ncmap    413 0.095 0.368         0         1
-## Olah     194 0.086 0.373         0         1
+##         count    CR   PPV PPV_lower PPV_upper
+## Sulf1    4996 0.079 0.334         0         1
+## Kcnt2   12029 0.085 0.342         0         1
+## Atp11c   5661 0.083 0.353         0         1
+## Olah     7245 0.086 0.385         0         1
+## Gtf3c2   9481 0.086 0.386         0         1
+## Chrna9   6229 0.085 0.390         0         1
+## Igfals  10115 0.090 0.393         0         1
+## Nps      7625 0.091 0.394         0         1
+## Kcnk4    5193 0.086 0.395         0         1
+## Slc17a1 25533 0.095 0.399         0         1
 ```
 
 How do these estimates compare with the usual quality control by count
-cutoff? Recall that the most numerous blank had a higher count than 391
+cutoff? Recall that the most numerous blank had a higher count than 346
 of the genes. Let’s cross-tabulate the two criteria, i.e., whether a
 gene’s count exceeds that of the most numerous blank and whether its
 estimated PPV exceeds 0.8:
@@ -685,13 +713,13 @@ print(table(
 ``` scroll-output
 ##                      PPV above 0.8
 ## Count above max blank FALSE TRUE
-##                 FALSE   364   27
-##                 TRUE     41  289
+##                 FALSE   318   28
+##                 TRUE     25  350
 ```
 
-The two criteria disagree in both directions. Of the 391 genes which the
-count cutoff would discard, 27 have an estimated PPV above 0.8. And of
-the 330 genes which the count cutoff would keep, 41 have an estimated
+The two criteria disagree in both directions. Of the 346 genes which the
+count cutoff would discard, 28 have an estimated PPV above 0.8. And of
+the 375 genes which the count cutoff would keep, 25 have an estimated
 PPV at or below 0.8. The reason is visible if PPV is plotted against
 count:
 
@@ -730,14 +758,14 @@ capture that; a per-barcode estimate of PPV can.
 
 ## Adding what you know about the experiment
 
-The bits of a MERFISH barcode are not imaged one at a time. On the
-MERSCOPE, each round of imaging reads three bits, one in each of three
-color channels. Bits which share an imaging round, or share a color
-channel, are natural candidates for correlated flips, while bits which
-share neither are not. If this organization is known, it can be given to
-misread.qc through the argument bit_org, a data frame with one row per
-bit and columns imagingRound and color. The package ships with this
-table for the demo codebook:
+The bits of a MERFISH barcode need not be imaged one at a time. In the
+runs used here, each round of imaging read up to three bits, one in each
+of three color channels. Bits which share an imaging round, or share a
+color channel, are natural candidates for correlated flips, while bits
+which share neither are not. If this organization is known, it can be
+given to misread.qc through the argument bit_org, a data frame with one
+row per bit and columns imagingRound and color. The package ships with
+this table for the demo codebook:
 
 ``` r
 
@@ -840,7 +868,7 @@ cat("Correlation between the two sets of estimates:", round(cor(ppv_compare$unif
 ```
 
 The two sets of estimates are nearly identical, with a mean absolute
-difference of 0.004. This is typical, and reassuring: estimates of PPV
+difference of 0.003. This is typical, and reassuring: estimates of PPV
 are driven mostly by the flip rates, which the data pin down well, and
 much less by the bit-flip correlations, which they do not. The
 [benchmarking

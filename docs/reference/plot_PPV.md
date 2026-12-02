@@ -25,7 +25,7 @@ plot_PPV(qc, min_PPV = 0.8)
 
 - min_PPV:
 
-  Numeric, PPV cutoff for "good" barcodes, defaults to 0.8.
+  Numeric, PPV cutoff for "good" barcodes. Default 0.8.
 
 ## Value
 

@@ -76,8 +76,9 @@
   <main id="main" class="col-md-9"><div class="section level1">
 <div class="page-header"><h1 id="flipfish-an-r-package-for-barcode-decoding-quality-control-in-fish-based-spatial-transcriptomics">flipFISH: An R package for barcode-decoding quality control in FISH-based spatial transcriptomics<a class="anchor" aria-label="anchor" href="#flipfish-an-r-package-for-barcode-decoding-quality-control-in-fish-based-spatial-transcriptomics"></a>
 </h1></div>
-<p>Michael Barkasi</p>
-<p>November 30, 2026 (v1.0)</p>
+<p>Michael Barkasi, principal developer and final author</p>
+<p>Claude, initial prose drafting, software cleanup and testing</p>
+<p>December 01, 2026 (v1.0)</p>
 <div class="section level2">
 <h2 id="introduction">Introduction<a class="anchor" aria-label="anchor" href="#introduction"></a>
 </h2>
@@ -108,7 +109,7 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
-<p>The package ships with a 28-bit MERFISH codebook (721 genes and 98 blanks) and summary statistics from five runs on mouse auditory cortex. The following code estimates PPV for every gene barcode in the first run:</p>
+<p>The package ships with a 28-bit MERFISH codebook (721 genes and 98 blanks) and summary statistics from five MERFISH runs on mouse brain slices. The following code estimates PPV for every gene barcode in the first run:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Load flipFISH</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://oviedolab.org/flipFISH/">flipFISH</a></span><span class="op">)</span></span>
@@ -120,10 +121,10 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">gsub</a></span><span class="op">(</span><span class="st">"-"</span>, <span class="st">"."</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># Load demo summary statistics: one row per barcode, with columns</span></span>
+<span><span class="co"># Load demo summary statistics: one row per barcode, with columns:</span></span>
 <span><span class="co">#   "rates" (mean count per cell), "variance" (across cells), and "counts" (total)</span></span>
 <span><span class="va">summary_stats</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"summary_stats_ACx_all_mice.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"summary_stats_all_mice.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span>,</span>
 <span>  row.names <span class="op">=</span> <span class="fl">1</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="va">summary_stats</span><span class="op">[</span><span class="va">summary_stats</span><span class="op">$</span><span class="va">mouse</span> <span class="op">==</span> <span class="fl">1</span>, <span class="op">]</span></span>
@@ -133,7 +134,7 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 <span><span class="co"># Estimate flip rates and PPV</span></span>
 <span><span class="va">qc</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
 <span>  <span class="va">STdata</span>, <span class="va">codebook</span>,</span>
-<span>  maxHam  <span class="op">=</span> <span class="fl">1</span>,                                             <span class="co"># decoder corrects single-bit errors</span></span>
+<span>  maxHam  <span class="op">=</span> <span class="fl">1</span>, <span class="co"># these runs were decoded with single-bit error correction</span></span>
 <span>  weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>

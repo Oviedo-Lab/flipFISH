@@ -9,7 +9,7 @@ plot_PPV(qc, min_PPV = 0.8)
 \arguments{
 \item{qc}{List, results from the \code{misread.qc} or \code{misread.qc.DG} function.}
 
-\item{min_PPV}{Numeric, PPV cutoff for "good" barcodes, defaults to 0.8.}
+\item{min_PPV}{Numeric, PPV cutoff for "good" barcodes. Default 0.8.}
 }
 \value{
 ggplot object showing estimated PPV, with its 95\% confidence interval, for each gene barcode with cutoff.

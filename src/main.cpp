@@ -2927,7 +2927,7 @@ List test_fr_recovery(
       }
      
       // Run mQC to recover flip rates
-      ff_out() << "\nRunning misread QC with L-BFGS (nlopt) to recover flip rates...\n" << std::endl;
+      ff_out() << "\nRunning misread QC with L-BFGS (NLopt) to recover flip rates...\n" << std::endl;
       // Forward the raw weights list as-is: mQC()'s own pack_weights() unpacks blank/prior/
       // dispersion/erc from it directly, and (since this List never carries a "feasibility" key --
       // sim.benchmark() doesn't expose one) falls back to its own default there, same as before.
