@@ -80,7 +80,7 @@ A list giving: \itemize{
 }
 }
 \description{
-\code{misread.qc.DG()} implements correlated-Gaussian-noise spot simulations ("dichotomized Gaussians"), decoded and compared against \code{STdata}'s observed barcode counts via a Markov Chain Monte Carlo with Simulated Annealing (MCMCSA) search over bit-flip rates and bit-flip correlations. The random-walk and annealing schedules use a two-phase flip-rate-search-then-burn-in design, stochastic bit/pair pruning, and burn-in mean-rate enforcement.
+\code{misread.qc.DG()} implements correlated-Gaussian-noise spot simulations ("dichotomized Gaussians"), decoded and compared against \code{STdata}'s observed barcode counts via a Markov Chain Monte Carlo with Simulated Annealing (MCMCSA) search over bit-flip rates and bit-flip correlations. The random-walk and annealing schedules use a two-phase flip-rate-search-then-burn-in design, stochastic bit/pair pruning, and burn-in mean-rate enforcement. True counts under this method are always scaled: each gene's true rate is its observed rate divided by the proportion of spots expected to survive decoding at the current flip rates, the same proportion for every gene. There is no counterpart here of \code{misread.qc()}'s \code{fitted_true_counts}.
 }
 \section{Flip-rate priors}{
 

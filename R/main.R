@@ -62,6 +62,17 @@ check_data <- function(
     req_cols <- c("rates", "variance", "counts")
     if (is.null(colnames(STdata)))                   stop("STdata must have named columns.")
     if (!all(req_cols %in% colnames(STdata)))        stop("STdata must have columns 'rates', 'variance', and 'counts'.")
+    # ... and their values: finite and non-negative (a count of zero is fine; a missing or negative one is not)
+    num_cols <- intersect(c(req_cols, "counts_uncorrected"), colnames(STdata))
+    for (col in num_cols) {
+      vals <- STdata[, col]
+      if (!is.numeric(vals))                         stop(paste0("STdata column '", col, "' must be numeric."))
+      bad  <- !is.finite(vals) | vals < 0
+      if (any(bad)) stop(paste0(
+        "STdata column '", col, "' has missing, non-finite, or negative values for: ",
+        paste(utils::head(rownames(STdata)[bad], 5), collapse = ", "), if (sum(bad) > 5) ", ..." else "", "."
+      ))
+    }
    
     # Check and set maxHam (max correctable Hamming distance)
     codebook_distances <- unique_Hamming_cb(as.matrix(codebook))
@@ -204,6 +215,8 @@ build_corr_priors <- function(
 #'   \item \strong{Hit Count}: The number of spots labelled \emph{b} after error correction which are in fact \emph{b}, i.e., the number of reads error-corrected to \emph{b} which are correct, aka a "hit". 
 #' }
 #' The "best fit" is defined as least mean squared log error (msle) computed by comparing the analytically implied expected corrected counts to the observed corrected counts included in \code{STdata}. If \code{counts_uncorrected} are included in \code{STdata} and \code{weights$erc} > 0, then the msle is computed for the read count as well and combined with the corrected-count msle, weighted by \code{weights$erc}. Counts (corrected and read) for blank barcodes can be upweighted via \code{weights$blank}. Penalty terms based on flip rate priors (expected value for flip rates, expected values and dispersion for bit-flip correlations) and bit-flip correlation feasibility can be added by setting non-zero values for \code{weights$prior}, \code{weights$dispersion}, and \code{weights$feasibility}. For each barcode, the expected "confidence ratio" (CR) and expected positive predictive value (PPV) are computed, from these implied count values. The CR is a quality control metric proposed by the original developers of MERFISH (e.g., see DOI 10.1016/bs.mie.2016.03.020) defined per barcode as the read count over the corrected count, while PPV is defined as the hit count over the corrected count. That is, PPV tells us, for each barcode \emph{b}, the expected percentage of spots decoded as \emph{b} which are in fact \emph{b}. 
+#' 
+#' The expected counts depend on the true count of each barcode, i.e., on the number of its spots actually present before any are lost or gained through misreads. True counts are not observed. They are either \emph{scaled} from the observed counts once, before fitting (the default), or \emph{fitted} along with the flip rates (\code{fitted_true_counts = TRUE}); see the "True counts" section below.
 #'
 #' @param STdata Numeric matrix with rows as barcodes, columns labeled "rates", "variance", "counts", and optionally "counts_uncorrected". The "counts" column must provide the corrected count, the "counts_uncorrected" column can be used optionally to provide the read count. The column "rates" is assumed to hold the per-cell rates for counts, empirically estimated as corrected count over the number of cells. The "variance" column is assumed to hold the variance of the corrected count across cells. The matrix must have barcode names (e.g., gene or protein species) as row names, with blank species having "Blank" in their name.
 #' @param codebook Numeric matrix with barcodes as row names and bits as columns. All entries should be 1 or 0, depending on whether an mRNA molecule of the species represented by the row is expected to luminescence in the bit represented by the column. All row names from \code{STdata} must be included in the row names for \code{codebook}.
@@ -215,15 +228,22 @@ build_corr_priors <- function(
 #' @param n_restarts Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from \code{fliprate_priors}: the first restart always uses the same fixed seed (so a single run, the default, is reproducible across calls), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).
 #' @param maxHam Maximum Hamming distance for misreads to be corrected, default NULL sets it to one less than the minimum Hamming distance between codebook entries. This default value may or may not be too aggressive. There is a trade-off between missing spots of barcode \emph{b} misread as not \emph{b} (low \code{maxHam}) and correcting spots not of barcode \emph{b} as \emph{b} (high \code{maxHam}). Also, lower \code{maxHam} will run faster and use less memory than higher \code{maxHam}.
 #' @param fliprate_priors Structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}); see the "Flip-rate priors" section below for the full element list.
-#' @param weights List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.
+#' @param weights List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used; available with both scaled and fitted true counts); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.
+#' @param fitted_true_counts Logical; how the true count of each gene is handled (see the "True counts" section below). If \code{FALSE} (the default), true counts are \emph{scaled}: set once, before fitting, to the observed corrected count times a single factor shared by all genes. If \code{TRUE}, true counts are \emph{fitted}: solved for at every objective evaluation so that each gene's expected corrected count equals its observed corrected count, with a true count of zero for any gene whose observed count is already exceeded by the misreads expected from other genes. Blanks have a true count of zero either way.
 #' @param verbose Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.
 #' @param max_fs_bc Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty each time it's evaluated (per L-BFGS objective evaluation under this method; per MCMCSA step under the DG method, \code{misread.qc.DG()}), for speed on large codebooks. Ignored when \code{weights$feasibility} is 0. Default 40.
 #' @return A list giving:\itemize{
-#'    \item \code{STdata}: a dataframe giving the summary data used in the fit, one row per barcode (genes and blanks); gives the same values as the input \code{STdata}'s \code{rates}/\code{variance}/\code{counts}, just reshaped (species moved from row names into its own column).
+#'    \item \code{STdata}: a dataframe giving the summary data used in the fit, one row per barcode (genes and blanks); gives the same values as the input \code{STdata}'s \code{rates}/\code{variance}/\code{counts}, just reshaped (species moved from row names into its own column), plus a column \code{count_true} giving the true count of each barcode used in the fit (scaled or fitted, depending on \code{fitted_true_counts}; zero for blanks).
 #'    \item \code{fliprates}: a labeled vector giving the best-fit (L-BFGS optimum) flip rates and bit-flip correlations: one \code{rate10_bit}\emph{i}/\code{rate01_bit}\emph{i} entry per bit, and one \code{corr_}\emph{k} entry per bit pair.
-#'    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), giving the read, corrected, and hit counts (\code{erc}/\code{ecc}/\code{ehc}) and the \code{CR} and \code{PPV} values analytically implied by the conditional probability model at the fitted \code{fliprates}, plus a 95\% confidence interval on \code{PPV} (\code{PPV_lower} and \code{PPV_upper}) from a delta-method (Laplace) approximation. This approximation works by propagating uncertainty in the fitted flip-rate and correlation parameters through to PPV, via a Gauss-Newton information matrix truncated to its well-conditioned directions, rather than treating PPV as a simple binomial proportion. Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper".
+#'    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), giving the read, corrected, and hit counts (\code{erc}/\code{ecc}/\code{ehc}) and the \code{CR} and \code{PPV} values analytically implied by the conditional probability model at the fitted \code{fliprates}, plus a 95\% confidence interval on \code{PPV} (\code{PPV_lower} and \code{PPV_upper}) from a delta-method (Laplace) approximation. This approximation works by propagating uncertainty in the fitted flip-rate and correlation parameters through to PPV, via a Gauss-Newton information matrix truncated to its well-conditioned directions, rather than treating PPV as a simple binomial proportion. With fitted true counts, the interval also accounts for how the true counts move with those parameters; in neither case does it include sampling noise in the observed counts. Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper".
 #'    \item \code{msle}: a single numeric value, the minimal mean squared log error found by the L-BFGS optimization of the flip rates and bit-flip correlations.
 #' }
+#' @section True counts:
+#' Blanks have a true count of zero. For genes there are two options, set by \code{fitted_true_counts}: \itemize{
+#'    \item \strong{Scaled true counts} (\code{FALSE}, the default): each gene's true count is its observed corrected count times a single factor, the same for every gene, which allows for the spots lost in decoding. The factor is computed once, before fitting, from one draw of flip rates from \code{fliprate_priors} (made with a fixed random seed, so that results are reproducible). True counts are thus assumed proportional to observed counts. For a gene which is absent or nearly absent from the tissue this assumption fails: its observed count, made up largely of misreads from other genes, is taken as evidence of true expression, and its PPV is overstated (typically coming out near 0.4 to 0.5 for a gene with a count at the level of the blanks).
+#'    \item \strong{Fitted true counts} (\code{TRUE}): at every evaluation of the objective, each gene's true count is solved for as the non-negative value at which its expected corrected count equals its observed corrected count, given the current flip rates and correlations. A gene whose observed count is already exceeded by the misreads expected from the other genes gets a true count of zero, and hence a PPV of zero. Gene counts are then matched exactly (or overshot, for genes with a true count of zero), so the flip rates and correlations are informed by the blanks and by the zero-count genes; up-weighting blanks (\code{weights$blank}) matters correspondingly more. The gradient used by L-BFGS accounts for the movement of the true counts with the parameters. Each evaluation costs about one and a half times as much, and fits took about one and a half to three times as long in development.
+#' }
+#' In simulations on the 28-bit/819-barcode codebook used in development, fitted true counts gave lower error in PPV, removed most of an upward bias in PPV, and gave much lower PPV (0.1 to 0.2 on average, and often exactly zero) for genes with no true expression, where scaled true counts gave about 0.5. Three cautions apply. First, under either option, a gene with only a few spots, or with a count at or below the level of the blanks, can occasionally receive a high PPV, when the model happens to expect very few misreads for its barcode; a high PPV should not be trusted for a gene whose count does not clearly exceed the blanks. Second, fitted true counts trade bias for variance: in the same simulations their estimates varied one and a half to two times as much from one simulated run to the next, although their error in a single run was still the lower. Third, fitted true counts make PPV more sensitive to which blank barcodes are available. With scaled true counts, the overall level of misread loss, and with it the overall level of the fitted flip rates, is fixed in advance by the scaling factor, whatever the data say; what the fit recovers is the pattern of flip rates across bits. With fitted true counts the level is estimated from the data, and was recovered more closely in simulation, though total true counts were still off by a quarter to a half. The true counts themselves (\code{count_true} in the returned \code{STdata}) should be read as rough under either option. The DG method (\code{misread.qc.DG()}) always uses scaled true counts.
 #' @section Flip-rate priors:
 #' \code{fliprate_priors} (and, where applicable, \code{stip_fliprate_priors}) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}), with elements: \itemize{
 #'    \item \code{expected10}: Expected rate at which 1 bits flip to 0s. Default 0.01.
@@ -265,17 +285,18 @@ build_corr_priors <- function(
 misread.qc <- function(
     STdata,
     codebook,
-    bit_org         = NULL,
-    n_forks         = NULL,
-    max_flips       = 6, # lowest value found to still give informative fits; see @param max_flips -- cost grows steeply above it
-    report_freq     = 10,
-    maxeval         = 500, 
-    n_restarts      = 1,
-    maxHam          = NULL,
-    max_fs_bc       = 40,
-    fliprate_priors = list(),
-    weights         = list(),
-    verbose         = TRUE
+    bit_org            = NULL,
+    n_forks            = NULL,
+    max_flips          = 6, # lowest value found to still give informative fits; see @param max_flips -- cost grows steeply above it
+    report_freq        = 10,
+    maxeval            = 500, 
+    n_restarts         = 1,
+    maxHam             = NULL,
+    max_fs_bc          = 40,
+    fliprate_priors    = list(),
+    weights            = list(),
+    fitted_true_counts = FALSE,
+    verbose            = TRUE
   ) {
     if (verbose) {
       cat("\nRunning misread QC with L-BFGS (NLopt)")
@@ -301,7 +322,8 @@ misread.qc <- function(
       as.list(weights),
       as.integer(n_restarts),
       as.integer(max_fs_bc),
-      isTRUE(verbose)
+      isTRUE(verbose),
+      isTRUE(fitted_true_counts)
     )
     
     # Annotate result output
@@ -321,7 +343,7 @@ misread.qc <- function(
 
 #' Run misread QC analysis using the dichotomized-Gaussian (DG) spot-simulation plus MCMCSA method
 #'
-#' \code{misread.qc.DG()} implements correlated-Gaussian-noise spot simulations ("dichotomized Gaussians"), decoded and compared against \code{STdata}'s observed barcode counts via a Markov Chain Monte Carlo with Simulated Annealing (MCMCSA) search over bit-flip rates and bit-flip correlations. The random-walk and annealing schedules use a two-phase flip-rate-search-then-burn-in design, stochastic bit/pair pruning, and burn-in mean-rate enforcement.
+#' \code{misread.qc.DG()} implements correlated-Gaussian-noise spot simulations ("dichotomized Gaussians"), decoded and compared against \code{STdata}'s observed barcode counts via a Markov Chain Monte Carlo with Simulated Annealing (MCMCSA) search over bit-flip rates and bit-flip correlations. The random-walk and annealing schedules use a two-phase flip-rate-search-then-burn-in design, stochastic bit/pair pruning, and burn-in mean-rate enforcement. True counts under this method are always scaled: each gene's true rate is its observed rate divided by the proportion of spots expected to survive decoding at the current flip rates, the same proportion for every gene. There is no counterpart here of \code{misread.qc()}'s \code{fitted_true_counts}.
 #'
 #' @inheritParams misread.qc
 #' @param resamples Number of steps to take in the post-burn-in random walk (these are the steps summarized in the returned results).
@@ -481,7 +503,7 @@ misread.qc.DG <- function(
 
 #' Benchmark \code{misread.qc} function with Bernoulli simulations
 #' 
-#' This function takes the same summary statistics (\code{STdata}) and barcode codebook (\code{codebook}) as \code{misread.qc} and runs Bernoulli simulations with stipulated bit-flip rates and bit-flip correlations in order to estimate how well the L-BFGS algorithm recovers the bit-flip rates and bit-flip correlations for the given data set and codebook. 
+#' This function takes the same summary statistics (\code{STdata}) and barcode codebook (\code{codebook}) as \code{misread.qc} and runs Bernoulli simulations with stipulated bit-flip rates and bit-flip correlations in order to estimate how well the L-BFGS algorithm recovers the bit-flip rates and bit-flip correlations for the given data set and codebook. The stipulated values are drawn with their own fixed random seed, so that they are never the same draw as one made inside the fits (the draw behind the scaling factor of scaled true counts, or the optimizer's starting point), even when \code{stip_fliprate_priors} and \code{fliprate_priors} are the same. In the simulations, each gene's observed count is taken as its true count and each blank's true count is zero; \code{fitted_true_counts} sets how the fits to the simulated data handle true counts, exactly as in \code{misread.qc}. 
 #' 
 #' @inheritParams misread.qc
 #' @param n_sims Number of Bernoulli simulations to run. The default is 5.
@@ -498,6 +520,7 @@ misread.qc.DG <- function(
 #'    \item \code{msle_est}: A vector giving, for each simulation, the minimal mean squared log error found by \code{misread.qc}.
 #'    \item \code{msle_stip}: A vector giving, for each simulation, the value of the same objective function evaluated at the stipulated values \code{fr_stip}. If \code{msle_stip} is lower than \code{msle_est}, the optimizer failed to find a point it should have preferred; if \code{msle_stip} is higher, the objective's optimum for that simulated data set is not at the stipulated values.
 #'    }
+#' @inheritSection misread.qc True counts
 #' @inheritSection misread.qc Flip-rate priors
 #' @examples
 #' # Toy 6-bit codebook with 2 genes and 2 blanks (min pairwise Hamming distance 4)
@@ -536,6 +559,7 @@ sim.benchmark <- function(
     fliprate_priors      = list(),
     stip_fliprate_priors = list(),
     weights              = list(),
+    fitted_true_counts   = FALSE,
     verbose              = TRUE
   ) {
     if (verbose) cat("\nBenchmarking misread QC with Bernoulli simulations, using L-BFGS (NLopt)")
@@ -568,7 +592,8 @@ sim.benchmark <- function(
       as.list(stip_fliprate_priors),
       as.list(weights),
       as.integer(n_restarts),
-      isTRUE(verbose)
+      isTRUE(verbose),
+      isTRUE(fitted_true_counts)
     )
    
     # Name flip-rate/correlation parameters (columns of fr__est, entries of fr_stip)

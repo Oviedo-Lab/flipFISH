@@ -45,6 +45,7 @@
     <li><a class="dropdown-item" href="../articles/tutorial_basic.html">Basic demo</a></li>
     <li><a class="dropdown-item" href="../articles/tutorial_methods.html">Simulation versus conditional probabilities</a></li>
     <li><a class="dropdown-item" href="../articles/tutorial_benchmarks.html">Benchmarking against ground truth</a></li>
+    <li><a class="dropdown-item" href="../articles/tutorial_markers.html">Checking PPV against biology</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Legal</h6></li>
     <li><a class="dropdown-item" href="../articles/license.html">Dependency licenses</a></li>
@@ -123,6 +124,15 @@ organization of a codebook’s bits.</li>
 PPV by gene barcode, predicted against observed counts, estimated flip
 rates by bit, and step-by-step diagnostics for the Markov chain of <span class="function">misread.qc.DG</span>.</li>
 <li>All three of <span class="function">misread.qc</span>, <span class="function">misread.qc.DG</span>, and <span class="function">sim.benchmark</span> take a <span class="code_variable">verbose</span> argument; set it to <span class="code_variable">FALSE</span> to run silently.</li>
+<li>
+<span class="function">misread.qc</span> and <span class="function">sim.benchmark</span> take a <span class="code_variable">fitted_true_counts</span> argument. By default
+(<span class="code_variable">FALSE</span>), the true count of each gene
+is <em>scaled</em>: set once, before fitting, to its observed count
+times a factor shared by all genes. If <span class="code_variable">TRUE</span>, true counts are <em>fitted</em>:
+solved for at every evaluation of the objective, so that each gene’s
+expected count equals its observed count, with a true count of zero for
+a gene whose count is already covered by misreads from other genes. The
+true counts used by a fit are returned in the column <span class="code_variable">count_true</span> of the result’s <span class="code_variable">STdata</span>.</li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -13,12 +13,20 @@ mc_batch_expected_bc_counts <- function(ctx_sexp, FR, N_bits, indices, max_flips
     .Call(`_flipFISH_mc_batch_expected_bc_counts`, ctx_sexp, FR, N_bits, indices, max_flips, do_grad, do_grad_erc, do_grad_ehc)
 }
 
-mQC <- function(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq = 1L, maxeval = 1000L, fliprate_priors, weights, n_restarts = 1L, max_fs_bc = 40L, verbose = TRUE) {
-    .Call(`_flipFISH_mQC`, bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose)
+mc_batch_transition <- function(ctx_sexp, FR, N_bits, indices, max_flips, with_read) {
+    .Call(`_flipFISH_mc_batch_transition`, ctx_sexp, FR, N_bits, indices, max_flips, with_read)
 }
 
-mQC_msle_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L) {
-    .Call(`_flipFISH_mQC_msle_at`, FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc)
+mQC <- function(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq = 1L, maxeval = 1000L, fliprate_priors, weights, n_restarts = 1L, max_fs_bc = 40L, verbose = TRUE, fitted_true_counts = FALSE) {
+    .Call(`_flipFISH_mQC`, bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts)
+}
+
+mQC_msle_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L, fitted_true_counts = FALSE) {
+    .Call(`_flipFISH_mQC_msle_at`, FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts)
+}
+
+mQC_msle_grad_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L, fitted_true_counts = FALSE) {
+    .Call(`_flipFISH_mQC_msle_grad_at`, FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts)
 }
 
 mQC_ecc_jacobian_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips) {
@@ -37,8 +45,8 @@ mc_batch_spotsim <- function(ctx_sexp, bc_counts_r, FR, N_bits, ran_seed, indice
     .Call(`_flipFISH_mc_batch_spotsim`, ctx_sexp, bc_counts_r, FR, N_bits, ran_seed, indices)
 }
 
-test_fr_recovery <- function(bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts = 1L, verbose = TRUE) {
-    .Call(`_flipFISH_test_fr_recovery`, bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts, verbose)
+test_fr_recovery <- function(bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts = 1L, verbose = TRUE, fitted_true_counts = FALSE) {
+    .Call(`_flipFISH_test_fr_recovery`, bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts, verbose, fitted_true_counts)
 }
 
 mc_batch_spotsim_dg <- function(ctx_sexp, true_counts_r, FR, N_bits, ran_seed, indices) {

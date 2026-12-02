@@ -4,7 +4,15 @@ This function takes the same summary statistics (`STdata`) and barcode
 codebook (`codebook`) as `misread.qc` and runs Bernoulli simulations
 with stipulated bit-flip rates and bit-flip correlations in order to
 estimate how well the L-BFGS algorithm recovers the bit-flip rates and
-bit-flip correlations for the given data set and codebook.
+bit-flip correlations for the given data set and codebook. The
+stipulated values are drawn with their own fixed random seed, so that
+they are never the same draw as one made inside the fits (the draw
+behind the scaling factor of scaled true counts, or the optimizer's
+starting point), even when `stip_fliprate_priors` and `fliprate_priors`
+are the same. In the simulations, each gene's observed count is taken as
+its true count and each blank's true count is zero; `fitted_true_counts`
+sets how the fits to the simulated data handle true counts, exactly as
+in `misread.qc`.
 
 ## Usage
 
@@ -23,6 +31,7 @@ sim.benchmark(
   fliprate_priors = list(),
   stip_fliprate_priors = list(),
   weights = list(),
+  fitted_true_counts = FALSE,
   verbose = TRUE
 )
 ```
@@ -153,10 +162,23 @@ sim.benchmark(
   `erc` weights the read-count (i.e., uncorrected) msle term combined
   with the corrected-count msle when `STdata` includes
   `counts_uncorrected` (0 disables, so only the corrected-count msle is
-  used); `feasibility` penalizes bit-flip correlations for requiring a
-  large correction before they could be realized as an actual (PSD)
+  used; available with both scaled and fitted true counts);
+  `feasibility` penalizes bit-flip correlations for requiring a large
+  correction before they could be realized as an actual (PSD)
   per-barcode correlation structure (0 disables). Any element omitted
   from the supplied list falls back to its default.
+
+- fitted_true_counts:
+
+  Logical; how the true count of each gene is handled (see the "True
+  counts" section below). If `FALSE` (the default), true counts are
+  *scaled*: set once, before fitting, to the observed corrected count
+  times a single factor shared by all genes. If `TRUE`, true counts are
+  *fitted*: solved for at every objective evaluation so that each gene's
+  expected corrected count equals its observed corrected count, with a
+  true count of zero for any gene whose observed count is already
+  exceeded by the misreads expected from other genes. Blanks have a true
+  count of zero either way.
 
 - verbose:
 
@@ -215,6 +237,63 @@ first, then blanks, each sorted by decreasing rate.
   a point it should have preferred; if `msle_stip` is higher, the
   objective's optimum for that simulated data set is not at the
   stipulated values.
+
+## True counts
+
+Blanks have a true count of zero. For genes there are two options, set
+by `fitted_true_counts`:
+
+- **Scaled true counts** (`FALSE`, the default): each gene's true count
+  is its observed corrected count times a single factor, the same for
+  every gene, which allows for the spots lost in decoding. The factor is
+  computed once, before fitting, from one draw of flip rates from
+  `fliprate_priors` (made with a fixed random seed, so that results are
+  reproducible). True counts are thus assumed proportional to observed
+  counts. For a gene which is absent or nearly absent from the tissue
+  this assumption fails: its observed count, made up largely of misreads
+  from other genes, is taken as evidence of true expression, and its PPV
+  is overstated (typically coming out near 0.4 to 0.5 for a gene with a
+  count at the level of the blanks).
+
+- **Fitted true counts** (`TRUE`): at every evaluation of the objective,
+  each gene's true count is solved for as the non-negative value at
+  which its expected corrected count equals its observed corrected
+  count, given the current flip rates and correlations. A gene whose
+  observed count is already exceeded by the misreads expected from the
+  other genes gets a true count of zero, and hence a PPV of zero. Gene
+  counts are then matched exactly (or overshot, for genes with a true
+  count of zero), so the flip rates and correlations are informed by the
+  blanks and by the zero-count genes; up-weighting blanks
+  (`weights$blank`) matters correspondingly more. The gradient used by
+  L-BFGS accounts for the movement of the true counts with the
+  parameters. Each evaluation costs about one and a half times as much,
+  and fits took about one and a half to three times as long in
+  development.
+
+In simulations on the 28-bit/819-barcode codebook used in development,
+fitted true counts gave lower error in PPV, removed most of an upward
+bias in PPV, and gave much lower PPV (0.1 to 0.2 on average, and often
+exactly zero) for genes with no true expression, where scaled true
+counts gave about 0.5. Three cautions apply. First, under either option,
+a gene with only a few spots, or with a count at or below the level of
+the blanks, can occasionally receive a high PPV, when the model happens
+to expect very few misreads for its barcode; a high PPV should not be
+trusted for a gene whose count does not clearly exceed the blanks.
+Second, fitted true counts trade bias for variance: in the same
+simulations their estimates varied one and a half to two times as much
+from one simulated run to the next, although their error in a single run
+was still the lower. Third, fitted true counts make PPV more sensitive
+to which blank barcodes are available. With scaled true counts, the
+overall level of misread loss, and with it the overall level of the
+fitted flip rates, is fixed in advance by the scaling factor, whatever
+the data say; what the fit recovers is the pattern of flip rates across
+bits. With fitted true counts the level is estimated from the data, and
+was recovered more closely in simulation, though total true counts were
+still off by a quarter to a half. The true counts themselves
+(`count_true` in the returned `STdata`) should be read as rough under
+either option. The DG method
+([`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md))
+always uses scaled true counts.
 
 ## Flip-rate priors
 
@@ -294,18 +373,22 @@ bm <- sim.benchmark(
   n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE
 )
 bm$fr_stip
-#>  rate10_bit1  rate10_bit2  rate10_bit3  rate10_bit4  rate10_bit5  rate10_bit6 
-#>  0.008158446  0.003475187  0.006534650  0.018783024  0.012652796  0.014906586 
-#>  rate01_bit1  rate01_bit2  rate01_bit3  rate01_bit4  rate01_bit5  rate01_bit6 
-#>  0.060546381  0.036215061  0.570639767  0.003795730  0.038731954  0.123191463 
-#>       corr_1       corr_2       corr_3       corr_4       corr_5       corr_6 
-#>  0.071427850  0.007529207 -0.102498592  0.136788637 -0.163770117 -0.138575152 
-#>       corr_7       corr_8       corr_9      corr_10      corr_11      corr_12 
-#>  0.225972057  0.282660786  0.234359581 -0.223987523 -0.100215004  0.061552245 
-#>      corr_13      corr_14      corr_15      corr_16      corr_17      corr_18 
-#>  0.023856771 -0.399261210 -0.038264895 -0.116250496  0.126743997  0.309977237 
-#>      corr_19      corr_20      corr_21      corr_22      corr_23      corr_24 
-#>  0.157260245  0.243747684  0.115032274  0.157708765 -0.340281343  0.106202961 
-#>      corr_25      corr_26      corr_27      corr_28      corr_29      corr_30 
-#>  0.142899686  0.050720376 -0.268259564 -0.243051013 -0.137588091 -0.189052122 
+#>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
+#>  0.0080732944  0.1014998414  0.0081809730  0.0148897114  0.0003119317 
+#>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
+#>  0.0144366739  0.1186866964  0.0389377196  0.0000508408  0.0939051181 
+#>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
+#>  0.1148904211  0.1740728678 -0.1740977579  0.0802259689 -0.1189334848 
+#>        corr_4        corr_5        corr_6        corr_7        corr_8 
+#>  0.0364527790 -0.3870104011  0.0448270798  0.3851184875 -0.2725733210 
+#>        corr_9       corr_10       corr_11       corr_12       corr_13 
+#>  0.1689766021  0.1155603462 -0.0627349549 -0.0046544676  0.0192313380 
+#>       corr_14       corr_15       corr_16       corr_17       corr_18 
+#>  0.0286313926 -0.0826901854  0.1643831218  0.0364762372  0.0623909330 
+#>       corr_19       corr_20       corr_21       corr_22       corr_23 
+#> -0.0545631663  0.1979376719  0.0826849024  0.3006122606  0.2788161143 
+#>       corr_24       corr_25       corr_26       corr_27       corr_28 
+#> -0.1830688159 -0.1948577568  0.1249692173 -0.0685914353  0.0764213681 
+#>       corr_29       corr_30 
+#> -0.3319440399  0.0282127148 
 ```

@@ -33,6 +33,7 @@ articles:
   - articles/tutorial_basic
   - articles/tutorial_methods
   - articles/tutorial_benchmarks
+  - articles/tutorial_markers
 
 - title: Legal
   navbar: Legal

@@ -64,4 +64,19 @@ div.sourceCode pre {
 }
 .gene {
   text-transform: uppercase;
+}/* Tables: smaller text, smaller headings still, and line breaks between words only (never inside one) */
+main table {
+  font-size: 0.92em;
+}
+main table th,
+main table td {
+  hyphens: none;
+  -webkit-hyphens: none;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+main table th {
+  font-size: 0.88em;
+  line-height: 1.25;
+  vertical-align: bottom;
 }

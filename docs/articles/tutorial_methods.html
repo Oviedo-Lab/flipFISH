@@ -45,6 +45,7 @@
     <li><a class="dropdown-item" href="../articles/tutorial_basic.html">Basic demo</a></li>
     <li><a class="dropdown-item" href="../articles/tutorial_methods.html">Simulation versus conditional probabilities</a></li>
     <li><a class="dropdown-item" href="../articles/tutorial_benchmarks.html">Benchmarking against ground truth</a></li>
+    <li><a class="dropdown-item" href="../articles/tutorial_markers.html">Checking PPV against biology</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Legal</h6></li>
     <li><a class="dropdown-item" href="../articles/license.html">Dependency licenses</a></li>
@@ -119,7 +120,7 @@ the result.</li>
 <p>This tutorial reviews the math behind each method, shows the pieces
 at work in code, checks numerically where the two agree and where they
 come apart, and benchmarks their run time and memory use.</p>
-<h2>
+<h2 id="common-ground">
 Common ground
 </h2>
 <p>Both methods start from the same picture. A codebook <span class="math inline">\mathcal{C}</span> is an <span class="math inline">n\times m</span> matrix of ones and zeros, with one
@@ -131,10 +132,10 @@ series of bits <span class="math inline">r=\langle
 r_1,\ldots,r_m\rangle</span>. Bit <span class="math inline">j</span> has
 <em>flipped</em> if <span class="math inline">r_j\neq b_j</span>. Two
 rates describe how often that happens for bit <span class="math inline">j</span>: <span class="math display">f^{\downarrow}_j = \mathrm{P}(r_j = 0\mid b_j =
-1)\qquad\qquad f^{\uparrow}_j = \mathrm{P}(r_j = 1\mid b_j = 0)</span>
-the rate of <span class="math inline">1\rightarrow 0</span> flips and
-the rate of <span class="math inline">0\rightarrow 1</span> flips. (In
-the package’s output these are named <span class="code_variable">rate10_bit</span><span class="math inline">j</span> and <span class="code_variable">rate01_bit</span><span class="math inline">j</span>.) Flips of different bits need not be
+1)</span> <span class="math display">f^{\uparrow}_j = \mathrm{P}(r_j =
+1\mid b_j = 0)</span> the rate of <span class="math inline">1\rightarrow
+0</span> flips and the rate of <span class="math inline">0\rightarrow
+1</span> flips. (In the package’s output these are named <span class="code_variable">rate10_bit</span><span class="math inline">j</span> and <span class="code_variable">rate01_bit</span><span class="math inline">j</span>.) Flips of different bits need not be
 independent, and each method has a set of pairwise <em>bit-flip
 correlations</em> to capture this, two for each pair of bits <span class="math inline">j&gt;k</span>: one, <span class="math inline">c^{1}_{jk}</span>, which applies to barcodes with
 <span class="math inline">b_j=1</span>, and another, <span class="math inline">c^{0}_{jk}</span>, which applies to barcodes with
@@ -220,10 +221,12 @@ probability that two standard normal variables with correlation <span class="mat
 where the Gaussian correlation enters. Setting the correlation between
 the reads equal to the desired value <span class="math inline">c_{jk}</span>, and multiplying both sides by the two
 standard deviations, gives the equation which <span class="math inline">\rho_{jk}</span> must solve: <span class="math display">\Phi_2^{+}(\tau_j,\tau_k;\rho_{jk}) - p_jp_k =
-c_{jk}\sqrt{p_j(1-p_j)}\sqrt{p_k(1-p_k)}</span> The left side is the
-covariance between the reads which a Gaussian correlation of <span class="math inline">\rho_{jk}</span> produces, and the right side is the
-covariance wanted. Everything in the equation is known except <span class="math inline">\rho_{jk}</span>. There is no closed-form solution,
-but the left side rises steadily with <span class="math inline">\rho_{jk}</span> (the more strongly two Gaussians
+c_{jk}\sqrt{p_j(1-p_j)}\sqrt{p_k(1-p_k)\vphantom{p_j}}</span> The left
+side is the covariance between the reads which a Gaussian correlation of
+<span class="math inline">\rho_{jk}</span> produces, and the right side
+is the covariance wanted. Everything in the equation is known except
+<span class="math inline">\rho_{jk}</span>. There is no closed-form
+solution, but the left side rises steadily with <span class="math inline">\rho_{jk}</span> (the more strongly two Gaussians
 are correlated, the more often they exceed their thresholds together),
 so a solution, if there is one, is unique, and can be found by
 bisection. flipFISH starts with the interval from <span class="math inline">-0.999</span> to <span class="math inline">0.999</span> and halves it repeatedly, each time
@@ -286,8 +289,12 @@ cell, with a rate that varies from cell to cell following a gamma
 distribution. So for each gene <span class="math inline">g</span> and
 each of <span class="math inline">N</span> simulated cells, a rate is
 drawn from a gamma distribution, and then a count is drawn from a
-Poisson distribution with that rate: <span class="math display">\Lambda_{cg}\sim\mathrm{Gamma}(\lambda_g,\sigma_g^2)\qquad\qquad
-k_T(c,g)\sim\mathrm{Poisson}(\Lambda_{cg})</span> Here the gamma
+Poisson distribution with that rate. Writing <span class="math inline">c</span> for a cell, <span class="math inline">\Lambda_{cg}</span> for the rate of gene <span class="math inline">g</span> in cell <span class="math inline">c</span>,
+and <span class="math inline">k_T(c,g)</span> for the true count of gene
+<span class="math inline">g</span> in cell <span class="math inline">c</span>: <span class="math display">\Lambda_{cg}\sim\mathrm{Gamma}(\lambda_g,\sigma_g^2)</span>
+<span class="math display">k_T(c,g)\sim\mathrm{Poisson}(\Lambda_{cg})</span>
+(The <span class="math inline">c</span> here stands for “cell”. It’s not
+the <span class="math inline">c</span> of the corrected count <span class="math inline">k_c</span>, which stands for “corrected”.) The gamma
 distribution is parameterized by its mean <span class="math inline">\lambda_g</span> and its variance <span class="math inline">\sigma^2_g</span>, both of which come from the
 summary statistics. This is what the <span class="code_variable">rates</span> and <span class="code_variable">variance</span> columns of the input are for.
 Blanks are given a true count of zero.</p>
@@ -298,9 +305,19 @@ proportion <span class="math inline">d</span> of spots which survive
 decoding as the probability of having no more flips than the decoder can
 always correct, treating the number of flips in a spot as
 Poisson-distributed with mean <span class="math inline">m\bar{f}</span>,
-for <span class="math inline">\bar{f}</span> the average flip rate over
-the bits of a typical barcode. The mean <span class="math inline">\lambda_g</span> is then set to the observed rate of
+where <span class="math inline">m</span> is the number of bits in a
+barcode (as <a href="#common-ground">above</a>) and <span class="math inline">\bar{f}</span> is the average flip rate over the
+bits of a typical barcode. The mean <span class="math inline">\lambda_g</span> is then set to the observed rate of
 gene <span class="math inline">g</span> divided by <span class="math inline">d</span>.</p>
+<p>Note that <span class="math inline">d</span> is the same for every
+gene, so the DG method takes true counts to be proportional to observed
+counts. In the terms introduced <a href="#true-counts">below</a> for
+<span class="function">misread.qc</span>, the true counts of the DG
+method are always scaled and never fitted. The two methods do differ in
+when the scaling factor is computed. <span class="function">misread.qc</span> computes its factor once, before
+fitting, and holds it fixed. In the DG method the factor is <span class="math inline">1/d</span>, and <span class="math inline">d</span>
+depends on the flip rates, so it’s computed anew for every set of flip
+rates the search tries.</p>
 <p>With true counts in hand, each spot is drawn and thresholded as
 described above, looked up in the correction table, and tallied.</p>
 <h3>
@@ -460,10 +477,10 @@ which the decoder corrects to <span class="math inline">b</span>
 corrected count of <span class="math inline">b</span> is the sum, over
 every barcode <span class="math inline">b'</span> and every read
 <span class="math inline">r</span> which would be corrected to <span class="math inline">b</span>, of the number of spots of <span class="math inline">b'</span> expected to be read as <span class="math inline">r</span>: <span class="math display">\mathrm{E}[k_c(b)] =
-\sum_{b'\in\mathcal{C}}k_T(b')\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow
-r)</span> The expected read count is the same sum restricted to the
-single read <span class="math inline">r=b</span>, and the expected hit
-count is the same sum restricted to the single true barcode <span class="math inline">b'=b</span>: <span class="math display">\mathrm{E}[k_r(b)] =
+\sum_{b'\in\mathcal{C}}\left(k_T(b')\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow
+r)\right)</span> The expected read count is the same sum restricted to
+the single read <span class="math inline">r=b</span>, and the expected
+hit count is the same sum restricted to the single true barcode <span class="math inline">b'=b</span>: <span class="math display">\mathrm{E}[k_r(b)] =
 \sum_{b'\in\mathcal{C}}k_T(b')\,T(b'\rightarrow b)</span>
 <span class="math display">\mathrm{E}[k_h(b)] =
 k_T(b)\sum_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r)</span> For a real
@@ -471,11 +488,92 @@ codebook these sums have a great many terms, nearly all of them
 negligible, as most reads which would be corrected to <span class="math inline">b</span> are many flips away from most other
 barcodes <span class="math inline">b'</span>. The argument <span class="code_variable">max_flips</span> of <span class="function">misread.qc</span> skips any term which would require
 more than that many flips.</p>
+<h3 id="true-counts">
+True counts, scaled or fitted
+</h3>
 <p>The true counts <span class="math inline">k_T</span> are not known,
-but they can be estimated from the observed counts well enough. Blanks
-have a true count of zero. For genes, the true count is taken to be the
-observed corrected count, scaled up by a single factor (the same for all
-genes) to make up for the spots lost in decoding.</p>
+except for blanks, which have a true count of zero. For genes they must
+come from somewhere, and <span class="function">misread.qc</span> offers
+two options.</p>
+<p><strong>Scaled true counts</strong> (the default). The true count of
+every gene is taken to be its observed corrected count multiplied by a
+single factor, <span class="math inline">k_T(g)=s\,k_c(g)</span>, to
+make up for the spots lost in decoding. The factor <span class="math inline">s</span> is computed once, before fitting. A set of
+flip rates is drawn from the prior, the corrected counts expected under
+them are computed with the observed gene counts standing in for the true
+counts, and <span class="math inline">s</span> is the number of spots
+which went in divided by the number which came out. The factor also
+settles in advance how many spots the model takes to have been lost in
+decoding, and the overall level of the fitted flip rates has to agree
+with it, whatever the data say. (The <a href="tutorial_benchmarks.html#scaled-or-fitted-true-counts">benchmarking
+tutorial</a> shows this happening.) And scaling builds in an assumption,
+that true counts are proportional to observed counts. For a gene which
+is well expressed that’s close enough. For a gene whose observed count
+is mostly misreads of other genes, it’s not: the misreads are scaled up
+along with everything else and counted as evidence of true
+expression.</p>
+<p><strong>Fitted true counts</strong> (<span class="code_variable">fitted_true_counts = TRUE</span>). The formula
+above for the expected corrected count is linear in the true counts.
+Write <span class="math inline">A(b'\rightarrow b)</span> for the
+probability that a spot of <span class="math inline">b'</span> is
+decoded as <span class="math inline">b</span>, i.e., for the inner sum:
+<span class="math display">A(b'\rightarrow
+b)=\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r)</span> The
+expected corrected count of a barcode <span class="math inline">b</span>
+is then: <span class="math display">\mathrm{E}[k_c(b)] =
+\sum_{g}k_T(g)\,A(g\rightarrow b)</span> where the sum runs over the
+genes only, as blanks have no true spots. For any given flip rates and
+correlations, then, we can ask, for every gene <span class="math inline">g</span>, for the true counts at which the expected
+count of <span class="math inline">g</span> equals its observed count:
+<span class="math display">\sum_{g'}k_T(g')\,A(g'\rightarrow
+g) = k_c(g)</span> That’s one linear equation for each gene, and so as
+many equations as there are unknowns. One further condition is needed,
+which is that a count cannot be negative. Suppose the misreads which the
+model expects to land on gene <span class="math inline">g</span> from
+the other genes come, on their own, to more than its observed count.
+Then the equation for <span class="math inline">g</span> could be
+satisfied only by a negative true count. The nearest admissible value is
+zero, and its true count is set to that. Its expected count is then
+nothing but those misreads from other genes, which by supposition come
+to more than its observed count. The model is left expecting more spots
+of <span class="math inline">g</span> than were seen, and no choice of
+true count for <span class="math inline">g</span> can bring that down
+any further. So for every gene, one of two things holds. Either: <span class="math display">k_T(g)&gt;0\ \text{ and }\
+\mathrm{E}[k_c(g)]=k_c(g)</span> or: <span class="math display">k_T(g)=0\ \text{ and }\ \mathrm{E}[k_c(g)]\geq
+k_c(g)</span> flipFISH finds the solution by sweeping through the genes,
+updating the true count of each in turn to satisfy its own equation
+given the current true counts of the others (or to zero, if that would
+take a negative value), and repeating until nothing changes. As a spot
+is far more likely to be decoded as its own barcode than as any other
+one, each gene’s equation is dominated by its own true count, and a
+handful of sweeps is enough.</p>
+<p>The true counts are solved for afresh at every set of flip rates and
+correlations the optimizer tries. They are functions of those
+parameters, not extra parameters. Two consequences are worth drawing
+out.</p>
+<p>The first concerns PPV, and what an estimate of it now rests on. A
+gene with a positive true count has an expected corrected count equal to
+its observed count. Its expected hits and expected misreads thus add up
+to exactly the spots observed, and its PPV is one minus the misreads of
+other genes which the model expects on its barcode, taken as a share of
+its <em>observed</em> count. Two things follow which are not true of
+scaled true counts. A gene whose spots the model can account for wholly
+as misreads of other genes gets a true count of zero, and with it a PPV
+of exactly zero. (A scaled true count is positive for any gene with
+spots, so its PPV never is.) And the estimate for a gene comes to rest
+on a single quantity, the number of misreads expected on its one
+barcode. For a gene with few spots, a small error in that number is a
+large error in PPV, which is why estimates for genes near the level of
+the blanks are less steady with fitted true counts than with scaled ones
+(see the <a href="tutorial_basic.html#fitting-the-true-counts">basic
+demo</a>).</p>
+<p>The second concerns what the fit is fitted to. With scaled true
+counts, every barcode contributes to the objective function described
+next. With fitted true counts, the genes with positive true counts are
+matched exactly and contribute nothing. What’s left to fit are the
+blanks and the genes with a true count of zero. The gene counts still
+matter, as they determine the true counts and so the misreads landing on
+every blank, but it’s the blanks which steer the search.</p>
 <h3>
 Fitting
 </h3>
@@ -490,6 +588,10 @@ spread of the correlations deviating from what the prior expects (<span class="c
 read counts, if uncorrected counts are available (<span class="code_variable">weights$erc</span>), and a penalty on correlations
 which the DG method could not realize as a valid correlation matrix
 (<span class="code_variable">weights$feasibility</span>).</p>
+<p>With fitted true counts there is one more link in the chain: the true
+counts move when the parameters do, and the derivatives of the objective
+account for that movement. (It comes down to solving one more set of
+linear equations at each evaluation.)</p>
 <p>The same derivatives give a confidence interval for PPV by the delta
 method. The curvature of the msle at the optimum gives an approximate
 covariance matrix for the fitted parameters, and the derivatives of
@@ -757,7 +859,7 @@ Fitting with conditional probabilities
 </h3>
 <p>We fit these counts with <span class="function">misread.qc</span>,
 with the same settings as in the <a href="tutorial_basic.html">basic
-demo</a>, and time it:</p>
+demo</a>, timing the fit:</p>
 <div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">time_CP</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
 <span>  <span class="va">qc_CP</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
@@ -1051,22 +1153,122 @@ experience not enough better to close that gap in a practical amount of
 time: on this codebook, chains of nearly twice this length with more
 cells per simulation, taking the better part of an hour each, still fit
 the blanks far less well than the CP model does in a few minutes.</p>
+<h3>
+With fitted true counts
+</h3>
+<p>Both fits above take true counts to be proportional to observed
+counts, <span class="function">misread.qc</span> because that’s its
+default and <span class="function">misread.qc.DG</span> because it has
+no other way. The CP method (<span class="function">misread.qc</span>)
+can do without that assumption. Here is the same fit with <a href="#true-counts">fitted true counts</a>:</p>
+<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">time_CP_fitted</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
+<span>  <span class="va">qc_CP_fitted</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
+<span>    <span class="va">STdata</span>, <span class="va">codebook</span>,</span>
+<span>    maxHam             <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>    weights            <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span>
+<span>    fitted_true_counts <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>    verbose            <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (seconds):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_CP_fitted</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="st">"\nFinal msle:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP_fitted</span><span class="op">$</span><span class="va">msle</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 142 </span></span>
+<span><span class="co">## Final msle: 0.0446</span></span></code></pre>
+<p>The msle is lower than before, but the two values are not comparable:
+with fitted true counts the genes are matched exactly, so what remains
+is the error on the blanks and on the genes given a true count of zero.
+The estimates of PPV can be compared, though, pair by pair across the
+three fits:</p>
+<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span> <span class="op">&lt;-</span> <span class="va">qc_CP_fitted</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"PPV"</span><span class="op">]</span></span>
+<span><span class="va">pair_summary</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  spearman      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, use <span class="op">=</span> <span class="st">"complete.obs"</span>, method <span class="op">=</span> <span class="st">"spearman"</span><span class="op">)</span>,</span>
+<span>  mean_abs_diff <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">x</span> <span class="op">-</span> <span class="va">y</span><span class="op">)</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>  mean_diff     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">y</span> <span class="op">-</span> <span class="va">x</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">pairs_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
+<span>  <span class="st">"CP scaled, then CP fitted"</span>       <span class="op">=</span> <span class="fu">pair_summary</span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span>, <span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span><span class="op">)</span>,</span>
+<span>  <span class="st">"CP scaled, then DG (scaled)"</span>     <span class="op">=</span> <span class="fu">pair_summary</span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span>, <span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span><span class="op">)</span>,</span>
+<span>  <span class="st">"CP fitted, then DG (scaled)"</span>     <span class="op">=</span> <span class="fu">pair_summary</span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span>, <span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">pairs_tab</span><span class="op">)</span>, <span class="va">pairs_tab</span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">3</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Pair of fits"</span>, <span class="st">"Spearman correlation"</span>, <span class="st">"Mean absolute difference"</span>, <span class="st">"Mean difference (second minus first)"</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="25%">
+<col width="18%">
+<col width="22%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Pair of fits</th>
+<th align="right">Spearman correlation</th>
+<th align="right">Mean absolute difference</th>
+<th align="right">Mean difference (second minus first)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">CP scaled, then CP fitted</td>
+<td align="right">0.978</td>
+<td align="right">0.145</td>
+<td align="right">-0.135</td>
+</tr>
+<tr class="even">
+<td align="left">CP scaled, then DG (scaled)</td>
+<td align="right">0.807</td>
+<td align="right">0.122</td>
+<td align="right">0.080</td>
+</tr>
+<tr class="odd">
+<td align="left">CP fitted, then DG (scaled)</td>
+<td align="right">0.761</td>
+<td align="right">0.243</td>
+<td align="right">0.215</td>
+</tr>
+</tbody>
+</table>
+<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Median PPV:  CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" CP fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" DG"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nGenes with PPV above 0.8:  CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span> <span class="op">&gt;</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" CP fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span> <span class="op">&gt;</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" DG"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span> <span class="op">&gt;</span> <span class="fl">0.8</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nGenes given a true count of zero by the fitted option:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">qc_CP_fitted</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_true</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="va">qc_CP_fitted</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">species</span><span class="op">)</span><span class="op">]</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Median PPV:  CP scaled 0.75  CP fitted 0.714  DG 0.881 </span></span>
+<span><span class="co">## Genes with PPV above 0.8:  CP scaled 316  CP fitted 307  DG 472 </span></span>
+<span><span class="co">## Genes given a true count of zero by the fitted option: 68</span></span></code></pre>
+<p>The two CP fits order the genes almost identically (a rank
+correlation of 0.98) and differ in level, with the fitted true counts
+giving estimates which are lower by 0.13 on average. The fit to the
+blanks is much the same (a correlation of 0.94 between observed and
+expected log counts, against 0.93 with scaled true counts). Fitting the
+true counts moves the CP estimates further from those of the DG chain,
+not closer. That should not be held against it. The DG chain shares the
+proportionality assumption with the scaled CP fit, and it is in any case
+a short chain which fits the blanks loosely. Which level is nearer the
+truth is not something real data can settle, and the <a href="tutorial_benchmarks.html#scaled-or-fitted-true-counts">benchmarking
+tutorial</a> takes it up with simulations.</p>
 <h2>
 Benchmarks
 </h2>
 <p>How do the two methods compare in cost? The fits above give one data
-point each, on the machine used to build this tutorial:</p>
-<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
+point each, on the machine used to build this tutorial. (The two CP fits
+were made at different times, with other work running on the machine, so
+their times are a rough guide only. Fitting the true counts adds about
+half again to the cost of each evaluation, and the optimizer usually
+needs more evaluations.)</p>
+<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  method  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"misread.qc (conditional probabilities)"</span>, <span class="st">"misread.qc.DG (dichotomized Gaussians)"</span><span class="op">)</span>,</span>
-<span>  work    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L-BFGS, up to 500 evaluations"</span>, <span class="st">"MCMCSA, 400 steps of 300 cells"</span><span class="op">)</span>,</span>
-<span>  elapsed <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">time_CP</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span>, <span class="va">time_DG</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="fl">60</span></span>
+<span>  method  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"misread.qc (conditional probabilities), scaled true counts"</span>, <span class="st">"misread.qc (conditional probabilities), fitted true counts"</span>, <span class="st">"misread.qc.DG (dichotomized Gaussians)"</span><span class="op">)</span>,</span>
+<span>  work    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L-BFGS, up to 500 evaluations"</span>, <span class="st">"L-BFGS, up to 500 evaluations"</span>, <span class="st">"MCMCSA, 400 steps of 300 cells"</span><span class="op">)</span>,</span>
+<span>  elapsed <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">time_CP</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span>, <span class="va">time_CP_fitted</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span>, <span class="va">time_DG</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="fl">60</span></span>
 <span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">1</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Method"</span>, <span class="st">"Work done"</span>, <span class="st">"Elapsed time (minutes)"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
-<col width="41%">
-<col width="33%">
-<col width="24%">
+<col width="52%">
+<col width="27%">
+<col width="20%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">Method</th>
@@ -1075,11 +1277,18 @@ point each, on the machine used to build this tutorial:</p>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td align="left">misread.qc (conditional probabilities)</td>
+<td align="left">misread.qc (conditional probabilities), scaled true
+counts</td>
 <td align="left">L-BFGS, up to 500 evaluations</td>
 <td align="right">0.9</td>
 </tr>
 <tr class="even">
+<td align="left">misread.qc (conditional probabilities), fitted true
+counts</td>
+<td align="left">L-BFGS, up to 500 evaluations</td>
+<td align="right">2.4</td>
+</tr>
+<tr class="odd">
 <td align="left">misread.qc.DG (dichotomized Gaussians)</td>
 <td align="left">MCMCSA, 400 steps of 300 cells</td>
 <td align="right">2.4</td>
@@ -1096,8 +1305,9 @@ over forked processes, as set by the argument <span class="code_variable">n_fork
 single unit at several values of <span class="code_variable">n_forks</span>, with the parameters fixed at the
 values fitted above. (One evaluation of the objective is run through an
 internal function, <span class="function">mQC_ecc_jacobian_at</span>,
-which returns the derivatives of the expected corrected counts.)</p>
-<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
+which returns the derivatives of the expected corrected counts, with
+scaled true counts.)</p>
+<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fitted_CP</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">)</span></span>
 <span><span class="va">STdata_mat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span></span>
 <span><span class="va">N_cells</span>    <span class="op">&lt;-</span> <span class="fl">300</span></span>
@@ -1171,7 +1381,7 @@ reads off the peak resident memory of that process. (It works on Mac and
 Linux.) To keep the measurement clean, each script runs a shortened
 version of the fit on a single fork, since peak memory does not depend
 on how long the optimizer or the chain runs.</p>
-<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">peak_memory_Mb</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">code</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">data_file</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".rds"</span><span class="op">)</span></span>
 <span>  <span class="va">script_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".R"</span><span class="op">)</span></span>
@@ -1193,7 +1403,7 @@ on how long the optimizer or the chain runs.</p>
 <span>    <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="va">kb</span> <span class="op">/</span> <span class="fl">2</span><span class="op">^</span><span class="fl">10</span><span class="op">)</span></span>
 <span>  <span class="op">}</span></span>
 <span><span class="op">}</span></span></code></pre></div>
-<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">memory</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  task <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>    <span class="st">"Load flipFISH and data only"</span>,</span>

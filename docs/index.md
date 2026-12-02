@@ -73,7 +73,12 @@ independent methods are provided:
     computes the expected read, corrected, and hit count of every
     barcode as an explicit function of the flip rates and correlations,
     fit by gradient descent (L-BFGS). This is the faster method and the
-    one recommended for routine use.
+    one recommended for routine use. By default it takes the true
+    abundance of each gene to be proportional to its observed count
+    (*scaled* true counts). It can instead solve for true abundances as
+    part of the fit (*fitted* true counts, fitted_true_counts = TRUE),
+    which takes longer but gives better estimates for genes with little
+    or no real expression.
 2.  misread.qc.DG uses a stochastic simulation of spot decoding, in
     which the luminance of each bit of each spot is drawn from a
     correlated Gaussian distribution and thresholded (“dichotomized”)
@@ -163,6 +168,11 @@ options:
     Using sim.benchmark to test how well misread.qc recovers stipulated
     flip rates, correlations, and PPV values, and what the data can and
     cannot tell you.
+4.  [*Checking PPV against
+    biology:*](https://oviedolab.org/flipFISH/articles/tutorial_markers.html)
+    A test of the estimates against real data, using genes with known
+    patterns of expression in the cortex, and an account of how its
+    result led to the option of fitted true counts.
 
 For installation instructions, see
 [here](https://oviedolab.org/flipFISH/articles/install.html).

@@ -434,6 +434,7 @@ qc <- misread.qc(
 ## Correction table built with max-correctable Hamming distance 1.
 ## Correction table size: 23751 correctable barcodes.
 ## Correction table inverted.
+## True counts: scaled (observed counts times one misread-loss scaler)
 ## 
 ## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1
 ##   eval 1, msle: 3.68294
@@ -521,9 +522,10 @@ by decreasing count rate.
 
 The other three elements are STdata, a data frame with the summary
 statistics used in the fit (in the same row order as erctc_plus, with
-the barcode names in a column called species); fliprates, a named vector
-with the fitted parameters; and msle, the final value of the objective
-function.
+the barcode names in a column called species, and the true count the fit
+assumed for each barcode in a column called count_true, of which more
+[below](#fitting-the-true-counts)); fliprates, a named vector with the
+fitted parameters; and msle, the final value of the objective function.
 
 ## Plotting the results
 
@@ -555,18 +557,20 @@ takes each gene’s true count to be its observed count, scaled up by a
 single factor (the same for every gene) to allow for the spots lost in
 decoding, as the [next
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.html#expected-counts)
-explains. (Where a light point sits visibly above its dark one, most
-often among the least numerous genes, the model expects a good share of
-that barcode’s count to be misreads of other genes on top of its own
-spots.) The blanks are the real test. The true count of every blank is
-zero, so the only way for the model to put counts on the blanks is
-through misreads of genes, and the only way for it to put the *right*
-count on each individual blank is to have the flip rates about right.
-Here the model captures both the overall level of the blank counts and
-much of the variation between blanks (the correlation between expected
-and observed log counts is 0.93 among the blanks alone, and 0.987 over
-all barcodes). A fit in which the light and dark blank points formed two
-separate bands would not be worth interpreting.
+explains. (These are what flipFISH calls *scaled* true counts, and they
+are the default. The alternative, *fitted* true counts, is taken up
+[below](#fitting-the-true-counts).) (Where a light point sits visibly
+above its dark one, most often among the least numerous genes, the model
+expects a good share of that barcode’s count to be misreads of other
+genes on top of its own spots.) The blanks are the real test. The true
+count of every blank is zero, so the only way for the model to put
+counts on the blanks is through misreads of genes, and the only way for
+it to put the *right* count on each individual blank is to have the flip
+rates about right. Here the model captures both the overall level of the
+blank counts and much of the variation between blanks (the correlation
+between expected and observed log counts is 0.93 among the blanks alone,
+and 0.987 over all barcodes). A fit in which the light and dark blank
+points formed two separate bands would not be worth interpreting.
 
 ### Flip rates
 
@@ -869,12 +873,220 @@ cat("Correlation between the two sets of estimates:", round(cor(ppv_compare$unif
 
 The two sets of estimates are nearly identical, with a mean absolute
 difference of 0.003. This is typical, and reassuring: estimates of PPV
-are driven mostly by the flip rates, which the data pin down well, and
-much less by the bit-flip correlations, which they do not. The
-[benchmarking
+are driven mostly by the flip rates, whose pattern across bits the data
+pin down well, and much less by the bit-flip correlations, which they do
+not. The [benchmarking
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.md)
 makes that claim precise, using simulations in which the true values are
 known.
+
+## Fitting the true counts
+
+Everything above rests on an assumption which was mentioned only in
+passing. To work out the count expected for each barcode, the model
+needs to know how many spots of each gene were really there to be
+decoded, i.e., each gene’s *true count*. That is not something a MERFISH
+run reports. By default, misread.qc takes the true count of every gene
+to be its observed count multiplied by a single factor, the same for
+every gene, which allows for the spots lost in decoding. We call these
+*scaled* true counts. They are returned with the results:
+
+``` r
+
+gene_rows <- !grepl("Blank", qc$STdata$species)
+cat(
+  "True count over observed count, genes: ", paste(round(range(qc$STdata$count_true[gene_rows] / qc$STdata$count_observed[gene_rows]), 2), collapse = " to "),
+  "\nTrue count, blanks:                    ", paste(range(qc$STdata$count_true[!gene_rows]), collapse = " to ")
+)
+```
+
+``` scroll-output
+## True count over observed count, genes:  5.76 to 5.76 
+## True count, blanks:                     0 to 0
+```
+
+Scaling is a fair guess for a gene with plenty of real expression. It’s
+a poor one for a gene which is absent from the tissue, or nearly so.
+Such a gene still has an observed count, made up of misreads of other
+genes, just as a blank does. Scaled true counts take that count as
+evidence of expression, and the gene comes out with a middling PPV where
+the right answer is close to zero. (The [fourth
+tutorial](https://oviedolab.org/flipFISH/articles/tutorial_markers.md)
+shows this happening to real genes, which is how the problem came to
+light.)
+
+The alternative is to treat the true counts as unknowns, and solve for
+them along with the flip rates. When fitted_true_counts is set to TRUE,
+then each time the optimizer tries a set of flip rates and correlations,
+misread.qc finds the true count of each gene at which the count the
+model expects for that gene equals the count observed. If the misreads
+expected from other genes already account for the whole of a gene’s
+observed count, its true count is set to zero. We call these *fitted*
+true counts. (The [next
+tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.html#true-counts)
+gives the details.) Nothing else about the call changes:
+
+``` r
+
+time_fitted <- system.time(
+  qc_fitted <- misread.qc(
+    STdata             = STdata,
+    codebook           = codebook,
+    maxHam             = max_correctable_Hamming_distance,
+    weights            = list(blank = 10, prior = 0.5, dispersion = 0.5),
+    fitted_true_counts = TRUE,
+    verbose            = FALSE
+  )
+)
+cat("Elapsed time (minutes):", round(time_fitted[["elapsed"]] / 60, 1))
+```
+
+``` scroll-output
+## Elapsed time (minutes): 2
+```
+
+Fitted true counts cost time. Each evaluation of the objective takes
+about one and a half times as long, and the optimizer tends to need more
+of them, so expect a fit to take from one and a half to three times as
+long as the same fit with scaled true counts.
+
+### What changes
+
+Start with the plot of expected against observed counts:
+
+``` r
+
+plot_counts(qc_fitted) +
+  theme(
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+```
+
+![](tutorial_basic_files/figure-html/plot_counts_fitted-1.png)
+
+For most genes the light points have vanished behind the dark ones, as
+they must: the true counts were chosen to make the expected counts
+match. The exceptions are at the far left end of the gene panel, where
+some light points sit above their dark ones. Those are the genes given a
+true count of zero, 57 of the 721 in this run. For each of them, the
+model expects misreads from other genes to supply more spots than were
+observed. Every one has an observed count below that of the most
+numerous blank (the largest is 0.62 times that count), and their median
+count is 1.01 times the median count of a blank. They are, in other
+words, genes which look like blanks. The correlation between expected
+and observed log counts among the blanks themselves is 0.93, much as
+before.
+
+The fitted true counts are no longer a fixed multiple of the observed
+counts. Among the genes with a true count above zero, the ratio of true
+to observed count has a median of 7, and runs from near zero, for genes
+whose counts are almost all misreads, up to 12. These ratios should not
+be leaned on. The counts say a good deal about how misreads are
+distributed over the barcodes, and much less about the overall rate at
+which spots are lost, so the true counts themselves are rough under
+either option.
+
+What we’re after is PPV. Here are the two sets of estimates, gene by
+gene:
+
+``` r
+
+ppv_tc <- data.frame(
+  scaled = qc$erctc_plus$PPV,
+  fitted = qc_fitted$erctc_plus[rownames(qc$erctc_plus), "PPV"],
+  count  = qc$STdata$count_observed
+)[!grepl("Blank", rownames(qc$erctc_plus)), ]
+ppv_tc$above_blanks <- ifelse(ppv_tc$count > max_blank_count, "Above most numerous blank", "At or below most numerous blank")
+ggplot(ppv_tc, aes(x = scaled, y = fitted, color = above_blanks)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(size = 1, alpha = 0.6) +
+  scale_color_manual(values = c("Above most numerous blank" = "skyblue4", "At or below most numerous blank" = "orange3")) +
+  labs(
+    title = "Estimated PPV under the two ways of handling true counts",
+    x     = "PPV, scaled true counts (default)",
+    y     = "PPV, fitted true counts",
+    color = "Observed count"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position  = "bottom",
+    panel.background = element_rect(fill = "white", colour = NA),
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+```
+
+![](tutorial_basic_files/figure-html/compare_true_counts-1.png)
+
+``` r
+
+cat(
+  "Rank correlation between the two sets of estimates:", round(cor(ppv_tc$scaled, ppv_tc$fitted, method = "spearman"), 3),
+  "\nMean change in PPV, fitted minus scaled:           ", round(mean(ppv_tc$fitted - ppv_tc$scaled), 3),
+  "\nGenes with PPV above 0.8:  scaled", sum(ppv_tc$scaled > 0.8), " fitted", sum(ppv_tc$fitted > 0.8), " both", sum(ppv_tc$scaled > 0.8 & ppv_tc$fitted > 0.8)
+)
+```
+
+``` scroll-output
+## Rank correlation between the two sets of estimates: 0.99 
+## Mean change in PPV, fitted minus scaled:            -0.113 
+## Genes with PPV above 0.8:  scaled 378  fitted 365  both 357
+```
+
+The two options agree almost exactly on the order of the genes (a rank
+correlation of 0.99). They differ on the level. With fitted true counts
+the estimates are lower, by 0.11 on average, and the drop is largest
+among the genes with the fewest spots. Among the genes with a count
+above that of the most numerous blank, mean PPV goes from 0.92 to 0.91.
+Among the rest, it goes from 0.61 to 0.39. At a cutoff of 0.8, 21 genes
+which passed with scaled true counts no longer pass, and 8 which did not
+now do.
+
+### Which to use?
+
+With real data there is no telling which set of estimates is closer to
+the truth. With simulated data there is, and the [benchmarking
+tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html#scaled-or-fitted-true-counts)
+runs the comparison. In short, in simulations fitted true counts gave
+more accurate estimates of PPV, removed an upward bias which scaled true
+counts have, and gave much lower PPV values (often exactly zero) to
+genes which had no true spots at all, where scaled true counts gave them
+about 0.5.
+
+There are costs besides time, and they are why scaled true counts remain
+the default:
+
+- **The estimates are noisier.** In simulations, the estimate for a
+  given barcode varied one and a half to two times as much from one
+  simulated run to the next with fitted true counts as with scaled ones.
+  The gain in accuracy survives that, but it is smaller for any one run
+  than the removal of the bias alone would suggest.
+- **Genes with very low counts can be erratic.** With fitted true
+  counts, the PPV of a gene whose count is at or below the level of the
+  blanks depends on exactly how many misreads the model expects for that
+  one barcode. Usually the answer is “at least as many as were
+  observed”, and the PPV is zero or close to it. Occasionally the model
+  expects very few, and a gene with a handful of spots is handed a high
+  PPV. (Scaled true counts are not immune to this either.) A high PPV
+  should not be believed for a gene whose count does not clearly exceed
+  the blank counts, whichever option is used. A PPV of exactly zero, for
+  its part, means only that the observed count can be explained by
+  misreads alone. It’s not proof that the gene is absent.
+- **The blanks carry more of the load.** Gene counts are matched exactly
+  by construction, so they no longer pull on the flip rates directly.
+  The fit is steered by the blanks and by the genes with a true count of
+  zero. That makes the estimates somewhat more sensitive to which blanks
+  the codebook happens to include, and makes up-weighting the blanks
+  (weights\$blank) more important.
+- **It is the newer option.** Fitted true counts have been tested on the
+  one codebook used in these tutorials.
+
+A reasonable rule: if you want only to rank genes by how precisely they
+are decoded, either option will do, and the default is quicker. If the
+values themselves matter, e.g., because genes will be kept or dropped by
+a cutoff on PPV, or if the panel includes genes which may not be
+expressed in the tissue at all, fitted true counts are the better
+choice, used together with a floor on count.
 
 ## Where to go next
 
@@ -885,4 +1097,7 @@ The [next
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.md)
 explains the mathematics of both and compares them. The [tutorial after
 that](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.md)
-tests misread.qc against simulated data with known flip rates.
+tests misread.qc against simulated data with known flip rates. The
+[last](https://oviedolab.org/flipFISH/articles/tutorial_markers.md)
+checks its estimates against what is known about where genes are
+expressed in the brain.

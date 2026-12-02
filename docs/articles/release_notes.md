@@ -27,3 +27,11 @@ statistics of a run which included blank barcodes.
   diagnostics for the Markov chain of misread.qc.DG.
 - All three of misread.qc, misread.qc.DG, and sim.benchmark take a
   verbose argument; set it to FALSE to run silently.
+- misread.qc and sim.benchmark take a fitted_true_counts argument. By
+  default (FALSE), the true count of each gene is *scaled*: set once,
+  before fitting, to its observed count times a factor shared by all
+  genes. If TRUE, true counts are *fitted*: solved for at every
+  evaluation of the objective, so that each gene’s expected count equals
+  its observed count, with a true count of zero for a gene whose count
+  is already covered by misreads from other genes. The true counts used
+  by a fit are returned in the column count_true of the result’s STdata.

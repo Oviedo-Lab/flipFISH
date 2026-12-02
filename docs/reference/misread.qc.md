@@ -55,6 +55,7 @@ misread.qc(
   max_fs_bc = 40,
   fliprate_priors = list(),
   weights = list(),
+  fitted_true_counts = FALSE,
   verbose = TRUE
 )
 ```
@@ -173,10 +174,23 @@ misread.qc(
   `erc` weights the read-count (i.e., uncorrected) msle term combined
   with the corrected-count msle when `STdata` includes
   `counts_uncorrected` (0 disables, so only the corrected-count msle is
-  used); `feasibility` penalizes bit-flip correlations for requiring a
-  large correction before they could be realized as an actual (PSD)
+  used; available with both scaled and fitted true counts);
+  `feasibility` penalizes bit-flip correlations for requiring a large
+  correction before they could be realized as an actual (PSD)
   per-barcode correlation structure (0 disables). Any element omitted
   from the supplied list falls back to its default.
+
+- fitted_true_counts:
+
+  Logical; how the true count of each gene is handled (see the "True
+  counts" section below). If `FALSE` (the default), true counts are
+  *scaled*: set once, before fitting, to the observed corrected count
+  times a single factor shared by all genes. If `TRUE`, true counts are
+  *fitted*: solved for at every objective evaluation so that each gene's
+  expected corrected count equals its observed corrected count, with a
+  true count of zero for any gene whose observed count is already
+  exceeded by the misreads expected from other genes. Blanks have a true
+  count of zero either way.
 
 - verbose:
 
@@ -190,7 +204,9 @@ A list giving:
 - `STdata`: a dataframe giving the summary data used in the fit, one row
   per barcode (genes and blanks); gives the same values as the input
   `STdata`'s `rates`/`variance`/`counts`, just reshaped (species moved
-  from row names into its own column).
+  from row names into its own column), plus a column `count_true` giving
+  the true count of each barcode used in the fit (scaled or fitted,
+  depending on `fitted_true_counts`; zero for blanks).
 
 - `fliprates`: a labeled vector giving the best-fit (L-BFGS optimum)
   flip rates and bit-flip correlations: one
@@ -206,12 +222,81 @@ A list giving:
   uncertainty in the fitted flip-rate and correlation parameters through
   to PPV, via a Gauss-Newton information matrix truncated to its
   well-conditioned directions, rather than treating PPV as a simple
-  binomial proportion. Column names are: "erc", "ecc", "ehc", "CR",
-  "PPV", "PPV_lower", "PPV_upper".
+  binomial proportion. With fitted true counts, the interval also
+  accounts for how the true counts move with those parameters; in
+  neither case does it include sampling noise in the observed counts.
+  Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower",
+  "PPV_upper".
 
 - `msle`: a single numeric value, the minimal mean squared log error
   found by the L-BFGS optimization of the flip rates and bit-flip
   correlations.
+
+## Details
+
+The expected counts depend on the true count of each barcode, i.e., on
+the number of its spots actually present before any are lost or gained
+through misreads. True counts are not observed. They are either *scaled*
+from the observed counts once, before fitting (the default), or *fitted*
+along with the flip rates (`fitted_true_counts = TRUE`); see the "True
+counts" section below.
+
+## True counts
+
+Blanks have a true count of zero. For genes there are two options, set
+by `fitted_true_counts`:
+
+- **Scaled true counts** (`FALSE`, the default): each gene's true count
+  is its observed corrected count times a single factor, the same for
+  every gene, which allows for the spots lost in decoding. The factor is
+  computed once, before fitting, from one draw of flip rates from
+  `fliprate_priors` (made with a fixed random seed, so that results are
+  reproducible). True counts are thus assumed proportional to observed
+  counts. For a gene which is absent or nearly absent from the tissue
+  this assumption fails: its observed count, made up largely of misreads
+  from other genes, is taken as evidence of true expression, and its PPV
+  is overstated (typically coming out near 0.4 to 0.5 for a gene with a
+  count at the level of the blanks).
+
+- **Fitted true counts** (`TRUE`): at every evaluation of the objective,
+  each gene's true count is solved for as the non-negative value at
+  which its expected corrected count equals its observed corrected
+  count, given the current flip rates and correlations. A gene whose
+  observed count is already exceeded by the misreads expected from the
+  other genes gets a true count of zero, and hence a PPV of zero. Gene
+  counts are then matched exactly (or overshot, for genes with a true
+  count of zero), so the flip rates and correlations are informed by the
+  blanks and by the zero-count genes; up-weighting blanks
+  (`weights$blank`) matters correspondingly more. The gradient used by
+  L-BFGS accounts for the movement of the true counts with the
+  parameters. Each evaluation costs about one and a half times as much,
+  and fits took about one and a half to three times as long in
+  development.
+
+In simulations on the 28-bit/819-barcode codebook used in development,
+fitted true counts gave lower error in PPV, removed most of an upward
+bias in PPV, and gave much lower PPV (0.1 to 0.2 on average, and often
+exactly zero) for genes with no true expression, where scaled true
+counts gave about 0.5. Three cautions apply. First, under either option,
+a gene with only a few spots, or with a count at or below the level of
+the blanks, can occasionally receive a high PPV, when the model happens
+to expect very few misreads for its barcode; a high PPV should not be
+trusted for a gene whose count does not clearly exceed the blanks.
+Second, fitted true counts trade bias for variance: in the same
+simulations their estimates varied one and a half to two times as much
+from one simulated run to the next, although their error in a single run
+was still the lower. Third, fitted true counts make PPV more sensitive
+to which blank barcodes are available. With scaled true counts, the
+overall level of misread loss, and with it the overall level of the
+fitted flip rates, is fixed in advance by the scaling factor, whatever
+the data say; what the fit recovers is the pattern of flip rates across
+bits. With fitted true counts the level is estimated from the data, and
+was recovered more closely in simulation, though total true counts were
+still off by a quarter to a half. The true counts themselves
+(`count_true` in the returned `STdata`) should be read as rough under
+either option. The DG method
+([`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md))
+always uses scaled true counts.
 
 ## Flip-rate priors
 

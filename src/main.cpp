@@ -102,6 +102,7 @@ struct EvalResults {
     Vdbl ehc;         // expected hit count, for each barcode (best optimizer step)
     Vdbl ecc;         // expected corrected count, ... 
     Vdbl erc;         // expected read count, ... 
+    Vdbl true_counts; // true counts used for each barcode (best optimizer step): scaled or fitted, see ST_data.fitted_true_counts
     int  n_evals = 0; // length of msle_hist
   };
 
@@ -180,6 +181,13 @@ struct ST_data {
     int            max_fs_bc          = 40;
     // Number of bit flips the correction table is guaranteed to correct (set by load_STdata())
     int            n_correctable      = 0;
+    // True-count handling in mQC(). Scaled (false, the default): bc_counts_true is set once, before fitting, as the
+    // observed count times one misread-loss scaler. Fitted (true): every objective evaluation solves for the
+    // non-negative true counts that reproduce the observed gene counts at the current flip rates (blanks fixed
+    // at zero), and bc_counts_true is not used.
+    bool           fitted_true_counts = false;
+    Vint           is_gene_source;      // 1 for genes, 0 for blanks
+    Vdbl           true_counts_fit;     // fitted true counts: last solution (warm start for the next evaluation)
     /*
      * Regularization terms:
      *
@@ -1512,7 +1520,7 @@ double TR(
 std::tuple<double, double, double> expected_bc_count(
     const uint64_t   BOI,                     // Barcode of interest (BOI) for which we want to compute expected count after correction
     const FlipRates& fr,                      // FlipRates struct holding rate10, rate01, and corr
-    const Vint&      bc_counts,               // Vector of same length as barcodes, giving the ground-truth number of spots with each barcode
+    const Vdbl&      bc_counts,               // Vector of same length as barcodes, giving the ground-truth number of spots with each barcode
     const V64&       barcodes,                // Vector giving all possible true spot barcodes (genes, not blanks)
     const V64&       corrected_to_BOI,        // Vector of barcodes that would be corrected to barcode of interest (BOI)
     int              max_flips,
@@ -1528,8 +1536,8 @@ std::tuple<double, double, double> expected_bc_count(
     double count_hit       = 0.0;
     // Index i ranges over barcodes corrected to BOI, index j ranges over all codebook barcodes
     for (int j = 0; j < N_barcodes; ++j) {
-      if (bc_counts[j] > 0) {
-        double scale          = (double)bc_counts[j];
+      if (bc_counts[j] > 0.0) {
+        double scale          = bc_counts[j];
         double tr             = 0.0;
         bool   is_hit_barcode = (barcodes[j] == BOI); // this j's spots are the ones truly of species BOI
         for (int i = 0; i < N_correctable; ++i) {
@@ -1570,7 +1578,7 @@ struct EccBatchResult {
 
 EccBatchResult compute_ecc_batch(
     const FlipRates& fr,
-    const Vint&      bc_counts,
+    const Vdbl&      bc_counts,
     const V64&       barcodes,
     const LUTr&      cti,
     const Vint&      batch_indices,
@@ -1619,7 +1627,7 @@ EccBatchResult compute_ecc_batch(
 // fork across costs nothing beyond the pointers themselves -- no copy of cti (which can hold many
 // thousands of entries) is ever made.
 struct EccBatchCtx {
-    const Vint* bc_counts;
+    const Vdbl* bc_counts;
     const V64*  barcodes;
     const LUTr* cti;
   };
@@ -1666,7 +1674,7 @@ List mc_batch_expected_bc_counts(
 // Estimate expected barcode counts (read, expected, and hit), as a function of flip rates and true barcode counts, for all barcodes.
 std::tuple<Vdbl, Vdbl, Vdbl> expected_bc_counts(
     const FlipRates& fr,                      // FlipRates struct holding rate10, rate01, and corr
-    const Vint&      bc_counts,               // Vector of same length as barcodes, giving the ground-truth number of spots with each barcode
+    const Vdbl&      bc_counts,               // Vector of same length as barcodes, giving the ground-truth number of spots with each barcode
     const V64&       barcodes,                // Vector giving all possible true spot barcodes (genes, not blanks)
     const LUTr&      cti,                     // Inverted correction table mapping each barcode index to vector of misread barcodes that would be corrected to it
     int              n_forks,
@@ -1763,6 +1771,195 @@ std::tuple<Vdbl, Vdbl, Vdbl> expected_bc_counts(
     return {erc, ecc, ehc};
   }
 
+// Integer-count overload (the original interface): converts and forwards.
+std::tuple<Vdbl, Vdbl, Vdbl> expected_bc_counts(
+    const FlipRates& fr,
+    const Vint&      bc_counts,
+    const V64&       barcodes,
+    const LUTr&      cti,
+    int              n_forks,
+    int              max_flips,
+    Vdbl*            grad_ecc = nullptr,
+    Vdbl*            grad_erc = nullptr,
+    Vdbl*            grad_ehc = nullptr
+  ) {
+    Vdbl counts_dbl(bc_counts.begin(), bc_counts.end());
+    return expected_bc_counts(fr, counts_dbl, barcodes, cti, n_forks, max_flips, grad_ecc, grad_erc, grad_ehc);
+  }
+
+/*
+ * Transition probabilities and the true-count solve (fitted true counts).
+ *
+ * Expected counts are linear in the true counts: ecc_b = sum_j T_j * A(j,b), where A(j,b) is the
+ * probability that a spot whose true barcode is j is decoded (after correction) as barcode b, and
+ * erc_b = sum_j T_j * R(j,b), where R(j,b) is the probability that such a spot is read exactly as b
+ * (before correction). transition_matrix() returns A, stored target-major: At[b*N + j] = A(j,b), and
+ * optionally R in the same layout. Only genes are sources.
+ */
+struct TransBatchCtx {
+    const Vint* is_source;
+    const V64*  barcodes;
+    const LUTr* cti;
+  };
+
+// Per-batch worker for transition_matrix(). Returns A for the batch's target barcodes (bsize x N_barcodes,
+// row-major), followed by R in the same layout when with_read is true.
+Vdbl compute_transition_batch(
+    const FlipRates& fr,
+    const Vint&      is_source,
+    const V64&       barcodes,
+    const LUTr&      cti,
+    const Vint&      batch_indices,
+    int              max_flips,
+    bool             with_read
+  ) {
+    int N_bits     = fr.rate10.size();
+    int N_barcodes = barcodes.size();
+    int bsize      = batch_indices.size();
+    uint64_t mask  = (N_bits >= 64 ? ~0ULL : ((1ULL << N_bits) - 1)); // 1ULL << 64 is undefined
+    size_t block   = static_cast<size_t>(bsize) * N_barcodes;
+    Vdbl out((with_read ? 2 : 1) * block, 0.0);
+    for (int bi = 0; bi < bsize; ++bi) {
+      int b = batch_indices[bi];
+      const V64& corrected_to_BOI = cti.at(b);
+      int N_correctable = corrected_to_BOI.size();
+      for (int j = 0; j < N_barcodes; ++j) {
+        if (!is_source[j]) continue;
+        double tr = 0.0;
+        double rd = 0.0;
+        for (int i = 0; i < N_correctable; ++i) {
+          uint64_t flips_to_BOI = (barcodes[j] ^ corrected_to_BOI[i]) & mask;
+          if (__builtin_popcountll(flips_to_BOI) > max_flips) {continue;}
+          double tr_ = TR(barcodes[j], flips_to_BOI, fr);
+          tr += tr_;
+          if (corrected_to_BOI[i] == barcodes[b]) {rd += tr_;}
+        }
+        out[static_cast<size_t>(bi) * N_barcodes + j] = tr;
+        if (with_read) {out[block + static_cast<size_t>(bi) * N_barcodes + j] = rd;}
+      }
+    }
+    return out;
+  }
+
+// Fork-batch entry point for transition_matrix() (called through parallel::mcparallel(); see run_mc_batches()).
+// [[Rcpp::export]]
+NumericVector mc_batch_transition(
+    SEXP                       ctx_sexp,
+    const std::vector<double>& FR,
+    int                        N_bits,
+    IntegerVector              indices,
+    int                        max_flips,
+    bool                       with_read
+  ) {
+    XPtr<TransBatchCtx> ctx(ctx_sexp);
+    FlipRates fr = pack_fr(Vdbl(FR.begin(), FR.end()), N_bits);
+    Vint      batch_indices(indices.begin(), indices.end());
+    Vdbl      res = compute_transition_batch(fr, *(ctx->is_source), *(ctx->barcodes), *(ctx->cti), batch_indices, max_flips, with_read);
+    return wrap(res);
+  }
+
+// Transition probabilities for all barcodes: At[b*N + j] = A(j,b), and (when Rt is non-null) (*Rt)[b*N + j] = R(j,b).
+Vdbl transition_matrix(
+    const FlipRates& fr,
+    const Vint&      is_source,
+    const V64&       barcodes,
+    const LUTr&      cti,
+    int              n_forks,
+    int              max_flips,
+    Vdbl*            Rt = nullptr
+  ) {
+    int    N_barcodes = barcodes.size();
+    int    N_bits     = fr.rate10.size();
+    bool   with_read  = (Rt != nullptr);
+    size_t NN         = static_cast<size_t>(N_barcodes) * N_barcodes;
+    int    n_use      = n_forks;
+#ifdef _WIN32
+    n_use = 1;
+#endif
+    if (n_use <= 1) {
+      Vint all_indices(N_barcodes);
+      for (int i = 0; i < N_barcodes; ++i) {all_indices[i] = i;}
+      Vdbl res = compute_transition_batch(fr, is_source, barcodes, cti, all_indices, max_flips, with_read);
+      if (!with_read) {return res;}
+      Rt->assign(res.begin() + NN, res.end());
+      res.resize(NN);
+      return res;
+    }
+    std::vector<Vint> batches(n_use);
+    for (int batch = 0; batch < n_use; ++batch) {
+      int start = (batch * N_barcodes) / n_use;
+      int end   = ((batch + 1) * N_barcodes) / n_use;
+      for (int i = start; i < end; ++i) {batches[batch].push_back(i);}
+    }
+    TransBatchCtx* raw_ctx = new TransBatchCtx{&is_source, &barcodes, &cti};
+    XPtr<TransBatchCtx> ctx_ptr(raw_ctx, true);
+    Vdbl     FR_flat  = unpack_fr(fr);
+    Function batch_fn = Environment::namespace_env("flipFISH")["mc_batch_transition"];
+    Vdbl At(NN, 0.0);
+    if (with_read) {Rt->assign(NN, 0.0);}
+    run_mc_batches(
+      n_use,
+      [&](int i) -> Language {
+        IntegerVector idx(batches[i].begin(), batches[i].end());
+        return Language(batch_fn, ctx_ptr, FR_flat, N_bits, idx, max_flips, with_read);
+      },
+      [&](int i, SEXP result) {
+        NumericVector r = result;
+        int      bsize = batches[i].size();
+        R_xlen_t block = static_cast<R_xlen_t>(bsize) * N_barcodes;
+        for (int bi = 0; bi < bsize; ++bi) {
+          size_t bidx = batches[i][bi];
+          for (int j = 0; j < N_barcodes; ++j) {
+            At[bidx * N_barcodes + j] = r[static_cast<R_xlen_t>(bi) * N_barcodes + j];
+            if (with_read) {(*Rt)[bidx * N_barcodes + j] = r[block + static_cast<R_xlen_t>(bi) * N_barcodes + j];}
+          }
+        }
+      }
+    );
+    return At;
+  }
+
+// Projected Gauss-Seidel solve of: for every gene g, sum_j T_j * A(j,g) = obs_g with T_g > 0, or
+// T_g = 0 and sum_j T_j * A(j,g) >= obs_g (the gene's observed count is already covered by misreads
+// from other genes). Blanks stay at zero. T is used as a warm start when it already has one entry
+// per barcode. Returns the number of sweeps used.
+int solve_true_counts(
+    const Vdbl& At,
+    const Vint& obs,
+    const Vint& genes,
+    int         N_barcodes,
+    Vdbl&       T,
+    int         max_sweeps = 2000,
+    double      tol        = 1e-12
+  ) {
+    if ((int)T.size() != N_barcodes) {
+      T.assign(N_barcodes, 0.0);
+      for (int g : genes) {
+        double diag = At[static_cast<size_t>(g) * N_barcodes + g];
+        T[g] = diag > 0.0 ? static_cast<double>(obs[g]) / diag : 0.0;
+      }
+    }
+    int sweep = 0;
+    for (; sweep < max_sweeps; ++sweep) {
+      double max_change = 0.0;
+      for (int g : genes) {
+        const double* row  = &At[static_cast<size_t>(g) * N_barcodes];
+        double        diag = row[g];
+        double        t_new = 0.0;
+        if (diag > 1e-300) {
+          double inflow = 0.0;
+          for (int j : genes) {if (j != g) inflow += T[j] * row[j];}
+          t_new = std::max(0.0, (static_cast<double>(obs[g]) - inflow) / diag);
+        }
+        double change = std::abs(t_new - T[g]) / std::max(1.0, std::abs(T[g]));
+        if (change > max_change) max_change = change;
+        T[g] = t_new;
+      }
+      if (max_change < tol) {++sweep; break;}
+    }
+    return sweep;
+  }
+
 // Estimate misread loss scalar 
 double estimate_misread_loss(
     const ST_data& STdata,
@@ -1825,7 +2022,8 @@ static ST_data prepare_STdata_for_mQC(
     bool           verbose,
     const List&    fliprate_priors,
     const Weights& weights,
-    int            max_fs_bc = 40
+    int            max_fs_bc          = 40,
+    bool           fitted_true_counts = false
   ) {
    
     auto STdata = load_STdata(bc_counts, codebook, max_flips, maxHam, verbose);
@@ -1848,8 +2046,13 @@ static ST_data prepare_STdata_for_mQC(
     STdata.erc_weight  = weights.erc;
     STdata.has_erc_obs = STdata.has_erc_obs && weights.erc > 0.0;
    
-    // Estimate misread loss scaler and rescale observed counts
-    apply_misread_loss_rescaling(STdata, fliprate_priors);
+    // True-count handling: scaled (estimate the misread-loss scaler once and rescale the observed counts) or
+    // fitted (true counts are solved inside every objective evaluation; see mQC_msle())
+    STdata.fitted_true_counts = fitted_true_counts;
+    STdata.is_gene_source.assign(STdata.cb.barcodes.size(), 0);
+    for (int g : STdata.cb.genes) {STdata.is_gene_source[g] = 1;}
+    STdata.true_counts_fit.clear();
+    if (!fitted_true_counts) {apply_misread_loss_rescaling(STdata, fliprate_priors);}
    
     return STdata;
    
@@ -1858,7 +2061,8 @@ static ST_data prepare_STdata_for_mQC(
      *
      * Shared setup for mQC() and mQC_msle_at(): load ST_data and configure everything the penalized MSLE
      * objective (mQC_msle(), via its ST_data* argument) depends on -- msle_weights/fr_priors/prior_weight/
-     * dispersion_weight, the optional joint erc-fit term, and the misread-loss rescaling of bc_counts_true.
+     * dispersion_weight, the optional joint erc-fit term, and the true-count handling (the misread-loss
+     * rescaling of bc_counts_true for scaled true counts, or the flags for fitted true counts).
      * The erc term's observed counts come from bc_counts' optional "counts_uncorrected" column (parsed
      * by load_STdata() into has_erc_obs/bc_counts_erc_obs); here that's just gated on weights.erc > 0, so
      * it can no longer go out of sync with bc_counts the way a separate obs_erc argument could. Callers
@@ -1985,46 +2189,104 @@ static double mQC_msle(
     if (do_erc)  grad_erc_flat.assign(N_barcodes * n_params, 0.0);
     
     // Compute expected counts from flip rates x
-    auto erchc = expected_bc_counts(
-      fr,
-      d->bc_counts_true,
-      d->cb.barcodes,
-      d->correction_table_inverted,
-      d->n_forks,
-      d->max_flips,
-      do_grad ? &grad_ecc_flat : nullptr,
-      do_erc  ? &grad_erc_flat : nullptr
-    );
+    std::tuple<Vdbl, Vdbl, Vdbl> erchc;
+    Vdbl At, Rt; // fitted true counts only: transition probabilities, At[b*N + j] = A(j,b), Rt[b*N + j] = R(j,b); see transition_matrix()
+    if (d->fitted_true_counts) {
+      // Solve for the true counts at these flip rates, then compute expected counts from them
+      At = transition_matrix(
+        fr, d->is_gene_source, d->cb.barcodes, d->correction_table_inverted, d->n_forks, d->max_flips,
+        do_erc ? &Rt : nullptr
+      );
+      solve_true_counts(At, d->bc_counts, d->cb.genes, N_barcodes, d->true_counts_fit);
+      erchc = expected_bc_counts(
+        fr,
+        d->true_counts_fit,
+        d->cb.barcodes,
+        d->correction_table_inverted,
+        d->n_forks,
+        d->max_flips,
+        do_grad ? &grad_ecc_flat : nullptr,
+        do_erc  ? &grad_erc_flat : nullptr
+      );
+    } else {
+      erchc = expected_bc_counts(
+        fr,
+        d->bc_counts_true,
+        d->cb.barcodes,
+        d->correction_table_inverted,
+        d->n_forks,
+        d->max_flips,
+        do_grad ? &grad_ecc_flat : nullptr,
+        do_erc  ? &grad_erc_flat : nullptr
+      );
+    }
+    const auto& erc = std::get<0>(erchc);
+    const auto& ecc = std::get<1>(erchc);
     
     // Compute mean squared log error and weight sum
-    double msle       = compute_msle(d->bc_counts, std::get<1>(erchc), d->msle_weights);
+    double msle       = compute_msle(d->bc_counts, ecc, d->msle_weights);
     double weight_sum = std::accumulate(d->msle_weights.begin(), d->msle_weights.end(), 0.0);
     
-    // Compute gradient of MSLE wrt x
-    if (do_grad) {
-      std::fill(grad.begin(), grad.end(), 0.0);
-      const auto& ecc = std::get<1>(erchc);
-      for (int b = 0; b < N_barcodes; ++b) {
-        // Chain rule: ∂MSLE/∂θ_k = (w_b/ΣW) * 2*(log(ecc_b+1)-log(obs_b+1))/(ecc_b+1) * ∂ecc_b/∂θ_k
-        // ... log equivalent: log(A) - log(B) = log(A/B)
-        double coeff = d->msle_weights[b] * 2.0 * std::log((ecc[b] + 1.0) / (static_cast<double>(d->bc_counts[b]) + 1.0)) / (ecc[b] + 1.0) / weight_sum;
-        for (int k = 0; k < n_params; ++k) {
-          grad[k] += coeff * grad_ecc_flat[b * n_params + k];
-        }
-      }
+    // Optional joint loss on exact-match (uncorrected) read counts (erc)
+    if (need_erc_term) {
+      msle += d->erc_weight * compute_msle(d->bc_counts_erc_obs, erc, d->msle_weights);
     }
     
-    // Optional joint loss (and gradient) on exact-match (uncorrected) read counts (erc)
-    if (need_erc_term) {
-      const auto& erc = std::get<0>(erchc);
-      double msle_erc = compute_msle(d->bc_counts_erc_obs, erc, d->msle_weights);
-      msle += d->erc_weight * msle_erc;
-      if (do_grad) {
+    // Compute gradient of MSLE (plus the optional erc term) wrt x
+    if (do_grad) {
+      std::fill(grad.begin(), grad.end(), 0.0);
+      // Chain rule: ∂MSLE/∂θ_k = sum_b (w_b/ΣW) * 2*(log(ecc_b+1)-log(obs_b+1))/(ecc_b+1) * ∂ecc_b/∂θ_k
+      // ... log equivalent: log(A) - log(B) = log(A/B)
+      // ... coeffs[b] and coeffs_erc[b] hold everything in front of ∂ecc_b/∂θ_k and ∂erc_b/∂θ_k
+      Vdbl coeffs(N_barcodes, 0.0);
+      Vdbl coeffs_erc;
+      for (int b = 0; b < N_barcodes; ++b) {
+        coeffs[b] = d->msle_weights[b] * 2.0 * std::log((ecc[b] + 1.0) / (static_cast<double>(d->bc_counts[b]) + 1.0)) / (ecc[b] + 1.0) / weight_sum;
+      }
+      if (do_erc) {
+        coeffs_erc.assign(N_barcodes, 0.0);
         for (int b = 0; b < N_barcodes; ++b) {
-          double coeff = d->erc_weight * d->msle_weights[b] * 2.0 * std::log((erc[b] + 1.0) / (static_cast<double>(d->bc_counts_erc_obs[b]) + 1.0)) / (erc[b] + 1.0) / weight_sum;
-          for (int k = 0; k < n_params; ++k) {
-            grad[k] += coeff * grad_erc_flat[b * n_params + k];
+          coeffs_erc[b] = d->erc_weight * d->msle_weights[b] * 2.0 * std::log((erc[b] + 1.0) / (static_cast<double>(d->bc_counts_erc_obs[b]) + 1.0)) / (erc[b] + 1.0) / weight_sum;
+        }
+      }
+      if (d->fitted_true_counts) {
+        /*
+         * With fitted true counts, the true counts move with the flip rates. For the genes with a positive
+         * true count (set P) the constraint sum_j T_j A(j,g) = obs_g holds, so B dT = -G_P, with
+         * B[g][j] = A(j,g) and G_g the fixed-true-count gradient of ecc_g (a row of grad_ecc_flat). The loss
+         * changes through T by v' dT, with v_j = sum_b coeffs_b A(j,b) + sum_b coeffs_erc_b R(j,b). With
+         * lambda solving A_PP lambda = v (A_PP[j][g] = A(j,g)), the total gradient is the fixed-true-count
+         * gradient minus sum_{g in P} lambda_g G_g: the same weighted sum of rows of grad_ecc_flat as
+         * before, with adjusted coefficients. Genes pinned at zero stay at zero under a small change in
+         * the flip rates, so they do not enter.
+         */
+        Vint P;
+        for (int g : d->cb.genes) {if (d->true_counts_fit[g] > 0.0) P.push_back(g);}
+        int p = P.size();
+        if (p > 0) {
+          Eigen::VectorXd v(p);
+          for (int jr = 0; jr < p; ++jr) {
+            double acc = 0.0;
+            for (int b = 0; b < N_barcodes; ++b) {acc += coeffs[b] * At[static_cast<size_t>(b) * N_barcodes + P[jr]];}
+            if (do_erc) {
+              for (int b = 0; b < N_barcodes; ++b) {acc += coeffs_erc[b] * Rt[static_cast<size_t>(b) * N_barcodes + P[jr]];}
+            }
+            v[jr] = acc;
           }
+          Eigen::MatrixXd App(p, p);
+          for (int jr = 0; jr < p; ++jr) {
+            for (int gc = 0; gc < p; ++gc) {App(jr, gc) = At[static_cast<size_t>(P[gc]) * N_barcodes + P[jr]];}
+          }
+          Eigen::VectorXd lambda = App.partialPivLu().solve(v);
+          for (int gc = 0; gc < p; ++gc) {coeffs[P[gc]] -= lambda[gc];}
+        }
+      }
+      for (int b = 0; b < N_barcodes; ++b) {
+        if (coeffs[b] != 0.0) {
+          for (int k = 0; k < n_params; ++k) {grad[k] += coeffs[b] * grad_ecc_flat[b * n_params + k];}
+        }
+        if (do_erc && coeffs_erc[b] != 0.0) {
+          for (int k = 0; k < n_params; ++k) {grad[k] += coeffs_erc[b] * grad_erc_flat[b * n_params + k];}
         }
       }
     }
@@ -2064,6 +2326,8 @@ static double mQC_msle(
       d->eval_results.ehc = std::get<2>(erchc);
       d->eval_results.ecc = std::get<1>(erchc);
       d->eval_results.erc = std::get<0>(erchc);
+      if (d->fitted_true_counts) {d->eval_results.true_counts = d->true_counts_fit;}
+      else                       {d->eval_results.true_counts.assign(d->bc_counts_true.begin(), d->bc_counts_true.end());}
       // Save best_msle
       d->best_msle = msle;
     }
@@ -2134,7 +2398,8 @@ List mQC(
     List          weights         = List(),   // See Weights/pack_weights(): blank/prior/dispersion/erc/feasibility, all defaulted there
     int           n_restarts      = 1,        // Number of L-BFGS restarts; restart 0 uses the standard init, restarts > 0 randomize the correlation block (1 matches prior behavior)
     int           max_fs_bc       = 40,       // Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty per evaluation, for speed on large codebooks
-    bool          verbose         = true      // Print progress to the console
+    bool          verbose         = true,     // Print progress to the console
+    bool          fitted_true_counts = false  // false: scaled true counts (observed count times one misread-loss scaler, set once); true: fitted true counts (solved at every evaluation)
   ) {
    
     // Set console output for the duration of this call
@@ -2146,9 +2411,11 @@ List mQC(
       bc_counts, codebook, maxHam, n_forks, max_flips,
       verbose, // Make verbose printouts
       fliprate_priors, w,
-      max_fs_bc
+      max_fs_bc,
+      fitted_true_counts
     );
     STdata.report_freq = report_freq;
+    ff_out() << "True counts: " << (fitted_true_counts ? "fitted (solved at every evaluation)" : "scaled (observed counts times one misread-loss scaler)") << std::endl;
    
     // Initialize parameters stochastically from STdata.fr_priors
     int          N_bits        = STdata.cb.N_bits;
@@ -2275,10 +2542,49 @@ List mQC(
       Vdbl grad_ecc_flat(N_barcodes * n_params, 0.0);
       Vdbl grad_ehc_flat(N_barcodes * n_params, 0.0);
       FlipRates fr_fit = pack_fr(x0, N_bits);
-      expected_bc_counts(
-        fr_fit, STdata.bc_counts_true, STdata.cb.barcodes, STdata.correction_table_inverted,
-        STdata.n_forks, max_flips, &grad_ecc_flat, nullptr, &grad_ehc_flat
-      );
+      if (!STdata.fitted_true_counts) {
+        expected_bc_counts(
+          fr_fit, STdata.bc_counts_true, STdata.cb.barcodes, STdata.correction_table_inverted,
+          STdata.n_forks, max_flips, &grad_ecc_flat, nullptr, &grad_ehc_flat
+        );
+      } else {
+        /*
+         * With fitted true counts, both Jacobians are total derivatives, i.e. they include the
+         * movement of the true counts with the flip rates: dT_P = -B^{-1} G_P (see mQC_msle()), then
+         * d(ecc_b) = G_b + sum_{j in P} A(j,b) dT_j and d(ehc_g) = H_g + A(g,g) dT_g, where G and H are
+         * the fixed-true-count Jacobians. This propagates flip-rate uncertainty only; sampling noise in
+         * the observed counts is not included.
+         */
+        Vdbl At = transition_matrix(fr_fit, STdata.is_gene_source, STdata.cb.barcodes, STdata.correction_table_inverted, STdata.n_forks, max_flips);
+        Vdbl T  = STdata.eval_results.true_counts;
+        solve_true_counts(At, STdata.bc_counts, STdata.cb.genes, N_barcodes, T);
+        expected_bc_counts(
+          fr_fit, T, STdata.cb.barcodes, STdata.correction_table_inverted,
+          STdata.n_forks, max_flips, &grad_ecc_flat, nullptr, &grad_ehc_flat
+        );
+        Vint P;
+        for (int g : STdata.cb.genes) {if (T[g] > 0.0) P.push_back(g);}
+        int p = P.size();
+        if (p > 0) {
+          Eigen::MatrixXd B(p, p), GP(p, n_params), AtP(N_barcodes, p);
+          for (int gr = 0; gr < p; ++gr) {
+            for (int jc = 0; jc < p; ++jc) {B(gr, jc) = At[static_cast<size_t>(P[gr]) * N_barcodes + P[jc]];}
+            for (int k = 0; k < n_params; ++k) {GP(gr, k) = grad_ecc_flat[P[gr] * n_params + k];}
+          }
+          for (int b = 0; b < N_barcodes; ++b) {
+            for (int jc = 0; jc < p; ++jc) {AtP(b, jc) = At[static_cast<size_t>(b) * N_barcodes + P[jc]];}
+          }
+          Eigen::MatrixXd dT   = -B.partialPivLu().solve(GP); // p x n_params
+          Eigen::MatrixXd corr = AtP * dT;                    // N_barcodes x n_params
+          for (int b = 0; b < N_barcodes; ++b) {
+            for (int k = 0; k < n_params; ++k) {grad_ecc_flat[b * n_params + k] += corr(b, k);}
+          }
+          for (int gr = 0; gr < p; ++gr) {
+            double diag = At[static_cast<size_t>(P[gr]) * N_barcodes + P[gr]];
+            for (int k = 0; k < n_params; ++k) {grad_ehc_flat[P[gr] * n_params + k] += diag * dT(gr, k);}
+          }
+        }
+      }
      
       double weight_sum = std::accumulate(STdata.msle_weights.begin(), STdata.msle_weights.end(), 0.0);
       Eigen::MatrixXd M = Eigen::MatrixXd::Zero(n_params, n_params);
@@ -2340,7 +2646,8 @@ List mQC(
         _["species"]          = STdata.cb.species,
         _["barcode_rate"]     = STdata.bc_rates,
         _["barcode_variance"] = STdata.bc_variance,
-        _["count_observed"]   = STdata.bc_counts
+        _["count_observed"]   = STdata.bc_counts,
+        _["count_true"]       = STdata.eval_results.true_counts // true counts used by the fit: scaled or fitted
       ),
       _["fliprates"]          = fr,
       _["erctc_plus"]         = erchc_plus, // Values for read count, corrected count, hit count, CR, and PPV analytically implied by fr
@@ -2364,7 +2671,8 @@ double mQC_msle_at(
     int                        max_flips,
     List                       fliprate_priors = List(),
     List                       weights         = List(), // See Weights/pack_weights(): blank/prior/dispersion/erc/feasibility, all defaulted there
-    int                        max_fs_bc = 40
+    int                        max_fs_bc = 40,
+    bool                       fitted_true_counts = false // See mQC()
   ) {
 
     // Load in data and set up the msle objective, mirroring mQC()'s setup exactly so the result
@@ -2374,7 +2682,8 @@ double mQC_msle_at(
       bc_counts, codebook, maxHam, n_forks, max_flips,
       false, // Suppress verbose printouts
       fliprate_priors, w,
-      max_fs_bc
+      max_fs_bc,
+      fitted_true_counts
     );
     STdata.report_freq = std::numeric_limits<int>::max();
    
@@ -2388,7 +2697,7 @@ double mQC_msle_at(
      * 
      * Evaluate the penalized MSLE objective used by mQC() at a single, caller-supplied
      * parameter vector, without running any optimizer. Mirrors mQC()'s STdata setup (msle_weights,
-     * fr_priors, prior_weight, dispersion_weight, erc term, misread-loss rescaling of bc_counts_true)
+     * fr_priors, prior_weight, dispersion_weight, erc term, scaled or fitted true counts)
      * exactly, so the returned value is directly comparable to the "msle" mQC() reports for a fitted
      * solution evaluated against the same bc_counts/codebook/weights. Added to let test_fr_recovery()
      * compare the fitted solution's msle against the msle of the true, simulation-stipulated flip
@@ -2398,6 +2707,40 @@ double mQC_msle_at(
      * Initial draft of this function written by Claude Sonnet 5. 
      */
    
+  }
+
+// Gradient of mQC()'s penalized MSLE objective at a single, caller-supplied FR, without optimizing.
+// Test helper: lets the analytic gradient (including the true-count adjoint used with fitted true
+// counts) be checked against finite differences of mQC_msle_at(). The objective's value is returned
+// as attribute "value".
+// [[Rcpp::export]]
+NumericVector mQC_msle_grad_at(
+    const std::vector<double>& FR,
+    NumericMatrix              bc_counts,
+    IntegerMatrix              codebook,
+    int                        maxHam,
+    int                        n_forks,
+    int                        max_flips,
+    List                       fliprate_priors = List(),
+    List                       weights         = List(),
+    int                        max_fs_bc = 40,
+    bool                       fitted_true_counts = false
+  ) {
+    Weights w = pack_weights(weights);
+    auto STdata = prepare_STdata_for_mQC(
+      bc_counts, codebook, maxHam, n_forks, max_flips,
+      false, // Suppress verbose printouts
+      fliprate_priors, w,
+      max_fs_bc,
+      fitted_true_counts
+    );
+    STdata.report_freq = std::numeric_limits<int>::max();
+    Vdbl FR_(FR.begin(), FR.end());
+    Vdbl grad(FR_.size(), 0.0);
+    double val = mQC_msle(FR_, grad, &STdata);
+    NumericVector out = wrap(grad);
+    out.attr("value") = val;
+    return out;
   }
 
 // Shared setup for the single-point diagnostic exports
@@ -2785,7 +3128,8 @@ List test_fr_recovery(
     List          stip_fliprate_priors = List(),
     List          weights              = List(),
     int           n_restarts           = 1,
-    bool          verbose              = true
+    bool          verbose              = true,
+    bool          fitted_true_counts   = false // Passed to mQC() and mQC_msle_at(): scaled (false) or fitted (true) true counts
   ) {
     VerboseGuard verbose_guard(verbose); // Set console output for the duration of this call
     Weights w = pack_weights(weights);
@@ -2815,6 +3159,28 @@ List test_fr_recovery(
     }
     // ... save original count column
     NumericVector bc_counts_original(bc_counts(_, count_col));
+    // ... and the rate per observed spot of each barcode (i.e., one over the number of cells), used below to give
+    //     the simulated counts matching rates. A barcode with no observed spots has no ratio of its own, so it
+    //     takes the median over the barcodes which do.
+    NumericVector rate_per_spot(bc_counts.nrow(), 0.0);
+    {
+      NumericVector bc_rates_original(bc_counts(_, rate_col));
+      Vdbl ratios;
+      for (int i = 0; i < bc_counts.nrow(); ++i) {
+        if (bc_counts_original[i] > 0.0) {
+          rate_per_spot[i] = bc_rates_original[i] / bc_counts_original[i];
+          ratios.push_back(rate_per_spot[i]);
+        }
+      }
+      double typical = 0.0;
+      if (!ratios.empty()) {
+        std::nth_element(ratios.begin(), ratios.begin() + ratios.size() / 2, ratios.end());
+        typical = ratios[ratios.size() / 2];
+      }
+      for (int i = 0; i < bc_counts.nrow(); ++i) {
+        if (!(bc_counts_original[i] > 0.0)) {rate_per_spot[i] = typical;}
+      }
+    }
    
     // When the erc term is enabled, work off a copy of bc_counts carrying a "counts_uncorrected"
     // column (filled with each replicate's simulated read counts below) -- reusing one bc_counts
@@ -2853,7 +3219,11 @@ List test_fr_recovery(
     // Truth is drawn from stip_fliprate_priors when supplied, else from fliprate_priors itself
     // (old behavior -- see stip_fliprate_priors' declaration above)
     List      truth_priors = stip_fliprate_priors.size() > 0 ? stip_fliprate_priors : fliprate_priors;
-    auto      FR         = draw_random_fr(STdata, pack_fr_priors(truth_priors));
+    // ... drawn with its own seed. draw_random_fr()'s default seed is the one estimate_misread_loss() uses for
+    //     the draw behind the scaled true counts' scaling factor; sharing it would hand the fit a scaling factor
+    //     computed from the stipulated truth itself whenever the truth and the fit share a prior.
+    const unsigned int truth_seed = 24680u;
+    auto      FR         = draw_random_fr(STdata, pack_fr_priors(truth_priors), truth_seed);
     FlipRates fr         = pack_fr(FR, N_bits);
    
     // Compute expected counts (read, corrected, hit) from simulation ground-truth
@@ -2921,7 +3291,7 @@ List test_fr_recovery(
         ohc_sim(s, i)                = sim.hit_counts[i];
         CR__sim(s, i)                = static_cast<double>(sim.read_counts[i]) / static_cast<double>(sim.corrected_counts[i]);
         PPV_sim(s, i)                = static_cast<double>(sim.hit_counts[i]) / static_cast<double>(sim.corrected_counts[i]);
-        bc_counts_fit(i, rate_col)  /= bc_counts_original(i) / static_cast<double>(std::max(1, sim.corrected_counts[i]));
+        bc_counts_fit(i, rate_col)  = rate_per_spot[i] * static_cast<double>(sim.corrected_counts[i]);
         bc_counts_fit(i, count_col) = static_cast<double>(sim.corrected_counts[i]);
         if (erc_col != -1) {bc_counts_fit(i, erc_col) = static_cast<double>(sim.read_counts[i]);}
       }
@@ -2940,7 +3310,8 @@ List test_fr_recovery(
         weights,
         n_restarts,
         40,     // max_fs_bc (mQC()'s own default; sim.benchmark() doesn't expose a feasibility weight)
-        verbose
+        verbose,
+        fitted_true_counts
       );
       NumericMatrix erchc_plus = res["erctc_plus"];
       // ... extract flip-rate vector (size n)
@@ -2959,7 +3330,9 @@ List test_fr_recovery(
         FR, bc_counts_fit, codebook,
         maxHam, n_forks, max_flips,
         fliprate_priors,
-        weights
+        weights,
+        40,     // max_fs_bc, as passed to mQC() above
+        fitted_true_counts
       );
      
     }
@@ -3086,11 +3459,16 @@ Vint dg_draw_true_counts(
     for (int idx : STdata.cb.genes) {
       double gene_kernel_rate = STdata.bc_rates[idx] / expected_decoding_rate;
       double gamma_variance   = STdata.bc_variance[idx];
-      double shape = gene_kernel_rate * gene_kernel_rate / gamma_variance;
-      double scale = gamma_variance / gene_kernel_rate;
+      // A gene with no observed spots has a rate of zero: no true spots are drawn for it (and the gamma
+      // distribution below would be undefined)
+      if (!(gene_kernel_rate > 0.0)) {continue;}
+      // A gene with no variance across cells has no over-dispersion to model: plain Poisson counts
+      bool   overdispersed = gamma_variance > 0.0;
+      double shape = overdispersed ? gene_kernel_rate * gene_kernel_rate / gamma_variance : 0.0;
+      double scale = overdispersed ? gamma_variance / gene_kernel_rate : 0.0;
       int    total = 0;
       for (int c = 0; c < N_cells; ++c) {
-        double lambda = boost::random::gamma_distribution<double>(shape, scale)(rng);
+        double lambda = overdispersed ? boost::random::gamma_distribution<double>(shape, scale)(rng) : gene_kernel_rate;
         total += boost::random::poisson_distribution<int>(lambda)(rng);
       }
       true_counts[idx] = total;

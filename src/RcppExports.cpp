@@ -51,9 +51,25 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// mc_batch_transition
+NumericVector mc_batch_transition(SEXP ctx_sexp, const std::vector<double>& FR, int N_bits, IntegerVector indices, int max_flips, bool with_read);
+RcppExport SEXP _flipFISH_mc_batch_transition(SEXP ctx_sexpSEXP, SEXP FRSEXP, SEXP N_bitsSEXP, SEXP indicesSEXP, SEXP max_flipsSEXP, SEXP with_readSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type ctx_sexp(ctx_sexpSEXP);
+    Rcpp::traits::input_parameter< const std::vector<double>& >::type FR(FRSEXP);
+    Rcpp::traits::input_parameter< int >::type N_bits(N_bitsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type indices(indicesSEXP);
+    Rcpp::traits::input_parameter< int >::type max_flips(max_flipsSEXP);
+    Rcpp::traits::input_parameter< bool >::type with_read(with_readSEXP);
+    rcpp_result_gen = Rcpp::wrap(mc_batch_transition(ctx_sexp, FR, N_bits, indices, max_flips, with_read));
+    return rcpp_result_gen;
+END_RCPP
+}
 // mQC
-List mQC(NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int n_forks, int max_flips, int report_freq, int maxeval, List fliprate_priors, List weights, int n_restarts, int max_fs_bc, bool verbose);
-RcppExport SEXP _flipFISH_mQC(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP report_freqSEXP, SEXP maxevalSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP n_restartsSEXP, SEXP max_fs_bcSEXP, SEXP verboseSEXP) {
+List mQC(NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int n_forks, int max_flips, int report_freq, int maxeval, List fliprate_priors, List weights, int n_restarts, int max_fs_bc, bool verbose, bool fitted_true_counts);
+RcppExport SEXP _flipFISH_mQC(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP report_freqSEXP, SEXP maxevalSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP n_restartsSEXP, SEXP max_fs_bcSEXP, SEXP verboseSEXP, SEXP fitted_true_countsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -69,13 +85,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type n_restarts(n_restartsSEXP);
     Rcpp::traits::input_parameter< int >::type max_fs_bc(max_fs_bcSEXP);
     Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
-    rcpp_result_gen = Rcpp::wrap(mQC(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose));
+    Rcpp::traits::input_parameter< bool >::type fitted_true_counts(fitted_true_countsSEXP);
+    rcpp_result_gen = Rcpp::wrap(mQC(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts));
     return rcpp_result_gen;
 END_RCPP
 }
 // mQC_msle_at
-double mQC_msle_at(const std::vector<double>& FR, NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int n_forks, int max_flips, List fliprate_priors, List weights, int max_fs_bc);
-RcppExport SEXP _flipFISH_mQC_msle_at(SEXP FRSEXP, SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP max_fs_bcSEXP) {
+double mQC_msle_at(const std::vector<double>& FR, NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int n_forks, int max_flips, List fliprate_priors, List weights, int max_fs_bc, bool fitted_true_counts);
+RcppExport SEXP _flipFISH_mQC_msle_at(SEXP FRSEXP, SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP max_fs_bcSEXP, SEXP fitted_true_countsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -88,7 +105,28 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< List >::type fliprate_priors(fliprate_priorsSEXP);
     Rcpp::traits::input_parameter< List >::type weights(weightsSEXP);
     Rcpp::traits::input_parameter< int >::type max_fs_bc(max_fs_bcSEXP);
-    rcpp_result_gen = Rcpp::wrap(mQC_msle_at(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc));
+    Rcpp::traits::input_parameter< bool >::type fitted_true_counts(fitted_true_countsSEXP);
+    rcpp_result_gen = Rcpp::wrap(mQC_msle_at(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts));
+    return rcpp_result_gen;
+END_RCPP
+}
+// mQC_msle_grad_at
+NumericVector mQC_msle_grad_at(const std::vector<double>& FR, NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int n_forks, int max_flips, List fliprate_priors, List weights, int max_fs_bc, bool fitted_true_counts);
+RcppExport SEXP _flipFISH_mQC_msle_grad_at(SEXP FRSEXP, SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP max_fs_bcSEXP, SEXP fitted_true_countsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::vector<double>& >::type FR(FRSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type bc_counts(bc_countsSEXP);
+    Rcpp::traits::input_parameter< IntegerMatrix >::type codebook(codebookSEXP);
+    Rcpp::traits::input_parameter< int >::type maxHam(maxHamSEXP);
+    Rcpp::traits::input_parameter< int >::type n_forks(n_forksSEXP);
+    Rcpp::traits::input_parameter< int >::type max_flips(max_flipsSEXP);
+    Rcpp::traits::input_parameter< List >::type fliprate_priors(fliprate_priorsSEXP);
+    Rcpp::traits::input_parameter< List >::type weights(weightsSEXP);
+    Rcpp::traits::input_parameter< int >::type max_fs_bc(max_fs_bcSEXP);
+    Rcpp::traits::input_parameter< bool >::type fitted_true_counts(fitted_true_countsSEXP);
+    rcpp_result_gen = Rcpp::wrap(mQC_msle_grad_at(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -157,8 +195,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // test_fr_recovery
-List test_fr_recovery(NumericMatrix bc_counts, IntegerMatrix codebook, int n_sims, int maxHam, int n_forks, int max_flips, int report_freq, int maxeval, List fliprate_priors, List stip_fliprate_priors, List weights, int n_restarts, bool verbose);
-RcppExport SEXP _flipFISH_test_fr_recovery(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP n_simsSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP report_freqSEXP, SEXP maxevalSEXP, SEXP fliprate_priorsSEXP, SEXP stip_fliprate_priorsSEXP, SEXP weightsSEXP, SEXP n_restartsSEXP, SEXP verboseSEXP) {
+List test_fr_recovery(NumericMatrix bc_counts, IntegerMatrix codebook, int n_sims, int maxHam, int n_forks, int max_flips, int report_freq, int maxeval, List fliprate_priors, List stip_fliprate_priors, List weights, int n_restarts, bool verbose, bool fitted_true_counts);
+RcppExport SEXP _flipFISH_test_fr_recovery(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP n_simsSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP report_freqSEXP, SEXP maxevalSEXP, SEXP fliprate_priorsSEXP, SEXP stip_fliprate_priorsSEXP, SEXP weightsSEXP, SEXP n_restartsSEXP, SEXP verboseSEXP, SEXP fitted_true_countsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -175,7 +213,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< List >::type weights(weightsSEXP);
     Rcpp::traits::input_parameter< int >::type n_restarts(n_restartsSEXP);
     Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
-    rcpp_result_gen = Rcpp::wrap(test_fr_recovery(bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts, verbose));
+    Rcpp::traits::input_parameter< bool >::type fitted_true_counts(fitted_true_countsSEXP);
+    rcpp_result_gen = Rcpp::wrap(test_fr_recovery(bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts, verbose, fitted_true_counts));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -407,13 +446,15 @@ static const R_CallMethodDef CallEntries[] = {
     {"_flipFISH_lower_tri_pairs", (DL_FUNC) &_flipFISH_lower_tri_pairs, 1},
     {"_flipFISH_unique_Hamming_cb", (DL_FUNC) &_flipFISH_unique_Hamming_cb, 1},
     {"_flipFISH_mc_batch_expected_bc_counts", (DL_FUNC) &_flipFISH_mc_batch_expected_bc_counts, 8},
-    {"_flipFISH_mQC", (DL_FUNC) &_flipFISH_mQC, 12},
-    {"_flipFISH_mQC_msle_at", (DL_FUNC) &_flipFISH_mQC_msle_at, 9},
+    {"_flipFISH_mc_batch_transition", (DL_FUNC) &_flipFISH_mc_batch_transition, 6},
+    {"_flipFISH_mQC", (DL_FUNC) &_flipFISH_mQC, 13},
+    {"_flipFISH_mQC_msle_at", (DL_FUNC) &_flipFISH_mQC_msle_at, 10},
+    {"_flipFISH_mQC_msle_grad_at", (DL_FUNC) &_flipFISH_mQC_msle_grad_at, 10},
     {"_flipFISH_mQC_ecc_jacobian_at", (DL_FUNC) &_flipFISH_mQC_ecc_jacobian_at, 6},
     {"_flipFISH_mQC_counts_at", (DL_FUNC) &_flipFISH_mQC_counts_at, 6},
     {"_flipFISH_mQC_ehc_jacobian_at", (DL_FUNC) &_flipFISH_mQC_ehc_jacobian_at, 6},
     {"_flipFISH_mc_batch_spotsim", (DL_FUNC) &_flipFISH_mc_batch_spotsim, 6},
-    {"_flipFISH_test_fr_recovery", (DL_FUNC) &_flipFISH_test_fr_recovery, 13},
+    {"_flipFISH_test_fr_recovery", (DL_FUNC) &_flipFISH_test_fr_recovery, 14},
     {"_flipFISH_mc_batch_spotsim_dg", (DL_FUNC) &_flipFISH_mc_batch_spotsim_dg, 6},
     {"_flipFISH_mQC_DG", (DL_FUNC) &_flipFISH_mQC_DG, 19},
     {"_flipFISH_mQC_expected_at", (DL_FUNC) &_flipFISH_mQC_expected_at, 6},
