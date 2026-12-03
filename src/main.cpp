@@ -2399,7 +2399,8 @@ List mQC(
     int           n_restarts      = 1,        // Number of L-BFGS restarts; restart 0 uses the standard init, restarts > 0 randomize the correlation block (1 matches prior behavior)
     int           max_fs_bc       = 40,       // Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty per evaluation, for speed on large codebooks
     bool          verbose         = true,     // Print progress to the console
-    bool          fitted_true_counts = false  // false: scaled true counts (observed count times one misread-loss scaler, set once); true: fitted true counts (solved at every evaluation)
+    bool          fitted_true_counts = false, // false: scaled true counts (observed count times one misread-loss scaler, set once); true: fitted true counts (solved at every evaluation)
+    int           init_seed       = 0         // Seed for the draw of the starting parameters from the priors; 0 or less uses the fixed default seed
   ) {
    
     // Set console output for the duration of this call
@@ -2422,7 +2423,7 @@ List mQC(
     int          N_barcodes    = STdata.cb.barcodes.size(); 
     int          corr_free     = N_bits * (N_bits - 1) / 2;
     size_t       n             = 2*N_bits + 2*corr_free;
-    unsigned int mQC_init_seed = 918273645u;
+    unsigned int mQC_init_seed = init_seed > 0 ? static_cast<unsigned int>(init_seed) : 918273645u; // fixed default, so that a fit is reproducible across calls
     Vdbl         x0            = draw_random_fr(STdata, STdata.fr_priors, mQC_init_seed);
     Vdbl         x0_           = x0; 
     

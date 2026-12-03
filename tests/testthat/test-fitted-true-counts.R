@@ -162,3 +162,31 @@ test_that("missing or negative summary statistics are refused", {
   bad <- STdata; bad["gene3", "rates"] <- -1
   expect_error(sim.benchmark(bad, cb_mat, n_sims = 1, n_forks = 1, maxHam = maxHam, verbose = FALSE), "missing, non-finite, or negative")
 })
+
+# ---- starting point of the optimizer (init_seed) ---------------------------------------------------------
+
+test_that("init_seed changes the optimizer's starting point and nothing else", {
+  cb_df  <- as.data.frame(cb_mat)
+  st_df  <- as.data.frame(bc_counts)
+  fit_at <- function(seed, maxeval, ...) misread.qc(
+    st_df, cb_df, n_forks = n_forks, max_flips = max_flips, maxHam = maxHam, maxeval = maxeval,
+    weights = w, init_seed = seed, verbose = FALSE, ...
+  )
+  # The default is the package's fixed seed, so repeated calls agree, as do repeated calls with one seed
+  expect_identical(fit_at(NULL, 3)$fliprates, fit_at(NULL, 3)$fliprates)
+  expect_identical(fit_at(11, 3)$fliprates,   fit_at(11, 3)$fliprates)
+  # A different seed starts the optimizer somewhere else: after a few evaluations the parameters still differ
+  expect_false(isTRUE(all.equal(fit_at(NULL, 3)$fliprates, fit_at(11, 3)$fliprates)))
+  # The seed does not touch the scaled true counts, which are set from a separate, fixed draw
+  expect_identical(fit_at(NULL, 3)$STdata$count_true, fit_at(11, 3)$STdata$count_true)
+  # Fits from different starting points end up at nearly the same PPV, for both kinds of true count
+  for (fitted in c(FALSE, TRUE)) {
+    a <- fit_at(NULL, 300, fitted_true_counts = fitted)$erctc_plus$PPV
+    b <- fit_at(11,   300, fitted_true_counts = fitted)$erctc_plus$PPV
+    expect_lt(max(abs(a - b)[1:10]), 0.02)
+  }
+  expect_error(fit_at(0, 3),        "init_seed")
+  expect_error(fit_at(1.5, 3),      "init_seed")
+  expect_error(fit_at(c(1, 2), 3),  "init_seed")
+  expect_error(fit_at("a", 3),      "init_seed")
+})

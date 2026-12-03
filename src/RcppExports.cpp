@@ -68,8 +68,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // mQC
-List mQC(NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int n_forks, int max_flips, int report_freq, int maxeval, List fliprate_priors, List weights, int n_restarts, int max_fs_bc, bool verbose, bool fitted_true_counts);
-RcppExport SEXP _flipFISH_mQC(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP report_freqSEXP, SEXP maxevalSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP n_restartsSEXP, SEXP max_fs_bcSEXP, SEXP verboseSEXP, SEXP fitted_true_countsSEXP) {
+List mQC(NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int n_forks, int max_flips, int report_freq, int maxeval, List fliprate_priors, List weights, int n_restarts, int max_fs_bc, bool verbose, bool fitted_true_counts, int init_seed);
+RcppExport SEXP _flipFISH_mQC(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP n_forksSEXP, SEXP max_flipsSEXP, SEXP report_freqSEXP, SEXP maxevalSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP n_restartsSEXP, SEXP max_fs_bcSEXP, SEXP verboseSEXP, SEXP fitted_true_countsSEXP, SEXP init_seedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -86,7 +86,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type max_fs_bc(max_fs_bcSEXP);
     Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
     Rcpp::traits::input_parameter< bool >::type fitted_true_counts(fitted_true_countsSEXP);
-    rcpp_result_gen = Rcpp::wrap(mQC(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts));
+    Rcpp::traits::input_parameter< int >::type init_seed(init_seedSEXP);
+    rcpp_result_gen = Rcpp::wrap(mQC(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts, init_seed));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -447,7 +448,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_flipFISH_unique_Hamming_cb", (DL_FUNC) &_flipFISH_unique_Hamming_cb, 1},
     {"_flipFISH_mc_batch_expected_bc_counts", (DL_FUNC) &_flipFISH_mc_batch_expected_bc_counts, 8},
     {"_flipFISH_mc_batch_transition", (DL_FUNC) &_flipFISH_mc_batch_transition, 6},
-    {"_flipFISH_mQC", (DL_FUNC) &_flipFISH_mQC, 13},
+    {"_flipFISH_mQC", (DL_FUNC) &_flipFISH_mQC, 14},
     {"_flipFISH_mQC_msle_at", (DL_FUNC) &_flipFISH_mQC_msle_at, 10},
     {"_flipFISH_mQC_msle_grad_at", (DL_FUNC) &_flipFISH_mQC_msle_grad_at, 10},
     {"_flipFISH_mQC_ecc_jacobian_at", (DL_FUNC) &_flipFISH_mQC_ecc_jacobian_at, 6},

@@ -17,8 +17,8 @@ mc_batch_transition <- function(ctx_sexp, FR, N_bits, indices, max_flips, with_r
     .Call(`_flipFISH_mc_batch_transition`, ctx_sexp, FR, N_bits, indices, max_flips, with_read)
 }
 
-mQC <- function(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq = 1L, maxeval = 1000L, fliprate_priors, weights, n_restarts = 1L, max_fs_bc = 40L, verbose = TRUE, fitted_true_counts = FALSE) {
-    .Call(`_flipFISH_mQC`, bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts)
+mQC <- function(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq = 1L, maxeval = 1000L, fliprate_priors, weights, n_restarts = 1L, max_fs_bc = 40L, verbose = TRUE, fitted_true_counts = FALSE, init_seed = 0L) {
+    .Call(`_flipFISH_mQC`, bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts, init_seed)
 }
 
 mQC_msle_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L, fitted_true_counts = FALSE) {

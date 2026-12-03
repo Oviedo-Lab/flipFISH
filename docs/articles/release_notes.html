@@ -133,6 +133,12 @@ solved for at every evaluation of the objective, so that each gene’s
 expected count equals its observed count, with a true count of zero for
 a gene whose count is already covered by misreads from other genes. The
 true counts used by a fit are returned in the column <span class="code_variable">count_true</span> of the result’s <span class="code_variable">STdata</span>.</li>
+<li>
+<span class="function">misread.qc</span> takes an <span class="code_variable">init_seed</span> argument, which sets the seed for
+the random draw of the parameter values at which the optimizer starts.
+By default a fixed seed is used, so that repeated calls give the same
+fit. Supplying another seed is a way to check how much a fit depends on
+its starting point.</li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

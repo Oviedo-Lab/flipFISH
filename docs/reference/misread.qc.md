@@ -56,6 +56,7 @@ misread.qc(
   fliprate_priors = list(),
   weights = list(),
   fitted_true_counts = FALSE,
+  init_seed = NULL,
   verbose = TRUE
 )
 ```
@@ -131,9 +132,10 @@ misread.qc(
 - n_restarts:
 
   Number of L-BFGS multi-starts to run. Every restart's initial point is
-  a random draw from `fliprate_priors`: the first restart always uses
-  the same fixed seed (so a single run, the default, is reproducible
-  across calls), while later restarts each use a different (but still
+  a random draw from `fliprate_priors`: the first restart uses a fixed
+  seed (so a single run, the default, is reproducible across calls;
+  `misread.qc()` lets that seed be changed with its `init_seed`
+  argument), while later restarts each use a different (but still
   deterministic, not system-random) seed. The best (lowest msle) result
   found across all restarts is kept. Default 1 (single, fixed-seed run).
 
@@ -191,6 +193,16 @@ misread.qc(
   true count of zero for any gene whose observed count is already
   exceeded by the misreads expected from other genes. Blanks have a true
   count of zero either way.
+
+- init_seed:
+
+  Seed for the random draw (from `fliprate_priors`) of the parameter
+  values at which the optimizer starts. Default `NULL` uses a fixed seed
+  built into the package, so that repeated calls give the same fit.
+  Supply a positive whole number to start the optimizer somewhere else,
+  e.g., to check how much a fit depends on its starting point. The seed
+  affects the starting point only: with scaled true counts, the draw
+  from the prior behind the scaling factor has its own fixed seed.
 
 - verbose:
 

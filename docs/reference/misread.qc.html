@@ -86,6 +86,7 @@ The "best fit" is defined as least mean squared log error (msle) computed by com
 <span>  fliprate_priors <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  fitted_true_counts <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  init_seed <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -123,7 +124,7 @@ The "best fit" is defined as least mean squared log error (msle) computed by com
 
 
 <dt id="arg-n-restarts">n_restarts<a class="anchor" aria-label="anchor" href="#arg-n-restarts"></a></dt>
-<dd><p>Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from <code>fliprate_priors</code>: the first restart always uses the same fixed seed (so a single run, the default, is reproducible across calls), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).</p></dd>
+<dd><p>Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from <code>fliprate_priors</code>: the first restart uses a fixed seed (so a single run, the default, is reproducible across calls; <code>misread.qc()</code> lets that seed be changed with its <code>init_seed</code> argument), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).</p></dd>
 
 
 <dt id="arg-maxham">maxHam<a class="anchor" aria-label="anchor" href="#arg-maxham"></a></dt>
@@ -144,6 +145,10 @@ The "best fit" is defined as least mean squared log error (msle) computed by com
 
 <dt id="arg-fitted-true-counts">fitted_true_counts<a class="anchor" aria-label="anchor" href="#arg-fitted-true-counts"></a></dt>
 <dd><p>Logical; how the true count of each gene is handled (see the "True counts" section below). If <code>FALSE</code> (the default), true counts are <em>scaled</em>: set once, before fitting, to the observed corrected count times a single factor shared by all genes. If <code>TRUE</code>, true counts are <em>fitted</em>: solved for at every objective evaluation so that each gene's expected corrected count equals its observed corrected count, with a true count of zero for any gene whose observed count is already exceeded by the misreads expected from other genes. Blanks have a true count of zero either way.</p></dd>
+
+
+<dt id="arg-init-seed">init_seed<a class="anchor" aria-label="anchor" href="#arg-init-seed"></a></dt>
+<dd><p>Seed for the random draw (from <code>fliprate_priors</code>) of the parameter values at which the optimizer starts. Default <code>NULL</code> uses a fixed seed built into the package, so that repeated calls give the same fit. Supply a positive whole number to start the optimizer somewhere else, e.g., to check how much a fit depends on its starting point. The seed affects the starting point only: with scaled true counts, the draw from the prior behind the scaling factor has its own fixed seed.</p></dd>
 
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>

@@ -225,7 +225,8 @@ build_corr_priors <- function(
 #' @param max_flips When analytically computing expected counts per barcode, the function will ignore misreads larger than this Hamming distance. A value less than 1 is interpreted as no limit, which is almost always prohibitively slow. There is a real speed/completeness trade-off. Default 6: empirically the lowest value that still gave informative (non-degenerate) fits on the 28-bit/819-barcode codebook used in development. Lower it for faster, rougher exploratory or trouble-shooting runs (e.g., 3 or 4); raise it (towards 10) if a fit seems to be missing real misread contributions.
 #' @param report_freq Divisor specifying report frequency during optimization; will print updates every \code{report_freq} accepted calls. Default 10.
 #' @param maxeval Maximum number of objective function evaluations for L-BFGS. Default 500.
-#' @param n_restarts Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from \code{fliprate_priors}: the first restart always uses the same fixed seed (so a single run, the default, is reproducible across calls), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).
+#' @param n_restarts Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from \code{fliprate_priors}: the first restart uses a fixed seed (so a single run, the default, is reproducible across calls; \code{misread.qc()} lets that seed be changed with its \code{init_seed} argument), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).
+#' @param init_seed Seed for the random draw (from \code{fliprate_priors}) of the parameter values at which the optimizer starts. Default \code{NULL} uses a fixed seed built into the package, so that repeated calls give the same fit. Supply a positive whole number to start the optimizer somewhere else, e.g., to check how much a fit depends on its starting point. The seed affects the starting point only: with scaled true counts, the draw from the prior behind the scaling factor has its own fixed seed.
 #' @param maxHam Maximum Hamming distance for misreads to be corrected, default NULL sets it to one less than the minimum Hamming distance between codebook entries. This default value may or may not be too aggressive. There is a trade-off between missing spots of barcode \emph{b} misread as not \emph{b} (low \code{maxHam}) and correcting spots not of barcode \emph{b} as \emph{b} (high \code{maxHam}). Also, lower \code{maxHam} will run faster and use less memory than higher \code{maxHam}.
 #' @param fliprate_priors Structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}); see the "Flip-rate priors" section below for the full element list.
 #' @param weights List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used; available with both scaled and fitted true counts); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.
@@ -296,8 +297,12 @@ misread.qc <- function(
     fliprate_priors    = list(),
     weights            = list(),
     fitted_true_counts = FALSE,
+    init_seed          = NULL,
     verbose            = TRUE
   ) {
+    if (!is.null(init_seed) && !(is.numeric(init_seed) && length(init_seed) == 1 && is.finite(init_seed) && init_seed >= 1 && init_seed == round(init_seed) && init_seed <= .Machine$integer.max)) {
+      stop("init_seed must be NULL or a single positive whole number")
+    }
     if (verbose) {
       cat("\nRunning misread QC with L-BFGS (NLopt)")
       cat("\nMax evaluations:", maxeval)
@@ -323,7 +328,8 @@ misread.qc <- function(
       as.integer(n_restarts),
       as.integer(max_fs_bc),
       isTRUE(verbose),
-      isTRUE(fitted_true_counts)
+      isTRUE(fitted_true_counts),
+      if (is.null(init_seed)) 0L else as.integer(init_seed)
     )
     
     # Annotate result output

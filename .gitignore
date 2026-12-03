@@ -17,3 +17,6 @@ README_cache/
 README_files/
 README.html
 Rplots.pdf
+
+# Copies of the paper draft never go in this repository
+paper*.pdf

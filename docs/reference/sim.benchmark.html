@@ -117,7 +117,7 @@
 
 
 <dt id="arg-n-restarts">n_restarts<a class="anchor" aria-label="anchor" href="#arg-n-restarts"></a></dt>
-<dd><p>Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from <code>fliprate_priors</code>: the first restart always uses the same fixed seed (so a single run, the default, is reproducible across calls), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).</p></dd>
+<dd><p>Number of L-BFGS multi-starts to run. Every restart's initial point is a random draw from <code>fliprate_priors</code>: the first restart uses a fixed seed (so a single run, the default, is reproducible across calls; <code><a href="misread.qc.html">misread.qc()</a></code> lets that seed be changed with its <code>init_seed</code> argument), while later restarts each use a different (but still deterministic, not system-random) seed. The best (lowest msle) result found across all restarts is kept. Default 1 (single, fixed-seed run).</p></dd>
 
 
 <dt id="arg-maxham">maxHam<a class="anchor" aria-label="anchor" href="#arg-maxham"></a></dt>

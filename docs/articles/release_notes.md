@@ -35,3 +35,8 @@ statistics of a run which included blank barcodes.
   its observed count, with a true count of zero for a gene whose count
   is already covered by misreads from other genes. The true counts used
   by a fit are returned in the column count_true of the result’s STdata.
+- misread.qc takes an init_seed argument, which sets the seed for the
+  random draw of the parameter values at which the optimizer starts. By
+  default a fixed seed is used, so that repeated calls give the same
+  fit. Supplying another seed is a way to check how much a fit depends
+  on its starting point.
