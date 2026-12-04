@@ -420,11 +420,17 @@ to two or more barcodes, is thrown out as undecodable.</p>
 <p>The answer depends on the software used to decode the run, and on how
 it was configured, so it’s worth checking for your own data. The runs
 used here were decoded with <a href="https://github.com/emanuega/MERlin" class="external-link">MERlin</a> at its default
-settings, which amount to correcting single-bit errors only. (MERlin
-measures the distance between a spot and a barcode in normalized pixel
-intensities, not in bit flips, but for a codebook like this one its
-default threshold works out to a single flip.) So the right setting for
-this demo is:</p>
+settings. MERlin doesn’t count bit flips. It uses the pixel-based
+decoding of <a href="https://doi.org/10.1073/pnas.1612826113" class="external-link">Moffitt et
+al. (2016)</a>: the intensities of each pixel across the bits are scaled
+to unit length, as is each barcode, and the pixel is assigned to the
+nearest barcode, provided the distance between the two is within a
+threshold. For a codebook with four <span class="math inline">1</span>s
+in every barcode, as here, Moffitt et al. set that threshold to <span class="math inline">0.5176</span>, the largest distance between a
+barcode and any of its single-bit errors, so that single-bit errors are
+corrected and nothing farther is. The default threshold in MERlin’s
+decoding task is nearly the same (<span class="math inline">0.5167</span>). Single-bit correction is thus the
+closest match, which makes the right setting for this demo:</p>
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">max_correctable_Hamming_distance</span> <span class="op">&lt;-</span> <span class="fl">1</span></span></code></pre></div>
 <p>If <span class="code_variable">maxHam</span> is left unspecified,
