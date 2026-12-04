@@ -132,6 +132,11 @@ test_that("misread.qc.DG runs end-to-end on a small subset of the bundled legacy
 
   expect_true(all(is.finite(res$msle)))
   expect_true(all(res$erctc_plus$PPV >= 0 & res$erctc_plus$PPV <= 1, na.rm = TRUE))
+
+  # maxHam was left unspecified above, so the default applies: floor((d_min - 1)/2), for d_min the
+  # minimum Hamming distance between the barcodes of the codebook actually passed in.
+  d_min <- min(flipFISH:::unique_Hamming_cb(as.matrix(d$codebook)))
+  expect_equal(res$settings$maxHam, floor((d_min - 1) / 2))
 })
 
 test_that("misread.qc.DG's feasibility penalty runs without error and stays finite", {

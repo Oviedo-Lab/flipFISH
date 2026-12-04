@@ -123,13 +123,22 @@ sim.benchmark(
 
 - maxHam:
 
-  Maximum Hamming distance for misreads to be corrected, default NULL
-  sets it to one less than the minimum Hamming distance between codebook
-  entries. This default value may or may not be too aggressive. There is
-  a trade-off between missing spots of barcode *b* misread as not *b*
-  (low `maxHam`) and correcting spots not of barcode *b* as *b* (high
-  `maxHam`). Also, lower `maxHam` will run faster and use less memory
-  than higher `maxHam`.
+  Maximum Hamming distance (number of bit flips) at which a misread is
+  corrected. A read is corrected to the nearest barcode within `maxHam`
+  of it, provided exactly one barcode is nearest; a read within `maxHam`
+  of no barcode, or with two or more barcodes tied for nearest, is
+  discarded as undecodable. Default `NULL` sets `maxHam` to \\\lfloor
+  (d\_{min} - 1)/2 \rfloor\\, for \\d\_{min}\\ the minimum Hamming
+  distance between codebook entries. This is the largest value at which
+  no read can be within `maxHam` of two barcodes, and comes to 1
+  (single-bit error correction) for a codebook with minimum distance 4
+  and to 0 (no error correction) for one with minimum distance 1 or 2.
+  Values up to \\d\_{min} - 1\\ are allowed. Set `maxHam` to match the
+  decoder which produced the counts, if known. There is a trade-off
+  between missing spots of barcode *b* misread as not *b* (low `maxHam`)
+  and correcting spots not of barcode *b* as *b* (high `maxHam`). Also,
+  lower `maxHam` will run faster and use less memory than higher
+  `maxHam`.
 
 - fliprate_priors:
 

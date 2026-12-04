@@ -30,7 +30,7 @@ Both methods start from the same picture. A codebook $\mathcal{C}$ is an $n\time
 \[f^{\uparrow}_j = \mathrm{P}(r_j = 1\mid b_j = 0)\]
 the rate of $1\rightarrow 0$ flips and the rate of $0\rightarrow 1$ flips. (In the package's output these are named <span class = "code_variable">rate10_bit</span>$j$ and <span class = "code_variable">rate01_bit</span>$j$.) Flips of different bits need not be independent, and each method has a set of pairwise _bit-flip correlations_ to capture this, two for each pair of bits $j>k$: one, $c^{1}_{jk}$, which applies to barcodes with $b_j=1$, and another, $c^{0}_{jk}$, which applies to barcodes with $b_j=0$. That makes $2m$ flip rates and $m(m-1)$ correlations, for $m(m+1)$ parameters in all. As we'll see, the two methods mean somewhat different things by "correlation".
 
-A read $r$ is then _decoded_. If $r$ is within <span class = "code_variable">maxHam</span> bit flips of exactly one barcode in the codebook, the spot is labelled with that barcode; otherwise it's thrown out. Each spot can thus contribute to up to three counts: the _read count_ $k_r(b)$ of spots read as exactly $b$, the _corrected count_ $k_c(b)$ of spots labelled $b$ after decoding, and the _hit count_ $k_h(b)$ of spots labelled $b$ whose true barcode is $b$. The quantity we're after is
+A read $r$ is then _decoded_. The spot is labelled with the barcode nearest to $r$, provided that barcode is within <span class = "code_variable">maxHam</span> bit flips of $r$ and no other barcode is just as near; otherwise it's thrown out. Each spot can thus contribute to up to three counts: the _read count_ $k_r(b)$ of spots read as exactly $b$, the _corrected count_ $k_c(b)$ of spots labelled $b$ after decoding, and the _hit count_ $k_h(b)$ of spots labelled $b$ whose true barcode is $b$. The quantity we're after is
 \[\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}\]
 The corrected count is observed. The hit count is not, which is why a model is needed.
 
@@ -644,19 +644,19 @@ memory <- data.frame(
     "Load flipFISH and data only",
     "misread.qc, maxHam = 1",
     "misread.qc.DG, maxHam = 1, N_cells = 300",
-    "misread.qc, maxHam = 3 (default)"
+    "misread.qc, maxHam = 3"
   ),
   peak_Mb = c(
     peak_memory_Mb("invisible(NULL)"),
     peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 1, n_forks = 1, maxeval = 3, verbose = FALSE)"),
     peak_memory_Mb("qc <- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, max_step_size = 0.02, fliprate_priors = list(sd10 = 0.05, sd01 = 0.1), verbose = FALSE)"),
-    peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)")
+    peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 3, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)")
   )
 )
 knitr::kable(memory, digits = 0, col.names = c("Task", "Peak memory (Mb)"))
 ```
 
-Neither method is memory-hungry. Subtracting the first row, which is the cost of an R session with the package and data loaded, each needs on the order of a hundred megabytes at <span class = "code_variable">maxHam = 1</span>. The CP method's largest structure is the matrix of derivatives of every barcode's expected count with respect to every parameter ($819\times 1{,}568$ numbers, a few copies of which are held at once). The DG method's is the batch of Gaussian draws for the most numerous barcode. The last row shows the cost of a larger table of correctable reads, which grows quickly with <span class = "code_variable">maxHam</span>, from about $24{,}000$ entries at <span class = "code_variable">maxHam = 1</span> to about $690{,}000$ at the default for this codebook. Forks are created by the operating system as copies of the parent process which share its memory until they write to it, so the table is not duplicated for each fork. 
+Neither method is memory-hungry. Subtracting the first row, which is the cost of an R session with the package and data loaded, each needs on the order of a hundred megabytes at <span class = "code_variable">maxHam = 1</span>. The CP method's largest structure is the matrix of derivatives of every barcode's expected count with respect to every parameter ($819\times 1{,}568$ numbers, a few copies of which are held at once). The DG method's is the batch of Gaussian draws for the most numerous barcode. The last row shows the cost of a larger table of correctable reads, which grows quickly with <span class = "code_variable">maxHam</span>, from about $24{,}000$ entries at <span class = "code_variable">maxHam = 1</span> to about $710{,}000$ at <span class = "code_variable">maxHam = 3</span>, the largest value this codebook allows. Forks are created by the operating system as copies of the parent process which share its memory until they write to it, so the table is not duplicated for each fork. 
 
 <h2>Which to use?</h2>
 

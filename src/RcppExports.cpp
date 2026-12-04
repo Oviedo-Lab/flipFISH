@@ -338,6 +338,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// correction_lookup_test
+IntegerVector correction_lookup_test(const IntegerMatrix& codebook, int maxHam, const IntegerMatrix& reads);
+RcppExport SEXP _flipFISH_correction_lookup_test(SEXP codebookSEXP, SEXP maxHamSEXP, SEXP readsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type codebook(codebookSEXP);
+    Rcpp::traits::input_parameter< int >::type maxHam(maxHamSEXP);
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type reads(readsSEXP);
+    rcpp_result_gen = Rcpp::wrap(correction_lookup_test(codebook, maxHam, reads));
+    return rcpp_result_gen;
+END_RCPP
+}
 // dg_nearPD_native_test
 Eigen::MatrixXd dg_nearPD_native_test(Eigen::MatrixXd x);
 RcppExport SEXP _flipFISH_dg_nearPD_native_test(SEXP xSEXP) {
@@ -463,6 +476,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_flipFISH_tr_sum_check", (DL_FUNC) &_flipFISH_tr_sum_check, 5},
     {"_flipFISH_bvn_cdf_uppertail_test", (DL_FUNC) &_flipFISH_bvn_cdf_uppertail_test, 3},
     {"_flipFISH_dg_find_sigma_RootBisection_test", (DL_FUNC) &_flipFISH_dg_find_sigma_RootBisection_test, 3},
+    {"_flipFISH_correction_lookup_test", (DL_FUNC) &_flipFISH_correction_lookup_test, 3},
     {"_flipFISH_dg_nearPD_native_test", (DL_FUNC) &_flipFISH_dg_nearPD_native_test, 1},
     {"_flipFISH_rng_engine_draw_test", (DL_FUNC) &_flipFISH_rng_engine_draw_test, 2},
     {"_flipFISH_rng_normal_draw_test", (DL_FUNC) &_flipFISH_rng_normal_draw_test, 4},

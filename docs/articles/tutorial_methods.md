@@ -48,15 +48,15 @@ another, c^{0}\_{jk}, which applies to barcodes with b_j=0. That makes
 we’ll see, the two methods mean somewhat different things by
 “correlation”.
 
-A read r is then *decoded*. If r is within maxHam bit flips of exactly
-one barcode in the codebook, the spot is labelled with that barcode;
-otherwise it’s thrown out. Each spot can thus contribute to up to three
-counts: the *read count* k_r(b) of spots read as exactly b, the
-*corrected count* k_c(b) of spots labelled b after decoding, and the
-*hit count* k_h(b) of spots labelled b whose true barcode is b. The
-quantity we’re after is \mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)} The
-corrected count is observed. The hit count is not, which is why a model
-is needed.
+A read r is then *decoded*. The spot is labelled with the barcode
+nearest to r, provided that barcode is within maxHam bit flips of r and
+no other barcode is just as near; otherwise it’s thrown out. Each spot
+can thus contribute to up to three counts: the *read count* k_r(b) of
+spots read as exactly b, the *corrected count* k_c(b) of spots labelled
+b after decoding, and the *hit count* k_h(b) of spots labelled b whose
+true barcode is b. The quantity we’re after is \mathrm{PPV}(b) =
+\frac{k_h(b)}{k_c(b)} The corrected count is observed. The hit count is
+not, which is why a model is needed.
 
 Both methods also share a piece of bookkeeping: a table listing every
 possible read which the decoder would correct, and the barcode it would
@@ -1363,13 +1363,13 @@ memory <- data.frame(
     "Load flipFISH and data only",
     "misread.qc, maxHam = 1",
     "misread.qc.DG, maxHam = 1, N_cells = 300",
-    "misread.qc, maxHam = 3 (default)"
+    "misread.qc, maxHam = 3"
   ),
   peak_Mb = c(
     peak_memory_Mb("invisible(NULL)"),
     peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 1, n_forks = 1, maxeval = 3, verbose = FALSE)"),
     peak_memory_Mb("qc <- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, max_step_size = 0.02, fliprate_priors = list(sd10 = 0.05, sd01 = 0.1), verbose = FALSE)"),
-    peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)")
+    peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 3, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)")
   )
 )
 knitr::kable(memory, digits = 0, col.names = c("Task", "Peak memory (Mb)"))
@@ -1377,10 +1377,10 @@ knitr::kable(memory, digits = 0, col.names = c("Task", "Peak memory (Mb)"))
 
 | Task                                     | Peak memory (Mb) |
 |:-----------------------------------------|-----------------:|
-| Load flipFISH and data only              |              172 |
-| misread.qc, maxHam = 1                   |              235 |
-| misread.qc.DG, maxHam = 1, N_cells = 300 |              335 |
-| misread.qc, maxHam = 3 (default)         |              299 |
+| Load flipFISH and data only              |              153 |
+| misread.qc, maxHam = 1                   |              209 |
+| misread.qc.DG, maxHam = 1, N_cells = 300 |              178 |
+| misread.qc, maxHam = 3                   |              287 |
 
 Neither method is memory-hungry. Subtracting the first row, which is the
 cost of an R session with the package and data loaded, each needs on the
@@ -1390,10 +1390,10 @@ with respect to every parameter (819\times 1{,}568 numbers, a few copies
 of which are held at once). The DG method’s is the batch of Gaussian
 draws for the most numerous barcode. The last row shows the cost of a
 larger table of correctable reads, which grows quickly with maxHam, from
-about 24{,}000 entries at maxHam = 1 to about 690{,}000 at the default
-for this codebook. Forks are created by the operating system as copies
-of the parent process which share its memory until they write to it, so
-the table is not duplicated for each fork.
+about 24{,}000 entries at maxHam = 1 to about 710{,}000 at maxHam = 3,
+the largest value this codebook allows. Forks are created by the
+operating system as copies of the parent process which share its memory
+until they write to it, so the table is not duplicated for each fork.
 
 ## Which to use?
 

@@ -210,7 +210,7 @@ Not one of these blank spots is real, and yet the most numerous blank has a coun
 
 <h3>How many flips can the decoder correct?</h3>
 
-flipFISH needs to know one thing about how the run was decoded: the largest number of bit flips the decoder would correct, which it calls <span class = "code_variable">maxHam</span> (for "maximum Hamming distance"). A spot is corrected to barcode $b$ if what was read is within <span class = "code_variable">maxHam</span> bit flips of $b$ and of no other barcode in the codebook. A spot read as something within <span class = "code_variable">maxHam</span> flips of no barcode, or of more than one, is thrown out as undecodable.
+flipFISH needs to know one thing about how the run was decoded: the largest number of bit flips the decoder would correct, which it calls <span class = "code_variable">maxHam</span> (for "maximum Hamming distance"). A spot is corrected to the barcode nearest to what was read, provided that barcode is within <span class = "code_variable">maxHam</span> bit flips and no other barcode is just as near. A spot read as something within <span class = "code_variable">maxHam</span> flips of no barcode, or equally near to two or more barcodes, is thrown out as undecodable.
 
 The answer depends on the software used to decode the run, and on how it was configured, so it's worth checking for your own data. The runs used here were decoded with [MERlin](https://github.com/emanuega/MERlin) at its default settings, which amount to correcting single-bit errors only. (MERlin measures the distance between a spot and a barcode in normalized pixel intensities, not in bit flips, but for a codebook like this one its default threshold works out to a single flip.) So the right setting for this demo is:
 
@@ -218,7 +218,7 @@ The answer depends on the software used to decode the run, and on how it was con
 max_correctable_Hamming_distance <- 1
 ```
 
-If <span class = "code_variable">maxHam</span> is left unspecified, flipFISH defaults to one less than the smallest Hamming distance between any two barcodes in the codebook, which is the most aggressive error correction a codebook can support (here, three). That default is a guess, and need not match the decoder which produced your counts. It does not match the one which produced the counts used here. It also makes for much slower fits, as the number of misreads which could be corrected to each barcode grows quickly with <span class = "code_variable">maxHam</span>. If you know what your decoder corrects, set <span class = "code_variable">maxHam</span> to match.
+If <span class = "code_variable">maxHam</span> is left unspecified, flipFISH defaults to the largest value at which no read can be within <span class = "code_variable">maxHam</span> flips of two barcodes: $\lfloor (d_{\mathrm{min}}-1)/2 \rfloor$, for $d_{\mathrm{min}}$ the smallest Hamming distance between any two barcodes in the codebook. For this codebook $d_{\mathrm{min}}=4$, so the default is one, which happens to match the decoder which produced the counts used here. That need not be so for your data: the default is a guess at what your decoder corrects. Larger values are allowed, up to $d_{\mathrm{min}}-1$ (here, three), but they make for much slower fits, as the number of misreads which could be corrected to each barcode grows quickly with <span class = "code_variable">maxHam</span>. If you know what your decoder corrects, set <span class = "code_variable">maxHam</span> to match.
 
 <h3>Fitting the model</h3>
 

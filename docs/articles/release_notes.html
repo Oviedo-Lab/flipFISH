@@ -139,6 +139,18 @@ the random draw of the parameter values at which the optimizer starts.
 By default a fixed seed is used, so that repeated calls give the same
 fit. Supplying another seed is a way to check how much a fit depends on
 its starting point.</li>
+<li>Error correction follows the nearest-barcode rule: a read is
+corrected to the nearest barcode within <span class="code_variable">maxHam</span> bit flips of it, provided exactly
+one barcode is nearest. A read within <span class="code_variable">maxHam</span> of no barcode, or with two or more
+barcodes tied for nearest, is discarded. (Earlier builds discarded any
+read within <span class="code_variable">maxHam</span> of two or more
+barcodes, even when one was nearer than the others.) The default <span class="code_variable">maxHam</span> is <span class="math inline">\lfloor
+(d_{\mathrm{min}}-1)/2 \rfloor</span>, for <span class="math inline">d_{\mathrm{min}}</span> the minimum Hamming distance
+between codebook entries, which is the largest value at which no read
+can be within <span class="code_variable">maxHam</span> of two barcodes
+(earlier builds defaulted to <span class="math inline">d_{\mathrm{min}}-1</span>). Neither change affects
+results at or below the new default; in particular, results with <span class="code_variable">maxHam = 1</span> on a codebook with minimum
+distance 4 are unchanged.</li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

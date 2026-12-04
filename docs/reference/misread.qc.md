@@ -141,13 +141,22 @@ misread.qc(
 
 - maxHam:
 
-  Maximum Hamming distance for misreads to be corrected, default NULL
-  sets it to one less than the minimum Hamming distance between codebook
-  entries. This default value may or may not be too aggressive. There is
-  a trade-off between missing spots of barcode *b* misread as not *b*
-  (low `maxHam`) and correcting spots not of barcode *b* as *b* (high
-  `maxHam`). Also, lower `maxHam` will run faster and use less memory
-  than higher `maxHam`.
+  Maximum Hamming distance (number of bit flips) at which a misread is
+  corrected. A read is corrected to the nearest barcode within `maxHam`
+  of it, provided exactly one barcode is nearest; a read within `maxHam`
+  of no barcode, or with two or more barcodes tied for nearest, is
+  discarded as undecodable. Default `NULL` sets `maxHam` to \\\lfloor
+  (d\_{min} - 1)/2 \rfloor\\, for \\d\_{min}\\ the minimum Hamming
+  distance between codebook entries. This is the largest value at which
+  no read can be within `maxHam` of two barcodes, and comes to 1
+  (single-bit error correction) for a codebook with minimum distance 4
+  and to 0 (no error correction) for one with minimum distance 1 or 2.
+  Values up to \\d\_{min} - 1\\ are allowed. Set `maxHam` to match the
+  decoder which produced the counts, if known. There is a trade-off
+  between missing spots of barcode *b* misread as not *b* (low `maxHam`)
+  and correcting spots not of barcode *b* as *b* (high `maxHam`). Also,
+  lower `maxHam` will run faster and use less memory than higher
+  `maxHam`.
 
 - max_fs_bc:
 
@@ -386,27 +395,27 @@ STdata <- data.frame(
 qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 qc$fliprates
 #>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
-#>  0.0685336647  0.0248478741  0.0942203225  0.0125192679  0.0773002844 
+#>  0.0685336647  0.0178814043  0.0603284965  0.0117201731  0.0533970237 
 #>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
-#>  0.0858499027  0.1202517505  0.0804462916  0.0301893097  0.0916794452 
+#>  0.0654365806  0.0780175978  0.0681883009  0.0277693036  0.0672422765 
 #>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
-#>  0.2524003260  0.0078357355  0.0549368881 -0.2608441783 -0.1013425984 
+#>  0.2223719815  0.0078357355  0.0547535402 -0.2605204549 -0.1012544314 
 #>        corr_4        corr_5        corr_6        corr_7        corr_8 
-#>  0.2066576360 -0.0180077315 -0.2484621821 -0.2104576824  0.0165988164 
+#>  0.2063955149 -0.0180832077 -0.2485236014 -0.2103322161  0.0166405017 
 #>        corr_9       corr_10       corr_11       corr_12       corr_13 
-#>  0.0838653682 -0.2675375119  0.2366094752  0.3833678056 -0.1309724935 
+#>  0.0839534529 -0.2674929511  0.2370318878  0.3833200777 -0.1309391492 
 #>       corr_14       corr_15       corr_16       corr_17       corr_18 
-#> -0.2799359734 -0.0060828791  0.1353368593  0.0847598776  0.0374971666 
+#> -0.2798706388 -0.0072607366  0.1356957774  0.0845368640  0.0373933723 
 #>       corr_19       corr_20       corr_21       corr_22       corr_23 
-#>  0.1878217282 -0.0233054125 -0.1883375723  0.0471332900  0.0889357368 
+#>  0.1885731221 -0.0232071586 -0.1881896044  0.0465715430  0.0884822617 
 #>       corr_24       corr_25       corr_26       corr_27       corr_28 
-#>  0.1527841294  0.1873224954 -0.2256235410 -0.1224558759 -0.0009961997 
+#>  0.1522403011  0.1862746315 -0.2256235410 -0.1224558759 -0.0009961997 
 #>       corr_29       corr_30 
 #> -0.1931455808 -0.0252951459 
 qc$erctc_plus
-#>        erc ecc ehc CR PPV PPV_lower PPV_upper
-#> Gene2  790 790 790  1   1         1         1
-#> Gene1  480 480 480  1   1         1         1
-#> Blank1   0   0   0 NA  NA        NA        NA
-#> Blank2   0   0   0 NA  NA        NA        NA
+#>             erc      ecc      ehc        CR PPV PPV_lower PPV_upper
+#> Gene2  529.2270 790.0000 790.0000 0.6699075   1         1         1
+#> Gene1  338.4044 480.0001 480.0001 0.7050092   1         1         1
+#> Blank1   0.0000   0.0000   0.0000        NA  NA        NA        NA
+#> Blank2   0.0000   0.0000   0.0000        NA  NA        NA        NA
 ```

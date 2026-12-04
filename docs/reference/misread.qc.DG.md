@@ -90,13 +90,22 @@ misread.qc.DG(
 
 - maxHam:
 
-  Maximum Hamming distance for misreads to be corrected, default NULL
-  sets it to one less than the minimum Hamming distance between codebook
-  entries. This default value may or may not be too aggressive. There is
-  a trade-off between missing spots of barcode *b* misread as not *b*
-  (low `maxHam`) and correcting spots not of barcode *b* as *b* (high
-  `maxHam`). Also, lower `maxHam` will run faster and use less memory
-  than higher `maxHam`.
+  Maximum Hamming distance (number of bit flips) at which a misread is
+  corrected. A read is corrected to the nearest barcode within `maxHam`
+  of it, provided exactly one barcode is nearest; a read within `maxHam`
+  of no barcode, or with two or more barcodes tied for nearest, is
+  discarded as undecodable. Default `NULL` sets `maxHam` to \\\lfloor
+  (d\_{min} - 1)/2 \rfloor\\, for \\d\_{min}\\ the minimum Hamming
+  distance between codebook entries. This is the largest value at which
+  no read can be within `maxHam` of two barcodes, and comes to 1
+  (single-bit error correction) for a codebook with minimum distance 4
+  and to 0 (no error correction) for one with minimum distance 1 or 2.
+  Values up to \\d\_{min} - 1\\ are allowed. Set `maxHam` to match the
+  decoder which produced the counts, if known. There is a trade-off
+  between missing spots of barcode *b* misread as not *b* (low `maxHam`)
+  and correcting spots not of barcode *b* as *b* (high `maxHam`). Also,
+  lower `maxHam` will run faster and use less memory than higher
+  `maxHam`.
 
 - max_fs_bc:
 
@@ -353,22 +362,18 @@ dg <- misread.qc.DG(
   n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10, verbose = FALSE
 )
 dg$fliprates
-#>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
-#>  0.0443735112  0.0136641232  0.0376829866  0.0468091791  0.0129973627 
-#>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
-#>  0.1326459241  0.0535058095  0.0211277026  0.0425477588  0.6288841253 
-#>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
-#>  0.0218719815  0.0927539657 -0.0316228531 -0.0814257543  0.0052314283 
-#>        corr_4        corr_5        corr_6        corr_7        corr_8 
-#>  0.0044037448 -0.0209189205  0.0691845001 -0.0003848533 -0.2697590471 
-#>        corr_9       corr_10       corr_11       corr_12       corr_13 
-#> -0.2573496067  0.2781510567  0.0512125535 -0.2964900525  0.2439176521 
-#>       corr_14       corr_15       corr_16       corr_17       corr_18 
-#>  0.0710152354  0.4270770812  0.1098342036 -0.0554642196  0.0436308953 
-#>       corr_19       corr_20       corr_21       corr_22       corr_23 
-#>  0.2278708251  0.3581691325 -0.3310770759  0.0143218189 -0.3892669986 
-#>       corr_24       corr_25       corr_26       corr_27       corr_28 
-#>  0.4486004816 -0.2933696550 -0.0401256890 -0.0694186416  0.1352006873 
-#>       corr_29       corr_30 
-#> -0.1627354050 -0.0441590063 
+#>  rate10_bit1  rate10_bit2  rate10_bit3  rate10_bit4  rate10_bit5  rate10_bit6 
+#>  0.023170677  0.072697307  0.054639294  0.194821013  0.051685222  0.141431265 
+#>  rate01_bit1  rate01_bit2  rate01_bit3  rate01_bit4  rate01_bit5  rate01_bit6 
+#>  0.094406340  0.175989655  0.084519804  0.036115098  0.139174614  0.102179458 
+#>       corr_1       corr_2       corr_3       corr_4       corr_5       corr_6 
+#>  0.107018551  0.002269239  0.155887527  0.183489101 -0.260752566 -0.254003493 
+#>       corr_7       corr_8       corr_9      corr_10      corr_11      corr_12 
+#>  0.299032031  0.175419513 -0.065719541 -0.097165096 -0.013303157  0.002007052 
+#>      corr_13      corr_14      corr_15      corr_16      corr_17      corr_18 
+#> -0.052069150 -0.298899300 -0.071938468 -0.098899588  0.173350729  0.255837868 
+#>      corr_19      corr_20      corr_21      corr_22      corr_23      corr_24 
+#> -0.263693248 -0.064505363 -0.154518947 -0.338091383  0.010145720  0.013282629 
+#>      corr_25      corr_26      corr_27      corr_28      corr_29      corr_30 
+#> -0.157816041  0.077812714 -0.093919663  0.270660072  0.225637460  0.055529263 
 ```

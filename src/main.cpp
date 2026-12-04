@@ -1106,30 +1106,44 @@ IntegerVector unique_Hamming_cb(
   }
 
 // Build table used to correct read spot barcodes
+// ... A read is corrected to the nearest barcode within maxHam of it, provided exactly one barcode is nearest. 
+//     A read within maxHam of no barcode, or with two or more barcodes tied for nearest, is not in the table 
+//     (i.e., is undecodable).
 LUT build_correction_table(
     const Codebook& cb,
     int maxHam
   ) {
-    LUT correction_table;
-    std::unordered_set<uint64_t> ambiguous;
+    // For each read within maxHam of some barcode: the distance to, and index of, the nearest barcode 
+    // found so far, and whether another barcode has been found at that same distance
+    struct Nearest {int dist; int idx; bool tied;};
+    std::unordered_map<uint64_t, Nearest> nearest;
     for (size_t i = 0; i < cb.barcodes.size(); ++i) {
-      correction_table[cb.barcodes[i]] = i; // Exact match
-      // Generate all barcodes within maxHam
-      for (int d = 1; d <= maxHam; ++d) {
-        V64 n = neighbors(cb.barcodes[i], cb.N_bits, d);
-        for (int j = 0; j < n.size(); ++j) {
-          if (ambiguous.count(n[j])) {
-            continue; // Already removed; don't re-add
-          }
-          if (correction_table.count(n[j])) {
-            // If this neighbor is already mapped to a different barcode, we have a tie
-            if (correction_table[n[j]] != (int)i) {
-              correction_table.erase(n[j]);
-              ambiguous.insert(n[j]);
+      for (int d = 0; d <= maxHam; ++d) {
+        V64 n = neighbors(cb.barcodes[i], cb.N_bits, d); // all reads exactly d flips from barcode i
+        for (size_t j = 0; j < n.size(); ++j) {
+          auto it = nearest.find(n[j]);
+          if (it == nearest.end()) {
+            nearest[n[j]] = {d, (int)i, false};
+          } else if (it->second.idx != (int)i) {
+            if (d < it->second.dist) {
+              it->second = {d, (int)i, false}; // strictly nearer barcode found
+            } else if (d == it->second.dist) {
+              it->second.tied = true;          // another barcode just as near
             }
-          } else {
-            correction_table[n[j]] = i; // Map neighbor to original barcode index
           }
+        }
+      }
+    }
+    // Fill the table barcode by barcode, each barcode's reads from nearest to farthest, so that the order in  
+    // which entries are added (and hence the order in which the table is later walked) doesn't depend on the 
+    // bookkeeping above
+    LUT correction_table;
+    for (size_t i = 0; i < cb.barcodes.size(); ++i) {
+      for (int d = 0; d <= maxHam; ++d) {
+        V64 n = neighbors(cb.barcodes[i], cb.N_bits, d);
+        for (size_t j = 0; j < n.size(); ++j) {
+          const Nearest& nr = nearest[n[j]];
+          if (nr.idx == (int)i && !nr.tied) {correction_table[n[j]] = (int)i;}
         }
       }
     }
@@ -1383,7 +1397,7 @@ ST_data load_STdata(
     };
    
     // Number of flips guaranteed correctable: a read with this many flips or fewer is within maxHam
-    // of its true barcode and (being less than half the minimum Hamming distance away) of no other.
+    // of its true barcode and (being less than half the minimum Hamming distance away) nearer to it than to any other.
     {
       Vint hamming_distances = unique_Hamming(cb.barcodes); // sorted ascending
       int  min_Hamming       = hamming_distances.empty() ? cb.N_bits : hamming_distances.front();
@@ -3453,7 +3467,7 @@ Vint dg_draw_true_counts(
     double expected_decoding_rate = dg_ppois_lower(static_cast<double>(STdata.n_correctable), expected_flip_rate * N_bits);
     // ^ ... P(no more flips than the decoder is guaranteed to correct), with the number of flips per spot
     //       approximated as Poisson. n_correctable = min(maxHam, floor((d_min - 1)/2)), for d_min the
-    //       codebook's minimum Hamming distance; at the default maxHam = d_min - 1 this is floor(maxHam/2).
+    //       codebook's minimum Hamming distance; at the default maxHam = floor((d_min - 1)/2) this is maxHam.
     if (expected_decoding_rate <= 0.0) {expected_decoding_rate = 1e-6;} // guard against pathological flip rates
 
     Vint true_counts(N_barcodes, 0); // blanks stay 0
@@ -4366,6 +4380,26 @@ double bvn_cdf_uppertail_test(double h, double k, double rho) {return bvn_cdf_up
 // Test export wrapping dg_find_sigma_RootBisection(); see bvn_cdf_uppertail_test()'s own note.
 // [[Rcpp::export]]
 double dg_find_sigma_RootBisection_test(double threshold_i, double threshold_j, double desired_cov) {return dg_find_sigma_RootBisection(threshold_i, threshold_j, desired_cov);}
+
+// Test export for the correction rule: for each row of reads (one bit per column, as in the codebook), 
+// the 1-based row of the codebook to which that read is corrected, or NA if the read is undecodable.
+// [[Rcpp::export]]
+IntegerVector correction_lookup_test(
+    const IntegerMatrix& codebook,
+    int                  maxHam,
+    const IntegerMatrix& reads
+  ) {
+    Codebook cb    = pack_codebook(codebook, false);
+    LUT      table = build_correction_table(cb, maxHam);
+    IntegerVector out(reads.nrow(), NA_INTEGER);
+    for (int i = 0; i < reads.nrow(); ++i) {
+      Vint bits(reads.ncol());
+      for (int j = 0; j < reads.ncol(); ++j) {bits[j] = reads(i, j);}
+      auto it = table.find(pack(bits));
+      if (it != table.end()) {out[i] = it->second + 1;}
+    }
+    return out;
+  }
 
 // Test export wrapping dg_nearPD_native(), checked against R's Matrix::nearPD() over random matrices.
 // [[Rcpp::export]]

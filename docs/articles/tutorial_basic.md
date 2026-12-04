@@ -369,10 +369,11 @@ with high precision, and a gene with a high count might not be.
 
 flipFISH needs to know one thing about how the run was decoded: the
 largest number of bit flips the decoder would correct, which it calls
-maxHam (for “maximum Hamming distance”). A spot is corrected to barcode
-b if what was read is within maxHam bit flips of b and of no other
-barcode in the codebook. A spot read as something within maxHam flips of
-no barcode, or of more than one, is thrown out as undecodable.
+maxHam (for “maximum Hamming distance”). A spot is corrected to the
+barcode nearest to what was read, provided that barcode is within maxHam
+bit flips and no other barcode is just as near. A spot read as something
+within maxHam flips of no barcode, or equally near to two or more
+barcodes, is thrown out as undecodable.
 
 The answer depends on the software used to decode the run, and on how it
 was configured, so it’s worth checking for your own data. The runs used
@@ -388,14 +389,17 @@ for this demo is:
 max_correctable_Hamming_distance <- 1
 ```
 
-If maxHam is left unspecified, flipFISH defaults to one less than the
-smallest Hamming distance between any two barcodes in the codebook,
-which is the most aggressive error correction a codebook can support
-(here, three). That default is a guess, and need not match the decoder
-which produced your counts. It does not match the one which produced the
-counts used here. It also makes for much slower fits, as the number of
-misreads which could be corrected to each barcode grows quickly with
-maxHam. If you know what your decoder corrects, set maxHam to match.
+If maxHam is left unspecified, flipFISH defaults to the largest value at
+which no read can be within maxHam flips of two barcodes: \lfloor
+(d\_{\mathrm{min}}-1)/2 \rfloor, for d\_{\mathrm{min}} the smallest
+Hamming distance between any two barcodes in the codebook. For this
+codebook d\_{\mathrm{min}}=4, so the default is one, which happens to
+match the decoder which produced the counts used here. That need not be
+so for your data: the default is a guess at what your decoder corrects.
+Larger values are allowed, up to d\_{\mathrm{min}}-1 (here, three), but
+they make for much slower fits, as the number of misreads which could be
+corrected to each barcode grows quickly with maxHam. If you know what
+your decoder corrects, set maxHam to match.
 
 ### Fitting the model
 

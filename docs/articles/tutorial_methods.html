@@ -142,15 +142,14 @@ correlations</em> to capture this, two for each pair of bits <span class="math i
 <span class="math inline">b_j=0</span>. That makes <span class="math inline">2m</span> flip rates and <span class="math inline">m(m-1)</span> correlations, for <span class="math inline">m(m+1)</span> parameters in all. As we’ll see, the
 two methods mean somewhat different things by “correlation”.</p>
 <p>A read <span class="math inline">r</span> is then <em>decoded</em>.
-If <span class="math inline">r</span> is within <span class="code_variable">maxHam</span> bit flips of exactly one barcode in
-the codebook, the spot is labelled with that barcode; otherwise it’s
-thrown out. Each spot can thus contribute to up to three counts: the
-<em>read count</em> <span class="math inline">k_r(b)</span> of spots
-read as exactly <span class="math inline">b</span>, the <em>corrected
-count</em> <span class="math inline">k_c(b)</span> of spots labelled
-<span class="math inline">b</span> after decoding, and the <em>hit
-count</em> <span class="math inline">k_h(b)</span> of spots labelled
-<span class="math inline">b</span> whose true barcode is <span class="math inline">b</span>. The quantity we’re after is <span class="math display">\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}</span> The
+The spot is labelled with the barcode nearest to <span class="math inline">r</span>, provided that barcode is within <span class="code_variable">maxHam</span> bit flips of <span class="math inline">r</span> and no other barcode is just as near;
+otherwise it’s thrown out. Each spot can thus contribute to up to three
+counts: the <em>read count</em> <span class="math inline">k_r(b)</span>
+of spots read as exactly <span class="math inline">b</span>, the
+<em>corrected count</em> <span class="math inline">k_c(b)</span> of
+spots labelled <span class="math inline">b</span> after decoding, and
+the <em>hit count</em> <span class="math inline">k_h(b)</span> of spots
+labelled <span class="math inline">b</span> whose true barcode is <span class="math inline">b</span>. The quantity we’re after is <span class="math display">\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}</span> The
 corrected count is observed. The hit count is not, which is why a model
 is needed.</p>
 <p>Both methods also share a piece of bookkeeping: a table listing every
@@ -1409,13 +1408,13 @@ on how long the optimizer or the chain runs.</p>
 <span>    <span class="st">"Load flipFISH and data only"</span>,</span>
 <span>    <span class="st">"misread.qc, maxHam = 1"</span>,</span>
 <span>    <span class="st">"misread.qc.DG, maxHam = 1, N_cells = 300"</span>,</span>
-<span>    <span class="st">"misread.qc, maxHam = 3 (default)"</span></span>
+<span>    <span class="st">"misread.qc, maxHam = 3"</span></span>
 <span>  <span class="op">)</span>,</span>
 <span>  peak_Mb <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"invisible(NULL)"</span><span class="op">)</span>,</span>
 <span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc(d$STdata, d$codebook, maxHam = 1, n_forks = 1, maxeval = 3, verbose = FALSE)"</span><span class="op">)</span>,</span>
 <span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, max_step_size = 0.02, fliprate_priors = list(sd10 = 0.05, sd01 = 0.1), verbose = FALSE)"</span><span class="op">)</span>,</span>
-<span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc(d$STdata, d$codebook, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)"</span><span class="op">)</span></span>
+<span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc(d$STdata, d$codebook, maxHam = 3, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)"</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">memory</span>, digits <span class="op">=</span> <span class="fl">0</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Task"</span>, <span class="st">"Peak memory (Mb)"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
@@ -1427,19 +1426,19 @@ on how long the optimizer or the chain runs.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Load flipFISH and data only</td>
-<td align="right">172</td>
+<td align="right">153</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 1</td>
-<td align="right">235</td>
+<td align="right">209</td>
 </tr>
 <tr class="odd">
 <td align="left">misread.qc.DG, maxHam = 1, N_cells = 300</td>
-<td align="right">335</td>
+<td align="right">178</td>
 </tr>
 <tr class="even">
-<td align="left">misread.qc, maxHam = 3 (default)</td>
-<td align="right">299</td>
+<td align="left">misread.qc, maxHam = 3</td>
+<td align="right">287</td>
 </tr>
 </tbody>
 </table>
@@ -1450,10 +1449,10 @@ the order of a hundred megabytes at <span class="code_variable">maxHam =
 of every barcode’s expected count with respect to every parameter (<span class="math inline">819\times 1{,}568</span> numbers, a few copies of
 which are held at once). The DG method’s is the batch of Gaussian draws
 for the most numerous barcode. The last row shows the cost of a larger
-table of correctable reads, which grows quickly with <span class="code_variable">maxHam</span>, from about <span class="math inline">24{,}000</span> entries at <span class="code_variable">maxHam = 1</span> to about <span class="math inline">690{,}000</span> at the default for this codebook.
-Forks are created by the operating system as copies of the parent
-process which share its memory until they write to it, so the table is
-not duplicated for each fork.</p>
+table of correctable reads, which grows quickly with <span class="code_variable">maxHam</span>, from about <span class="math inline">24{,}000</span> entries at <span class="code_variable">maxHam = 1</span> to about <span class="math inline">710{,}000</span> at <span class="code_variable">maxHam = 3</span>, the largest value this codebook
+allows. Forks are created by the operating system as copies of the
+parent process which share its memory until they write to it, so the
+table is not duplicated for each fork.</p>
 <h2>
 Which to use?
 </h2>

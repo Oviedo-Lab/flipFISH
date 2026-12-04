@@ -77,6 +77,10 @@ dg_find_sigma_RootBisection_test <- function(threshold_i, threshold_j, desired_c
     .Call(`_flipFISH_dg_find_sigma_RootBisection_test`, threshold_i, threshold_j, desired_cov)
 }
 
+correction_lookup_test <- function(codebook, maxHam, reads) {
+    .Call(`_flipFISH_correction_lookup_test`, codebook, maxHam, reads)
+}
+
 dg_nearPD_native_test <- function(x) {
     .Call(`_flipFISH_dg_nearPD_native_test`, x)
 }

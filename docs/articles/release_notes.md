@@ -40,3 +40,15 @@ statistics of a run which included blank barcodes.
   default a fixed seed is used, so that repeated calls give the same
   fit. Supplying another seed is a way to check how much a fit depends
   on its starting point.
+- Error correction follows the nearest-barcode rule: a read is corrected
+  to the nearest barcode within maxHam bit flips of it, provided exactly
+  one barcode is nearest. A read within maxHam of no barcode, or with
+  two or more barcodes tied for nearest, is discarded. (Earlier builds
+  discarded any read within maxHam of two or more barcodes, even when
+  one was nearer than the others.) The default maxHam is \lfloor
+  (d\_{\mathrm{min}}-1)/2 \rfloor, for d\_{\mathrm{min}} the minimum
+  Hamming distance between codebook entries, which is the largest value
+  at which no read can be within maxHam of two barcodes (earlier builds
+  defaulted to d\_{\mathrm{min}}-1). Neither change affects results at
+  or below the new default; in particular, results with maxHam = 1 on a
+  codebook with minimum distance 4 are unchanged.
