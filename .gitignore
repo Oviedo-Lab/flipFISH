@@ -20,3 +20,4 @@ Rplots.pdf
 
 # Copies of the paper draft never go in this repository
 paper*.pdf
+dev/review_pdfs/
