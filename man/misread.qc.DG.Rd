@@ -24,7 +24,8 @@ misread.qc.DG(
   fliprate_priors = list(),
   weights = list(),
   seed = 726354819,
-  verbose = TRUE
+  verbose = TRUE,
+  empty_sites = TRUE
 )
 }
 \arguments{
@@ -67,6 +68,8 @@ misread.qc.DG(
 \item{seed}{Integer seed for the walk's random draws (proposals, stochastic bit/pair pruning, acceptance, and the per-step dichotomized-Gaussian spot simulation), via a dedicated \code{boost::random::mt19937} generator on the C++ side. Default is a fixed constant, so a single call is reproducible by default without needing \code{set.seed()}. Note this is unrelated to R's own RNG: calling \code{set.seed()} before \code{misread.qc.DG()} has no effect on its result, only \code{seed} does.}
 
 \item{verbose}{Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.}
+
+\item{empty_sites}{Logical; whether to model background from empty sites (see the "Background from empty sites" section of \code{misread.qc()}). If \code{TRUE} (the default), empty sites are simulated at every step, in the number currently proposed for the run scaled to \code{N_cells}, and the true rate of each gene is its observed rate less the rate of background simulated on its barcode. If \code{FALSE}, every simulated spot comes from a transcript.}
 }
 \value{
 A list giving: \itemize{

@@ -241,8 +241,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // mQC_DG
-List mQC_DG(NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int resamples, int burnin, int FR_search, double max_step_size, int min_step_size_divider, double max_temperature, double min_temperature_scale, int n_tracker_updates, int n_forks, int N_cells, List fliprate_priors, List weights, int max_fs_bc, int max_calls_per_step, unsigned int seed, bool verbose);
-RcppExport SEXP _flipFISH_mQC_DG(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP resamplesSEXP, SEXP burninSEXP, SEXP FR_searchSEXP, SEXP max_step_sizeSEXP, SEXP min_step_size_dividerSEXP, SEXP max_temperatureSEXP, SEXP min_temperature_scaleSEXP, SEXP n_tracker_updatesSEXP, SEXP n_forksSEXP, SEXP N_cellsSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP max_fs_bcSEXP, SEXP max_calls_per_stepSEXP, SEXP seedSEXP, SEXP verboseSEXP) {
+List mQC_DG(NumericMatrix bc_counts, IntegerMatrix codebook, int maxHam, int resamples, int burnin, int FR_search, double max_step_size, int min_step_size_divider, double max_temperature, double min_temperature_scale, int n_tracker_updates, int n_forks, int N_cells, List fliprate_priors, List weights, int max_fs_bc, int max_calls_per_step, unsigned int seed, bool verbose, bool empty_sites);
+RcppExport SEXP _flipFISH_mQC_DG(SEXP bc_countsSEXP, SEXP codebookSEXP, SEXP maxHamSEXP, SEXP resamplesSEXP, SEXP burninSEXP, SEXP FR_searchSEXP, SEXP max_step_sizeSEXP, SEXP min_step_size_dividerSEXP, SEXP max_temperatureSEXP, SEXP min_temperature_scaleSEXP, SEXP n_tracker_updatesSEXP, SEXP n_forksSEXP, SEXP N_cellsSEXP, SEXP fliprate_priorsSEXP, SEXP weightsSEXP, SEXP max_fs_bcSEXP, SEXP max_calls_per_stepSEXP, SEXP seedSEXP, SEXP verboseSEXP, SEXP empty_sitesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -265,7 +265,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type max_calls_per_step(max_calls_per_stepSEXP);
     Rcpp::traits::input_parameter< unsigned int >::type seed(seedSEXP);
     Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
-    rcpp_result_gen = Rcpp::wrap(mQC_DG(bc_counts, codebook, maxHam, resamples, burnin, FR_search, max_step_size, min_step_size_divider, max_temperature, min_temperature_scale, n_tracker_updates, n_forks, N_cells, fliprate_priors, weights, max_fs_bc, max_calls_per_step, seed, verbose));
+    Rcpp::traits::input_parameter< bool >::type empty_sites(empty_sitesSEXP);
+    rcpp_result_gen = Rcpp::wrap(mQC_DG(bc_counts, codebook, maxHam, resamples, burnin, FR_search, max_step_size, min_step_size_divider, max_temperature, min_temperature_scale, n_tracker_updates, n_forks, N_cells, fliprate_priors, weights, max_fs_bc, max_calls_per_step, seed, verbose, empty_sites));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -504,7 +505,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_flipFISH_mc_batch_spotsim", (DL_FUNC) &_flipFISH_mc_batch_spotsim, 6},
     {"_flipFISH_test_fr_recovery", (DL_FUNC) &_flipFISH_test_fr_recovery, 16},
     {"_flipFISH_mc_batch_spotsim_dg", (DL_FUNC) &_flipFISH_mc_batch_spotsim_dg, 6},
-    {"_flipFISH_mQC_DG", (DL_FUNC) &_flipFISH_mQC_DG, 19},
+    {"_flipFISH_mQC_DG", (DL_FUNC) &_flipFISH_mQC_DG, 20},
     {"_flipFISH_mQC_expected_at", (DL_FUNC) &_flipFISH_mQC_expected_at, 7},
     {"_flipFISH_mQC_simulate_at", (DL_FUNC) &_flipFISH_mQC_simulate_at, 8},
     {"_flipFISH_mQC_draw_fr_at", (DL_FUNC) &_flipFISH_mQC_draw_fr_at, 3},

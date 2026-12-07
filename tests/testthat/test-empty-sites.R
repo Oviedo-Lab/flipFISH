@@ -92,9 +92,24 @@ test_that("simulated empty sites give the expected background, with correlated f
   expect_true(sum(e[, "ebc"]) > 1000) # the comparison is not vacuous
 })
 
-test_that("empty sites are refused where they are not implemented", {
-  expect_error(flipFISH:::mQC_simulate_at(FR0, zero_counts, cb_mat, maxHam, n_forks, 1L, TRUE, 10L), "not yet implemented")
+test_that("a negative number of empty sites is refused", {
   expect_error(flipFISH:::mQC_expected_at(FR0, zero_counts, cb_mat, maxHam, n_forks, 8L, -1), "non-negative")
+  expect_error(flipFISH:::mQC_simulate_at(FR0, zero_counts, cb_mat, maxHam, n_forks, 1L, FALSE, -1L), "non-negative")
+})
+
+test_that("empty sites simulated as dichotomized Gaussians give the expected background when flips are independent", {
+  # With no correlations, thresholded independent Gaussians are independent Bernoulli flips, so the two
+  # noise models agree exactly and the conditional probability model's expectation applies to both
+  FR_ind  <- c(FR0[1:(2 * n_bits)], rep(0, 2 * n_corr))
+  k_empty <- 2e6L
+  e <- flipFISH:::mQC_expected_at(FR_ind, zero_counts, cb_mat, maxHam, n_forks, 8L, k_empty)
+  o <- flipFISH:::mQC_simulate_at(FR_ind, zero_counts, cb_mat, maxHam, n_forks, 5L, TRUE, k_empty)
+  expect_equal(colnames(o), c("orc", "occ", "ohc", "obc"))
+  expect_true(all(o[, "ohc"] == 0))
+  expect_identical(o[, "occ"], o[, "obc"])
+  expect_true(all(abs(o[, "obc"] - e[, "ebc"]) < 5 * sqrt(e[, "ebc"]) + 1))
+  expect_true(all(abs(o[, "orc"] - e[, "erc"]) < 5 * sqrt(e[, "erc"]) + 1))
+  expect_true(sum(e[, "ebc"]) > 1000)
 })
 
 # ---- gradient of the objective ------------------------------------------------------------------------------
@@ -233,4 +248,29 @@ test_that("sim.benchmark with no empty sites, and a fit which does not model the
   expect_true(all(bm$ebc_exp == 0) && all(bm$obc_sim == 0))
   expect_true(all(is.na(bm$ebc_est)) && all(is.na(bm$empty_sites_est)))
   expect_error(sim.benchmark(as.data.frame(bc_counts), as.data.frame(cb_mat), stip_empty_sites = -1, verbose = FALSE))
+})
+
+# ---- misread.qc.DG() ----------------------------------------------------------------------------------------
+
+test_that("misread.qc.DG walks the number of empty sites and returns the background table", {
+  dg <- function(...) misread.qc.DG(
+    as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, n_forks = 1, N_cells = 100,
+    FR_search = 4, burnin = 4, resamples = 8, max_calls_per_step = 3, max_step_size = 0.02,
+    fliprate_priors = list(sd10 = 0.05, sd01 = 0.1), verbose = FALSE, ...
+  )
+  qc <- dg()
+  expect_true(is.numeric(qc$empty_sites) && length(qc$empty_sites) == 1 && is.finite(qc$empty_sites) && qc$empty_sites > 0)
+  expect_equal(length(qc$empty_sites_by_step), 16L)
+  expect_true(length(unique(qc$empty_sites_by_step)) > 1) # the number is being walked
+  expect_equal(colnames(qc$background), c("ebc", "background_share", "misread_share"))
+  expect_equal(rownames(qc$background), rownames(cb_mat))
+  expect_true(all(qc$background$ebc >= 0))
+  expect_true(all(qc$background$ebc <= qc$erctc_plus$ecc + 1e-8))
+  expect_equal(length(qc$fliprates), n_fr)
+  # the same seed gives the same walk
+  expect_identical(dg()$empty_sites_by_step, qc$empty_sites_by_step)
+  # without empty sites nothing about background is returned
+  qc0 <- dg(empty_sites = FALSE)
+  expect_null(qc0$background)
+  expect_null(qc0$empty_sites)
 })

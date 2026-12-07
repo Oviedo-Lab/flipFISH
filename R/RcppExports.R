@@ -53,8 +53,8 @@ mc_batch_spotsim_dg <- function(ctx_sexp, true_counts_r, FR, N_bits, ran_seed, i
     .Call(`_flipFISH_mc_batch_spotsim_dg`, ctx_sexp, true_counts_r, FR, N_bits, ran_seed, indices)
 }
 
-mQC_DG <- function(bc_counts, codebook, maxHam, resamples, burnin, FR_search, max_step_size, min_step_size_divider, max_temperature, min_temperature_scale, n_tracker_updates, n_forks, N_cells, fliprate_priors, weights, max_fs_bc = 40L, max_calls_per_step = 0L, seed = 726354819L, verbose = TRUE) {
-    .Call(`_flipFISH_mQC_DG`, bc_counts, codebook, maxHam, resamples, burnin, FR_search, max_step_size, min_step_size_divider, max_temperature, min_temperature_scale, n_tracker_updates, n_forks, N_cells, fliprate_priors, weights, max_fs_bc, max_calls_per_step, seed, verbose)
+mQC_DG <- function(bc_counts, codebook, maxHam, resamples, burnin, FR_search, max_step_size, min_step_size_divider, max_temperature, min_temperature_scale, n_tracker_updates, n_forks, N_cells, fliprate_priors, weights, max_fs_bc = 40L, max_calls_per_step = 0L, seed = 726354819L, verbose = TRUE, empty_sites = FALSE) {
+    .Call(`_flipFISH_mQC_DG`, bc_counts, codebook, maxHam, resamples, burnin, FR_search, max_step_size, min_step_size_divider, max_temperature, min_temperature_scale, n_tracker_updates, n_forks, N_cells, fliprate_priors, weights, max_fs_bc, max_calls_per_step, seed, verbose, empty_sites)
 }
 
 mQC_expected_at <- function(FR, true_counts, codebook, maxHam, n_forks, max_flips, empty_sites = 0.0) {

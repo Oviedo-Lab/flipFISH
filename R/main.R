@@ -244,7 +244,7 @@ build_corr_priors <- function(
 #'    \item \code{background}: (only when \code{empty_sites = TRUE}) a data frame, one row per barcode (genes and blanks), giving the expected background count (\code{ebc}, the number of spots on the barcode expected to come from empty sites), and the shares of the expected corrected count made up of background (\code{background_share}) and of misreads of other genes' transcripts (\code{misread_share}). One minus \code{PPV} is the sum of the two shares.
 #' }
 #' @section Background from empty sites:
-#' A spot need not come from a transcript: autofluorescence, unbound probe, or the light of neighboring transcripts can lead a decoder to call a barcode where there is no transcript of it. With \code{empty_sites = TRUE}, such background is modeled with the same bit-flip parameters as misreads. A site with no transcript has a true binary series of all zeros, so each of its bits flips at its 0-to-1 rate (with the correlations which apply to bits that are truly 0), and it becomes a background spot of a barcode if enough of its bits flip for its read to be corrected to that barcode. The only new parameter is the number of empty sites, which is estimated along with the flip rates and correlations (it has no prior, and starts at the value at which background accounts for half of the observed blank counts). The expected corrected and read counts of every barcode then include its expected background, and with scaled true counts the true count of a gene becomes the scaling factor times its observed count less its expected background (floored at zero), recomputed as the fit proceeds. A limitation: decoders which normalize the luminance of a site before matching it to a barcode produce exact reads of background far more often than a sequence of flips from all zeros allows, so the model can be expected to describe how many background spots fall on each barcode better than what proportion of them are exact reads. Not yet available in \code{misread.qc.DG()}.
+#' A spot need not come from a transcript: autofluorescence, unbound probe, or the light of neighboring transcripts can lead a decoder to call a barcode where there is no transcript of it. With \code{empty_sites = TRUE}, such background is modeled with the same bit-flip parameters as misreads. A site with no transcript has a true binary series of all zeros, so each of its bits flips at its 0-to-1 rate (with the correlations which apply to bits that are truly 0), and it becomes a background spot of a barcode if enough of its bits flip for its read to be corrected to that barcode. The only new parameter is the number of empty sites, which is estimated along with the flip rates and correlations (it has no prior, and starts at the value at which background accounts for half of the observed blank counts). The expected corrected and read counts of every barcode then include its expected background, and with scaled true counts the true count of a gene becomes the scaling factor times its observed count less its expected background (floored at zero), recomputed as the fit proceeds. A limitation: decoders which normalize the luminance of a site before matching it to a barcode produce exact reads of background far more often than a sequence of flips from all zeros allows, so the model can be expected to describe how many background spots fall on each barcode better than what proportion of them are exact reads. In \code{misread.qc.DG()}, empty sites are simulated like any other spots, as dichotomized Gaussians whose true series is all zeros, and their number is walked along with the flip rates and correlations; as each step then simulates the empty sites of the run (scaled to \code{N_cells}), a step costs more the more of them there are.
 #' @section True counts:
 #' Blanks have a true count of zero. For genes there are two options, set by \code{fitted_true_counts}: \itemize{
 #'    \item \strong{Scaled true counts} (\code{FALSE}, the default): each gene's true count is its observed corrected count times a single factor, the same for every gene, which allows for the spots lost in decoding. The factor is computed once, before fitting, from one draw of flip rates from \code{fliprate_priors} (made with a fixed random seed, so that results are reproducible). True counts are thus assumed proportional to observed counts. For a gene which is absent or nearly absent from the tissue this assumption fails: its observed count, made up largely of misreads from other genes, is taken as evidence of true expression, and its PPV is overstated (typically coming out near 0.4 to 0.5 for a gene with a count at the level of the blanks).
@@ -385,6 +385,7 @@ misread.qc <- function(
 #' @param min_temperature_scale Temperature is scaled down linearly to \code{max_temperature/(min_step_size_divider/min_temperature_scale)} over burn-in. Default 0.5.
 #' @param n_tracker_updates Number of progress updates to print over the full walk. Default 100.
 #' @param N_cells Number of cells to simulate at each step. Default 1000. Lowering this trades simulation accuracy for speed -- useful for quick/development runs. Caution: too small a value (a few dozen, on a codebook with many bits) can make the MCMCSA walk itself pathologically slow rather than just less accurate -- the per-step simulation becomes so noisy that the acceptance rate can collapse to near zero once the annealing temperature cools, requiring many thousands of proposals to advance. If a run seems stuck (no progress message for a long time), try raising \code{N_cells} before assuming something is wrong.
+#' @param empty_sites Logical; whether to model background from empty sites (see the "Background from empty sites" section of \code{misread.qc()}). If \code{TRUE} (the default), empty sites are simulated at every step, in the number currently proposed for the run scaled to \code{N_cells}, and the true rate of each gene is its observed rate less the rate of background simulated on its barcode. If \code{FALSE}, every simulated spot comes from a transcript.
 #' @param seed Integer seed for the walk's random draws (proposals, stochastic bit/pair pruning, acceptance, and the per-step dichotomized-Gaussian spot simulation), via a dedicated \code{boost::random::mt19937} generator on the C++ side. Default is a fixed constant, so a single call is reproducible by default without needing \code{set.seed()}. Note this is unrelated to R's own RNG: calling \code{set.seed()} before \code{misread.qc.DG()} has no effect on its result, only \code{seed} does.
 #' @param weights List with elements \code{max_blank}, \code{min_blank}, \code{prior}, \code{dispersion}, \code{feasibility}: \code{max_blank} and \code{min_blank} specify the weight given to blanks (vs. genes) in the fit objective, scheduled from \code{max_blank} at the start of \code{FR_search} down to \code{min_blank} (its final, held value) by the end of burn-in -- defaults are \code{N_genes/N_blanks + 1} and 2, respectively, as \code{FR_search} needs a strong blank signal early on to find a reasonable flip rate; The weights \code{prior}, \code{dispersion}, and \code{feasibility} all default to 0. The weights \code{prior} and \code{dispersion} are the same Gaussian-prior and dispersion penalty \code{misread.qc} uses (added to the simulated-annealing energy); \code{feasibility} penalizes the matrices \code{corr1} and \code{corr2} for requiring a large correction before they could be realized as an actual (PSD) per-barcode Gaussian correlation structure, mirroring \code{misread.qc}'s own \code{feasibility} weight so the two methods' fitted correlations stay comparable.
 #' @return A list giving: \itemize{
@@ -442,7 +443,8 @@ misread.qc.DG <- function(
     fliprate_priors       = list(),
     weights               = list(),
     seed                  = 726354819,
-    verbose               = TRUE
+    verbose               = TRUE,
+    empty_sites           = TRUE
   ) {
     if (verbose) cat("\n\nEstimating misread QC metrics with Markov chain Monte Carlo simulated annealing (DG method)")
    
@@ -494,7 +496,8 @@ misread.qc.DG <- function(
       as.integer(max_fs_bc),
       as.integer(max_calls_per_step),
       as.integer(seed),
-      isTRUE(verbose)
+      isTRUE(verbose),
+      isTRUE(empty_sites)
     )
    
     # Annotate results
@@ -511,7 +514,7 @@ misread.qc.DG <- function(
       paste0("corr_",      seq_len(length(fliprates) - 2*N_bits))
     )
    
-    return(list(
+    out <- list(
       STdata              = data_check$STdata,
       fliprates           = fliprates,
       erctc_plus          = erctc_plus,
@@ -526,7 +529,21 @@ misread.qc.DG <- function(
         N_cells   = as.integer(N_cells),
         maxHam    = as.integer(data_check$maxHam)
       )
-    ))
+    )
+    # Background from empty sites: number of empty sites (median over the resamples window, and by step),
+    # per-barcode background count, and the shares of the corrected count made up of background and of misreads
+    if (isTRUE(empty_sites)) {
+      ecc <- erctc_plus$ecc
+      out$empty_sites         <- res$empty_sites
+      out$empty_sites_by_step <- res$empty_sites_by_step
+      out$background          <- data.frame(
+        ebc              = res$ebc,
+        background_share = ifelse(ecc > 0, res$ebc / ecc, NA_real_),
+        misread_share    = ifelse(ecc > 0, (ecc - erctc_plus$ehc - res$ebc) / ecc, NA_real_),
+        row.names        = rownames(data_check$STdata)
+      )
+    }
+    return(out)
    
   }
 
