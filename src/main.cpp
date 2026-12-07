@@ -118,10 +118,10 @@ struct FlipRates {
 
 // Flip rate priors
 struct FlipRatePriors {
-    double expected10           = 0.01; // expected rate at which 1 bits flip to 0s
-    double expected01           = 0.05; // expected rate at which 0 bits flip to 1s
-    double sd10                 = 0.1;  // standard deviation of the 1-to-0 flip rate
-    double sd01                 = 0.2;  // standard deviation of the 0-to-1 flip rate
+    double expected10           = 0.10;  // expected rate at which 1 bits flip to 0s
+    double expected01           = 0.05;  // expected rate at which 0 bits flip to 1s
+    double sd10                 = 0.05;  // standard deviation of the 1-to-0 flip rate (of the rate itself)
+    double sd01                 = 0.025; // standard deviation of the 0-to-1 flip rate (of the rate itself)
     double expectedcorr         = 0.0;  // expected baseline flip-correlation between bits, before considering channels and rounds
     double sdcorr               = 0.2;  // standard deviation of flip-correlation between bits, before considering channels and rounds
     double round_corr_sd        = 0.2;  // standard deviation fed into each round's own local correlation draw
@@ -1238,6 +1238,22 @@ static Vdbl draw_structured_corr(
      */
   }
 
+// Center and spread of a Gaussian on the square root of a flip rate, such that the rate drawn (its square)
+// has the stated mean and standard deviation. With x ~ N(a, s^2): E[x^2] = a^2 + s^2 and
+// Var[x^2] = 4 a^2 s^2 + 2 s^4, so s^2 = mean - sqrt(mean^2 - sd^2/2) and a^2 = mean - s^2. This puts the
+// draw on the same scale as the prior penalty (fr_prior_penalty), which is Gaussian on the rate itself.
+// A square-root Gaussian cannot give sd > sqrt(2) * mean; a larger sd is drawn as that limit (a = 0).
+static std::pair<double, double> sqrt_gaussian_for_rate(
+    double mean,
+    double sd
+  ) {
+    if (!(mean > 0.0)) Rcpp::stop("Expected flip rates in fliprate_priors must be positive.");
+    if (sd < 0.0)      Rcpp::stop("Flip-rate standard deviations in fliprate_priors must be non-negative.");
+    double disc = mean * mean - 0.5 * sd * sd;
+    double s2   = mean - std::sqrt(std::max(disc, 0.0));
+    return {std::sqrt(mean - s2), std::sqrt(s2)};
+  }
+
 // Select random flip rates and bit-flip correlations
 Vdbl draw_random_fr(
     const ST_data&        STdata,
@@ -1246,8 +1262,12 @@ Vdbl draw_random_fr(
   ) {
     // Initialize normal distributions
     boost::random::mt19937                     rng(seed);
-    boost::random::normal_distribution<double> norm10(std::sqrt(fr_prior.expected10), fr_prior.sd10);
-    boost::random::normal_distribution<double> norm01(std::sqrt(fr_prior.expected01), fr_prior.sd01);
+    // Flip rates are drawn as squares of Gaussians, parameterized so that the rates themselves have mean
+    // expected10 (expected01) and standard deviation sd10 (sd01), i.e., the same scale as the prior penalty.
+    auto sq10 = sqrt_gaussian_for_rate(fr_prior.expected10, fr_prior.sd10);
+    auto sq01 = sqrt_gaussian_for_rate(fr_prior.expected01, fr_prior.sd01);
+    boost::random::normal_distribution<double> norm10(sq10.first, sq10.second);
+    boost::random::normal_distribution<double> norm01(sq01.first, sq01.second);
     boost::random::normal_distribution<double> normCorr(fr_prior.expectedcorr, fr_prior.sdcorr);
     
     // Randomly select flip rates
@@ -4426,6 +4446,24 @@ std::vector<unsigned int> rng_engine_draw_test(
      * results produced before vs. after the change diverge for users who rely on a fixed seed for
      * reproducibility (see draw_random_fr() above).
      */
+  }
+
+// Test export: flip rates drawn the way draw_random_fr() draws them (squares of Gaussians parameterized by
+// sqrt_gaussian_for_rate()), so tests can check that drawn rates have the stated mean and standard deviation.
+// [[Rcpp::export]]
+std::vector<double> rate_prior_draw_test(
+    unsigned int seed,
+    int n,
+    double mean,
+    double sd
+  ) {
+    auto sq = sqrt_gaussian_for_rate(mean, sd);
+    boost::random::mt19937                     rng(seed);
+    boost::random::normal_distribution<double> dist(sq.first, sq.second);
+    std::vector<double>                        out(n);
+    double near_one = 1.0 - std::numeric_limits<double>::epsilon();
+    for (int i = 0; i < n; ++i) {double x = dist(rng); out[i] = std::min(x * x, near_one);}
+    return out;
   }
 
 // Test export pinning boost::random::normal_distribution's exact draw sequence for a fixed seed.

@@ -374,6 +374,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// rate_prior_draw_test
+std::vector<double> rate_prior_draw_test(unsigned int seed, int n, double mean, double sd);
+RcppExport SEXP _flipFISH_rate_prior_draw_test(SEXP seedSEXP, SEXP nSEXP, SEXP meanSEXP, SEXP sdSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< unsigned int >::type seed(seedSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< double >::type mean(meanSEXP);
+    Rcpp::traits::input_parameter< double >::type sd(sdSEXP);
+    rcpp_result_gen = Rcpp::wrap(rate_prior_draw_test(seed, n, mean, sd));
+    return rcpp_result_gen;
+END_RCPP
+}
 // rng_normal_draw_test
 std::vector<double> rng_normal_draw_test(unsigned int seed, int n, double mean, double sd);
 RcppExport SEXP _flipFISH_rng_normal_draw_test(SEXP seedSEXP, SEXP nSEXP, SEXP meanSEXP, SEXP sdSEXP) {
@@ -479,6 +493,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_flipFISH_correction_lookup_test", (DL_FUNC) &_flipFISH_correction_lookup_test, 3},
     {"_flipFISH_dg_nearPD_native_test", (DL_FUNC) &_flipFISH_dg_nearPD_native_test, 1},
     {"_flipFISH_rng_engine_draw_test", (DL_FUNC) &_flipFISH_rng_engine_draw_test, 2},
+    {"_flipFISH_rate_prior_draw_test", (DL_FUNC) &_flipFISH_rate_prior_draw_test, 4},
     {"_flipFISH_rng_normal_draw_test", (DL_FUNC) &_flipFISH_rng_normal_draw_test, 4},
     {"_flipFISH_rng_bernoulli_draw_test", (DL_FUNC) &_flipFISH_rng_bernoulli_draw_test, 3},
     {"_flipFISH_rng_gamma_draw_test", (DL_FUNC) &_flipFISH_rng_gamma_draw_test, 4},

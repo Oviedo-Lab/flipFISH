@@ -82,10 +82,10 @@ In simulations on the 28-bit/819-barcode codebook used in development, fitted tr
 \section{Flip-rate priors}{
 
 \code{fliprate_priors} (and, where applicable, \code{stip_fliprate_priors}) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ \code{FlipRatePriors} struct, plus possibly additional terms to construct \code{sdcorr_pairs} from \code{bit_org}), with elements: \itemize{
-   \item \code{expected10}: Expected rate at which 1 bits flip to 0s. Default 0.01.
+   \item \code{expected10}: Expected rate at which 1 bits flip to 0s. Default 0.10.
    \item \code{expected01}: Expected rate at which 0 bits flip to 1s. Default 0.05.
-   \item \code{sd10}: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.
-   \item \code{sd01}: sd of the 0-to-1 flip rate. Default 0.2.
+   \item \code{sd10}: Standard deviation (sd) of the 1-to-0 flip rate, on the scale of the rate itself. Default 0.05.
+   \item \code{sd01}: sd of the 0-to-1 flip rate, on the scale of the rate itself. Default 0.025.
    \item \code{expectedcorr}: Expected baseline flip-correlation between bits, before considering channels and rounds. Default 0.0.
    \item \code{sdcorr}: sd of flip-correlation between bits, before considering channels and rounds. Default 0.2.
    \item \code{round_corr_sd}: sd fed into each round's own local correlation draw. Default 0.2.
@@ -96,7 +96,7 @@ In simulations on the 28-bit/819-barcode codebook used in development, fitted tr
    \item \code{sd_channel}: For use with bit_org; Prior sd for bit pairs sharing a color channel but not a round (tier 2). Default 0.1.
    \item \code{sd_other}: For use with bit_org; Prior sd for all remaining bit pairs (tier 3, pinned near \code{expectedcorr}). Default 0.01.
 }
-Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when \code{weights$prior} or \code{weights$dispersion} are non-zero) and to draw the initial parameter point(s) before fitting begins. When \code{bit_org} is also supplied, \code{latent_bit_round} and \code{latent_bit_channel} will be extracted automatically and \code{sdcorr_pairs} will be automatically built from these two factors plus the values for \code{sd_round}, \code{sd_channel}, and \code{sd_other} (see \code{build_corr_priors()}).
+Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when \code{weights$prior} or \code{weights$dispersion} are non-zero) and to draw the initial parameter point(s) before fitting begins. Flip rates are on one scale in both uses: the penalty is Gaussian on the rate itself, with mean \code{expected10} (\code{expected01}) and standard deviation \code{sd10} (\code{sd01}), and random draws are made as squares of Gaussians parameterized so that the drawn rates have that same mean and standard deviation (a standard deviation above \eqn{\sqrt{2}} times the mean is drawn as that limit). The default means follow published estimates for MERFISH, in which 1-to-0 flips are about twice as frequent as 0-to-1 flips. When \code{bit_org} is also supplied, \code{latent_bit_round} and \code{latent_bit_channel} will be extracted automatically and \code{sdcorr_pairs} will be automatically built from these two factors plus the values for \code{sd_round}, \code{sd_channel}, and \code{sd_other} (see \code{build_corr_priors()}).
 }
 
 \examples{

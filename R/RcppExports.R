@@ -89,6 +89,10 @@ rng_engine_draw_test <- function(seed, n) {
     .Call(`_flipFISH_rng_engine_draw_test`, seed, n)
 }
 
+rate_prior_draw_test <- function(seed, n, mean, sd) {
+    .Call(`_flipFISH_rate_prior_draw_test`, seed, n, mean, sd)
+}
+
 rng_normal_draw_test <- function(seed, n, mean, sd) {
     .Call(`_flipFISH_rng_normal_draw_test`, seed, n, mean, sd)
 }
