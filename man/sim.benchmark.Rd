@@ -21,7 +21,7 @@ sim.benchmark(
   fitted_true_counts = FALSE,
   verbose = TRUE,
   empty_sites = TRUE,
-  stip_empty_sites = 0
+  stip_empty_sites = NULL
 )
 }
 \arguments{
@@ -57,7 +57,7 @@ sim.benchmark(
 
 \item{empty_sites}{Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{TRUE} (the default), sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites. If \code{FALSE}, every spot is taken to come from a transcript, so that every spot on a blank is a misread.}
 
-\item{stip_empty_sites}{Number of empty sites in the simulated truth, i.e., of sites with no transcript, which are read as bit flips from all zeros and yield background spots on whatever barcode their read is corrected to (see the "Background from empty sites" section of \code{misread.qc()}). The default, 0, simulates no background, so that every simulated spot comes from a transcript. Whether the \emph{fit} models empty sites is set separately, by \code{empty_sites}.}
+\item{stip_empty_sites}{Number of empty sites in the simulated truth, i.e., of sites with no transcript, which are read as bit flips from all zeros and yield background spots on whatever barcode their read is corrected to (see the "Background from empty sites" section of \code{misread.qc()}). The default, \code{NULL}, sets the number from the data: it is the number at which, under the stipulated flip rates and correlations, the blanks are expected to total what was observed, i.e., the observed blank total less the misreads expected on blanks, divided by the probability that an empty site is decoded as a blank (zero if misreads alone already reach the observed total). The number used is returned as \code{empty_sites_stip}. Supply 0 to simulate no background, so that every simulated spot comes from a transcript. Whether the \emph{fit} models empty sites is set separately, by \code{empty_sites}.}
 }
 \value{
 A list with three groups of elements, distinguished by suffix. Elements ending in \code{_exp} are the values analytically \emph{expected} given the stipulated flip rates and bit-flip correlations; elements ending in \code{_sim} are the values actually \emph{observed} in each Bernoulli simulation; elements ending in \code{_est} are the values \emph{estimated} by fitting \code{misread.qc} to each simulation's observed corrected counts. Barcodes (vector entries, matrix columns) are in the order used internally: genes first, then blanks, each sorted by decreasing rate. \itemize{

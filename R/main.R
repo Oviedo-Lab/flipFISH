@@ -553,7 +553,7 @@ misread.qc.DG <- function(
 #' 
 #' @inheritParams misread.qc
 #' @param n_sims Number of Bernoulli simulations to run. The default is 5.
-#' @param stip_empty_sites Number of empty sites in the simulated truth, i.e., of sites with no transcript, which are read as bit flips from all zeros and yield background spots on whatever barcode their read is corrected to (see the "Background from empty sites" section of \code{misread.qc()}). The default, 0, simulates no background, so that every simulated spot comes from a transcript. Whether the \emph{fit} models empty sites is set separately, by \code{empty_sites}.
+#' @param stip_empty_sites Number of empty sites in the simulated truth, i.e., of sites with no transcript, which are read as bit flips from all zeros and yield background spots on whatever barcode their read is corrected to (see the "Background from empty sites" section of \code{misread.qc()}). The default, \code{NULL}, sets the number from the data: it is the number at which, under the stipulated flip rates and correlations, the blanks are expected to total what was observed, i.e., the observed blank total less the misreads expected on blanks, divided by the probability that an empty site is decoded as a blank (zero if misreads alone already reach the observed total). The number used is returned as \code{empty_sites_stip}. Supply 0 to simulate no background, so that every simulated spot comes from a transcript. Whether the \emph{fit} models empty sites is set separately, by \code{empty_sites}.
 #' @param stip_fliprate_priors Priors used ONLY for drawing the simulated "true" flip rates/correlations (the \code{fr_stip} returned value), as opposed to \code{fliprate_priors}, which is used for fitting as usual. Default \code{list()} falls back to \code{fliprate_priors} itself, i.e. truth and fit share one prior. Pass a different list here -- e.g. from \code{build_corr_priors()} with a near-zero \code{sd_other}, to simulate a correlation structure (such as bit pairs sharing an imaging round/channel) -- while fitting with a different prior (e.g. an unstructured one, or one with different tier weights) via \code{fliprate_priors}. This is what lets \code{sim.benchmark} test whether a structured fitting prior actually helps when the simulated truth really has that structure, as opposed to when it doesn't.
 #' @return A list with three groups of elements, distinguished by suffix. Elements ending in \code{_exp} are the values analytically \emph{expected} given the stipulated flip rates and bit-flip correlations; elements ending in \code{_sim} are the values actually \emph{observed} in each Bernoulli simulation; elements ending in \code{_est} are the values \emph{estimated} by fitting \code{misread.qc} to each simulation's observed corrected counts. Barcodes (vector entries, matrix columns) are in the order used internally: genes first, then blanks, each sorted by decreasing rate. \itemize{
 #'    \item \code{fr_stip}: A named vector giving the stipulated flip rates and bit-flip correlations used to generate the Bernoulli simulations (names "rate10_bit*", "rate01_bit*", and "corr_*"). All simulations use the same stipulated values.
@@ -612,10 +612,10 @@ sim.benchmark <- function(
     fitted_true_counts   = FALSE,
     verbose              = TRUE,
     empty_sites          = TRUE,
-    stip_empty_sites     = 0
+    stip_empty_sites     = NULL
   ) {
-    if (!(is.numeric(stip_empty_sites) && length(stip_empty_sites) == 1 && is.finite(stip_empty_sites) && stip_empty_sites >= 0)) {
-      stop("stip_empty_sites must be a single non-negative number")
+    if (!is.null(stip_empty_sites) && !(is.numeric(stip_empty_sites) && length(stip_empty_sites) == 1 && is.finite(stip_empty_sites) && stip_empty_sites >= 0)) {
+      stop("stip_empty_sites must be NULL or a single non-negative number")
     }
     if (verbose) cat("\nBenchmarking misread QC with Bernoulli simulations, using L-BFGS (NLopt)")
    
@@ -649,7 +649,7 @@ sim.benchmark <- function(
       as.integer(n_restarts),
       isTRUE(verbose),
       isTRUE(fitted_true_counts),
-      as.numeric(stip_empty_sites),
+      if (is.null(stip_empty_sites)) -1 else as.numeric(stip_empty_sites), # negative: set from the data
       isTRUE(empty_sites)
     )
    

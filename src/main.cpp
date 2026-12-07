@@ -3433,14 +3433,14 @@ List test_fr_recovery(
     int           n_restarts           = 1,
     bool          verbose              = true,
     bool          fitted_true_counts   = false, // Passed to mQC() and mQC_msle_at(): scaled (false) or fitted (true) true counts
-    double        stip_empty_sites     = 0.0,   // Number of empty sites in the simulated truth (0: every simulated spot comes from a transcript)
+    double        stip_empty_sites     = 0.0,   // Number of empty sites in the simulated truth (0: every simulated spot comes from a transcript; negative: set from the data, so that the blanks are expected to total what was observed)
     bool          empty_sites          = false  // Passed to mQC() and mQC_msle_at(): whether the fit models background from empty sites
   ) {
     VerboseGuard verbose_guard(verbose); // Set console output for the duration of this call
     Weights w = pack_weights(weights);
-    if (!(stip_empty_sites >= 0.0) || stip_empty_sites > 2.0e9) {Rcpp::stop("stip_empty_sites must be between 0 and 2e9.");}
-    int  n_empty_stip = static_cast<int>(std::round(stip_empty_sites));
-    bool bg_stip      = n_empty_stip > 0;
+    if (std::isnan(stip_empty_sites) || stip_empty_sites > 2.0e9) {Rcpp::stop("stip_empty_sites must be at most 2e9.");}
+    bool stip_from_data = stip_empty_sites < 0.0; // set below, once the counts expected from transcripts are known
+    int  n_empty_stip   = stip_from_data ? 0 : static_cast<int>(std::round(stip_empty_sites));
    
     // Load in data
     auto STdata = load_STdata(
@@ -3548,9 +3548,25 @@ List test_fr_recovery(
     Vdbl ehc_exp = std::get<2>(expected_in_sim);
     // ... plus the background expected from the stipulated number of empty sites
     Vdbl ebc_exp(N_barcodes, 0.0);
-    if (bg_stip) {
-      Vdbl A0, R0;
+    Vdbl A0, R0;
+    if (stip_from_data || n_empty_stip > 0) {
       empty_site_rates(fr, STdata.cb.barcodes, STdata.correction_table_inverted, STdata.max_flips, A0, R0);
+    }
+    if (stip_from_data) {
+      // The number of empty sites at which the blanks are expected to total what was observed: observed
+      // blank total, less the misreads expected on blanks, over the probability that an empty site is
+      // decoded as a blank. Zero if misreads alone already reach the observed total.
+      double obs_blank = 0.0, misread_blank = 0.0, a0_blank = 0.0;
+      for (int i : STdata.cb.blanks) {
+        obs_blank     += static_cast<double>(STdata.bc_counts[i]);
+        misread_blank += ecc_exp[i];
+        a0_blank      += A0[i];
+      }
+      double k0 = a0_blank > 0.0 ? std::max(0.0, obs_blank - misread_blank) / a0_blank : 0.0;
+      n_empty_stip = static_cast<int>(std::round(std::min(k0, 2.0e9)));
+    }
+    bool bg_stip = n_empty_stip > 0;
+    if (bg_stip) {
       for (int i = 0; i < N_barcodes; ++i) {
         ebc_exp[i]  = static_cast<double>(n_empty_stip) * A0[i];
         ecc_exp[i] += ebc_exp[i];

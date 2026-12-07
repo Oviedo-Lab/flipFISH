@@ -242,7 +242,7 @@ test_that("sim.benchmark simulates stipulated empty sites and reports the fit's 
 test_that("sim.benchmark with no empty sites, and a fit which does not model them, is as before", {
   bm <- sim.benchmark(
     as.data.frame(bc_counts), as.data.frame(cb_mat), n_sims = 1, maxHam = 1, max_flips = 5, maxeval = 5,
-    weights = w, empty_sites = FALSE, verbose = FALSE
+    weights = w, empty_sites = FALSE, stip_empty_sites = 0, verbose = FALSE
   )
   expect_equal(bm$empty_sites_stip, 0)
   expect_true(all(bm$ebc_exp == 0) && all(bm$obc_sim == 0))
@@ -273,4 +273,24 @@ test_that("misread.qc.DG walks the number of empty sites and returns the backgro
   qc0 <- dg(empty_sites = FALSE)
   expect_null(qc0$background)
   expect_null(qc0$empty_sites)
+})
+
+test_that("by default sim.benchmark sets the number of empty sites so that blanks total what was observed", {
+  blanks <- 11:14
+  bm <- sim.benchmark(
+    as.data.frame(bc_counts), as.data.frame(cb_mat), n_sims = 1, maxHam = 1, max_flips = 8, maxeval = 5,
+    weights = w, verbose = FALSE
+  )
+  expect_true(bm$empty_sites_stip > 0)
+  # expected blank total (misreads plus background) equals the observed one, up to rounding the number of sites
+  expect_equal(sum(bm$ecc_exp[blanks]), sum(counts[blanks]), tolerance = 0.01)
+  expect_true(sum(bm$ebc_exp[blanks]) > 0)
+  # where misreads alone already exceed the observed blank total, no empty sites are simulated
+  low <- bc_counts; low[blanks, "counts"] <- 0; low[blanks, "rates"] <- 0
+  bm0 <- sim.benchmark(
+    as.data.frame(low), as.data.frame(cb_mat), n_sims = 1, maxHam = 1, max_flips = 8, maxeval = 5,
+    weights = w, verbose = FALSE
+  )
+  expect_equal(bm0$empty_sites_stip, 0)
+  expect_true(all(bm0$obc_sim == 0))
 })
