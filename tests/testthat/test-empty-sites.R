@@ -190,9 +190,47 @@ test_that("misread.qc returns the background table and the number of empty sites
   }
 })
 
-test_that("misread.qc without empty sites returns neither", {
+test_that("empty sites are modeled by default", {
   qc <- misread.qc(as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, max_flips = 5, maxeval = 5, verbose = FALSE)
+  expect_false(is.null(qc$background))
+  expect_true(qc$empty_sites > 0)
+})
+
+test_that("misread.qc without empty sites returns neither", {
+  qc <- misread.qc(as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, max_flips = 5, maxeval = 5, empty_sites = FALSE, verbose = FALSE)
   expect_null(qc$background)
   expect_null(qc$empty_sites)
   expect_null(qc$ebc)
+})
+
+# ---- sim.benchmark() ----------------------------------------------------------------------------------------
+
+test_that("sim.benchmark simulates stipulated empty sites and reports the fit's background", {
+  bm <- sim.benchmark(
+    as.data.frame(bc_counts), as.data.frame(cb_mat), n_sims = 2, maxHam = 1, max_flips = 8, maxeval = 20,
+    weights = w, fitted_true_counts = TRUE, stip_empty_sites = 5e4, verbose = FALSE
+  )
+  expect_equal(bm$empty_sites_stip, 5e4)
+  expect_true(sum(bm$ebc_exp) > 100)
+  # simulated background agrees with its expectation, and is part of the simulated corrected counts
+  expect_true(all(abs(colMeans(bm$obc_sim) - bm$ebc_exp) < 5 * sqrt(bm$ebc_exp / 2) + 1))
+  expect_true(all(bm$occ_sim >= bm$obc_sim))
+  # blanks: no hits, and their expected corrected count includes their expected background
+  expect_true(all(bm$ehc_exp[11:14] == 0))
+  expect_true(all(bm$ecc_exp[11:14] >= bm$ebc_exp[11:14]))
+  expect_equal(dim(bm$ebc_est), c(2L, nrow(cb_mat)))
+  expect_true(all(is.finite(bm$empty_sites_est)) && all(bm$empty_sites_est > 0))
+  expect_true(all(is.finite(bm$msle_stip)) && all(is.finite(bm$msle_est)))
+  expect_equal(ncol(bm$fr__est), n_fr)
+})
+
+test_that("sim.benchmark with no empty sites, and a fit which does not model them, is as before", {
+  bm <- sim.benchmark(
+    as.data.frame(bc_counts), as.data.frame(cb_mat), n_sims = 1, maxHam = 1, max_flips = 5, maxeval = 5,
+    weights = w, empty_sites = FALSE, verbose = FALSE
+  )
+  expect_equal(bm$empty_sites_stip, 0)
+  expect_true(all(bm$ebc_exp == 0) && all(bm$obc_sim == 0))
+  expect_true(all(is.na(bm$ebc_est)) && all(is.na(bm$empty_sites_est)))
+  expect_error(sim.benchmark(as.data.frame(bc_counts), as.data.frame(cb_mat), stip_empty_sites = -1, verbose = FALSE))
 })

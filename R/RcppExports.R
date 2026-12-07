@@ -45,8 +45,8 @@ mc_batch_spotsim <- function(ctx_sexp, bc_counts_r, FR, N_bits, ran_seed, indice
     .Call(`_flipFISH_mc_batch_spotsim`, ctx_sexp, bc_counts_r, FR, N_bits, ran_seed, indices)
 }
 
-test_fr_recovery <- function(bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts = 1L, verbose = TRUE, fitted_true_counts = FALSE) {
-    .Call(`_flipFISH_test_fr_recovery`, bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts, verbose, fitted_true_counts)
+test_fr_recovery <- function(bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts = 1L, verbose = TRUE, fitted_true_counts = FALSE, stip_empty_sites = 0.0, empty_sites = FALSE) {
+    .Call(`_flipFISH_test_fr_recovery`, bc_counts, codebook, n_sims, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, stip_fliprate_priors, weights, n_restarts, verbose, fitted_true_counts, stip_empty_sites, empty_sites)
 }
 
 mc_batch_spotsim_dg <- function(ctx_sexp, true_counts_r, FR, N_bits, ran_seed, indices) {

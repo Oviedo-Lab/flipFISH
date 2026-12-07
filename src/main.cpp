@@ -3431,10 +3431,15 @@ List test_fr_recovery(
     List          weights              = List(),
     int           n_restarts           = 1,
     bool          verbose              = true,
-    bool          fitted_true_counts   = false // Passed to mQC() and mQC_msle_at(): scaled (false) or fitted (true) true counts
+    bool          fitted_true_counts   = false, // Passed to mQC() and mQC_msle_at(): scaled (false) or fitted (true) true counts
+    double        stip_empty_sites     = 0.0,   // Number of empty sites in the simulated truth (0: every simulated spot comes from a transcript)
+    bool          empty_sites          = false  // Passed to mQC() and mQC_msle_at(): whether the fit models background from empty sites
   ) {
     VerboseGuard verbose_guard(verbose); // Set console output for the duration of this call
     Weights w = pack_weights(weights);
+    if (!(stip_empty_sites >= 0.0) || stip_empty_sites > 2.0e9) {Rcpp::stop("stip_empty_sites must be between 0 and 2e9.");}
+    int  n_empty_stip = static_cast<int>(std::round(stip_empty_sites));
+    bool bg_stip      = n_empty_stip > 0;
    
     // Load in data
     auto STdata = load_STdata(
@@ -3540,6 +3545,17 @@ List test_fr_recovery(
     Vdbl erc_exp = std::get<0>(expected_in_sim);
     Vdbl ecc_exp = std::get<1>(expected_in_sim);
     Vdbl ehc_exp = std::get<2>(expected_in_sim);
+    // ... plus the background expected from the stipulated number of empty sites
+    Vdbl ebc_exp(N_barcodes, 0.0);
+    if (bg_stip) {
+      Vdbl A0, R0;
+      empty_site_rates(fr, STdata.cb.barcodes, STdata.correction_table_inverted, STdata.max_flips, A0, R0);
+      for (int i = 0; i < N_barcodes; ++i) {
+        ebc_exp[i]  = static_cast<double>(n_empty_stip) * A0[i];
+        ecc_exp[i] += ebc_exp[i];
+        erc_exp[i] += static_cast<double>(n_empty_stip) * R0[i];
+      }
+    }
     Vdbl CR__exp(N_barcodes, 0.0);
     Vdbl PPV_exp(N_barcodes, 0.0);
     for (int i = 0; i < N_barcodes; ++i) {
@@ -3554,6 +3570,7 @@ List test_fr_recovery(
     IntegerMatrix orc_sim(n_sims, N_barcodes);
     IntegerMatrix occ_sim(n_sims, N_barcodes);
     IntegerMatrix ohc_sim(n_sims, N_barcodes);
+    IntegerMatrix obc_sim(n_sims, N_barcodes); // background: spots from simulated empty sites
     NumericMatrix CR__sim(n_sims, N_barcodes); 
     NumericMatrix PPV_sim(n_sims, N_barcodes); 
     // ... analytic estimates based of fits of simulation data
@@ -3562,6 +3579,8 @@ List test_fr_recovery(
     NumericMatrix ehc_est(n_sims, N_barcodes); 
     NumericMatrix CR__est(n_sims, N_barcodes);
     NumericMatrix PPV_est(n_sims, N_barcodes);
+    NumericMatrix ebc_est(n_sims, N_barcodes);       // expected background count (NA when the fit does not model empty sites)
+    NumericVector empty_sites_est(n_sims, NA_REAL);  // estimated number of empty sites (NA likewise)
     // ... penalized-MSLE diagnostic: fitted solution's msle vs. the true/stipulated FR's msle,
     //     both evaluated on the same simulated bc_counts under the same weights/priors, to tell
     //     apart an optimizer failure (msle_stip < msle_est) from a biased objective optimum
@@ -3584,6 +3603,15 @@ List test_fr_recovery(
         ran_seed + s, 
         n_forks
       );
+      // ... and the stipulated number of empty sites, whose spots are added to the read and corrected counts
+      if (bg_stip) {
+        Vint bg_counts = simulate_empty_sites(n_empty_stip, fr, STdata.correction_table, STdata.cb.barcodes, ran_seed + s);
+        for (int i = 0; i < N_barcodes; ++i) {
+          sim.read_counts[i]      += bg_counts[i];
+          sim.corrected_counts[i] += bg_counts[N_barcodes + i];
+          obc_sim(s, i)            = bg_counts[N_barcodes + i];
+        }
+      }
       
       // Use simulation results to rewrite bc_counts_fit (which aliases bc_counts when the erc term
       // is disabled, since no extra column was appended above)
@@ -3613,9 +3641,13 @@ List test_fr_recovery(
         n_restarts,
         40,     // max_fs_bc (mQC()'s own default; sim.benchmark() doesn't expose a feasibility weight)
         verbose,
-        fitted_true_counts
+        fitted_true_counts,
+        0,      // init_seed: the fixed default
+        empty_sites
       );
       NumericMatrix erchc_plus = res["erctc_plus"];
+      ebc_est(s,_)       = Rcpp::as<NumericVector>(res["ebc"]);
+      empty_sites_est[s] = Rcpp::as<double>(res["empty_sites"]);
       // ... extract flip-rate vector (size n)
       fr__est(s,_) = Rcpp::as<NumericVector>(res["fliprates"]);
       // ... and count vectors (size N_barcodes)
@@ -3628,13 +3660,23 @@ List test_fr_recovery(
      
       // Evaluate the same penalized objective at the true/stipulated FR, against this replicate's
       // own simulated bc_counts (the exact matrix just handed to mQC() above)
+      // ... when the fit models empty sites, the stipulated parameters include their number, on the
+      //     optimizer's scale: x_bg = log(number of empty sites / total simulated corrected count), or the
+      //     lower bound of x_bg when no empty sites were stipulated
+      Vdbl FR_at = FR;
+      if (empty_sites) {
+        double total_sim = 0.0;
+        for (int i = 0; i < N_barcodes; ++i) {total_sim += static_cast<double>(sim.corrected_counts[i]);}
+        FR_at.push_back(bg_stip ? std::log(static_cast<double>(n_empty_stip) / std::max(1.0, total_sim)) : -30.0);
+      }
       msle_stip[s] = mQC_msle_at(
-        FR, bc_counts_fit, codebook,
+        FR_at, bc_counts_fit, codebook,
         maxHam, n_forks, max_flips,
         fliprate_priors,
         weights,
         40,     // max_fs_bc, as passed to mQC() above
-        fitted_true_counts
+        fitted_true_counts,
+        empty_sites
       );
      
     }
@@ -3662,7 +3704,13 @@ List test_fr_recovery(
       _["PPV_est"] = PPV_est,
       // penalized-objective diagnostic (see msle_est/msle_stip declaration above)
       _["msle_est"]  = msle_est,
-      _["msle_stip"] = msle_stip
+      _["msle_stip"] = msle_stip,
+      // background from empty sites: stipulated number and expected count, simulated count, and the fit's estimates
+      _["empty_sites_stip"] = static_cast<double>(n_empty_stip),
+      _["ebc_exp"]          = ebc_exp,
+      _["obc_sim"]          = obc_sim,
+      _["ebc_est"]          = ebc_est,
+      _["empty_sites_est"]  = empty_sites_est
     );
     
     /*

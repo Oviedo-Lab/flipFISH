@@ -86,16 +86,27 @@ test_that("objective gradient matches finite differences with fitted true counts
 STdata <- as.data.frame(bc_counts)
 fit <- function(...) misread.qc(STdata, cb_mat, n_forks = 1, max_flips = max_flips, maxHam = maxHam, maxeval = 60, weights = w, verbose = FALSE, ...)
 
-test_that("scaled true counts are the default and are proportional to observed counts", {
+test_that("scaled true counts are the default and are proportional to observed counts less background", {
   qc_default <- fit()
   qc_scaled  <- fit(fitted_true_counts = FALSE)
   expect_identical(qc_default$erctc_plus, qc_scaled$erctc_plus)
-  s        <- qc_scaled$STdata
+  # Without empty sites: one factor times the observed count (rounded to whole spots)
+  s        <- fit(fitted_true_counts = FALSE, empty_sites = FALSE)$STdata
   is_blank <- grepl("Blank", s$species)
   expect_true(all(s$count_true[is_blank] == 0))
   big   <- !is_blank & s$count_observed >= 1000
   ratio <- s$count_true[big] / s$count_observed[big]
   expect_lt(diff(range(ratio)), 0.01)
+  # With empty sites (the default): the same factor times the observed count less the expected background,
+  # floored at zero
+  s2 <- qc_scaled$STdata
+  bg <- qc_scaled$background$ebc
+  expect_true(all(s2$count_true[is_blank] == 0))
+  ratio2 <- s2$count_true[big] / (s2$count_observed[big] - bg[big])
+  expect_lt(diff(range(ratio2)), 1e-8)
+  expect_equal(mean(ratio2), mean(ratio), tolerance = 0.01)
+  floored <- !is_blank & s2$count_observed <= bg
+  expect_true(all(s2$count_true[floored] == 0))
 })
 
 test_that("fitted true counts reproduce the observed gene counts or are zero", {
@@ -177,8 +188,10 @@ test_that("init_seed changes the optimizer's starting point and nothing else", {
   expect_identical(fit_at(11, 3)$fliprates,   fit_at(11, 3)$fliprates)
   # A different seed starts the optimizer somewhere else: after a few evaluations the parameters still differ
   expect_false(isTRUE(all.equal(fit_at(NULL, 3)$fliprates, fit_at(11, 3)$fliprates)))
-  # The seed does not touch the scaled true counts, which are set from a separate, fixed draw
-  expect_identical(fit_at(NULL, 3)$STdata$count_true, fit_at(11, 3)$STdata$count_true)
+  # The seed does not touch the scaling factor behind scaled true counts, which comes from a separate, fixed
+  # draw. Without empty sites the scaled true counts are therefore the same from any starting point; with
+  # empty sites they also depend on the fitted background, and so on where the fit has got to.
+  expect_identical(fit_at(NULL, 3, empty_sites = FALSE)$STdata$count_true, fit_at(11, 3, empty_sites = FALSE)$STdata$count_true)
   # Fits from different starting points end up at nearly the same PPV, for both kinds of true count
   for (fitted in c(FALSE, TRUE)) {
     a <- fit_at(NULL, 300, fitted_true_counts = fitted)$erctc_plus$PPV

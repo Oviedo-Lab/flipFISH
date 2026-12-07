@@ -20,7 +20,7 @@ misread.qc(
   fitted_true_counts = FALSE,
   init_seed = NULL,
   verbose = TRUE,
-  empty_sites = FALSE
+  empty_sites = TRUE
 )
 }
 \arguments{
@@ -54,7 +54,7 @@ misread.qc(
 
 \item{verbose}{Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.}
 
-\item{empty_sites}{Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{FALSE} (the default), every spot is taken to come from a transcript, so that every spot on a blank is a misread. If \code{TRUE}, sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites.}
+\item{empty_sites}{Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{TRUE} (the default), sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites. If \code{FALSE}, every spot is taken to come from a transcript, so that every spot on a blank is a misread.}
 }
 \value{
 A list giving:\itemize{

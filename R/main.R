@@ -233,7 +233,7 @@ build_corr_priors <- function(
 #' @param weights List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used; available with both scaled and fitted true counts); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.
 #' @param fitted_true_counts Logical; how the true count of each gene is handled (see the "True counts" section below). If \code{FALSE} (the default), true counts are \emph{scaled}: set once, before fitting, to the observed corrected count times a single factor shared by all genes. If \code{TRUE}, true counts are \emph{fitted}: solved for at every objective evaluation so that each gene's expected corrected count equals its observed corrected count, with a true count of zero for any gene whose observed count is already exceeded by the misreads expected from other genes. Blanks have a true count of zero either way.
 #' @param verbose Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.
-#' @param empty_sites Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{FALSE} (the default), every spot is taken to come from a transcript, so that every spot on a blank is a misread. If \code{TRUE}, sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites.
+#' @param empty_sites Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{TRUE} (the default), sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites. If \code{FALSE}, every spot is taken to come from a transcript, so that every spot on a blank is a misread.
 #' @param max_fs_bc Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty each time it's evaluated (per L-BFGS objective evaluation under this method; per MCMCSA step under the DG method, \code{misread.qc.DG()}), for speed on large codebooks. Ignored when \code{weights$feasibility} is 0. Default 40.
 #' @return A list giving:\itemize{
 #'    \item \code{STdata}: a dataframe giving the summary data used in the fit, one row per barcode (genes and blanks); gives the same values as the input \code{STdata}'s \code{rates}/\code{variance}/\code{counts}, just reshaped (species moved from row names into its own column), plus a column \code{count_true} giving the true count of each barcode used in the fit (scaled or fitted, depending on \code{fitted_true_counts}; zero for blanks).
@@ -305,7 +305,7 @@ misread.qc <- function(
     fitted_true_counts = FALSE,
     init_seed          = NULL,
     verbose            = TRUE,
-    empty_sites        = FALSE
+    empty_sites        = TRUE
   ) {
     if (!is.null(init_seed) && !(is.numeric(init_seed) && length(init_seed) == 1 && is.finite(init_seed) && init_seed >= 1 && init_seed == round(init_seed) && init_seed <= .Machine$integer.max)) {
       stop("init_seed must be NULL or a single positive whole number")
@@ -536,6 +536,7 @@ misread.qc.DG <- function(
 #' 
 #' @inheritParams misread.qc
 #' @param n_sims Number of Bernoulli simulations to run. The default is 5.
+#' @param stip_empty_sites Number of empty sites in the simulated truth, i.e., of sites with no transcript, which are read as bit flips from all zeros and yield background spots on whatever barcode their read is corrected to (see the "Background from empty sites" section of \code{misread.qc()}). The default, 0, simulates no background, so that every simulated spot comes from a transcript. Whether the \emph{fit} models empty sites is set separately, by \code{empty_sites}.
 #' @param stip_fliprate_priors Priors used ONLY for drawing the simulated "true" flip rates/correlations (the \code{fr_stip} returned value), as opposed to \code{fliprate_priors}, which is used for fitting as usual. Default \code{list()} falls back to \code{fliprate_priors} itself, i.e. truth and fit share one prior. Pass a different list here -- e.g. from \code{build_corr_priors()} with a near-zero \code{sd_other}, to simulate a correlation structure (such as bit pairs sharing an imaging round/channel) -- while fitting with a different prior (e.g. an unstructured one, or one with different tier weights) via \code{fliprate_priors}. This is what lets \code{sim.benchmark} test whether a structured fitting prior actually helps when the simulated truth really has that structure, as opposed to when it doesn't.
 #' @return A list with three groups of elements, distinguished by suffix. Elements ending in \code{_exp} are the values analytically \emph{expected} given the stipulated flip rates and bit-flip correlations; elements ending in \code{_sim} are the values actually \emph{observed} in each Bernoulli simulation; elements ending in \code{_est} are the values \emph{estimated} by fitting \code{misread.qc} to each simulation's observed corrected counts. Barcodes (vector entries, matrix columns) are in the order used internally: genes first, then blanks, each sorted by decreasing rate. \itemize{
 #'    \item \code{fr_stip}: A named vector giving the stipulated flip rates and bit-flip correlations used to generate the Bernoulli simulations (names "rate10_bit*", "rate01_bit*", and "corr_*"). All simulations use the same stipulated values.
@@ -546,6 +547,9 @@ misread.qc.DG <- function(
 #'    \item \code{fr__est}: A matrix giving the flip rates and bit-flip correlations estimated by \code{misread.qc} (columns, named as in \code{fr_stip}) for each simulation (rows).
 #'    \item \code{erc_est}, \code{ecc_est}, \code{ehc_est}: Matrices giving the read, corrected, and hit count analytically implied by \code{fr__est}, for each barcode (columns) in each simulation (rows).
 #'    \item \code{CR__est}, \code{PPV_est}: Matrices giving the confidence ratio and PPV analytically implied by \code{fr__est}, for each barcode (columns) in each simulation (rows).
+#'    \item \code{empty_sites_stip}, \code{ebc_exp}: The stipulated number of empty sites, and a vector giving the background count analytically expected for each barcode given it and \code{fr_stip} (included in \code{erc_exp} and \code{ecc_exp}).
+#'    \item \code{obc_sim}: Integer matrix giving the background count observed for each barcode (columns) in each simulation (rows), i.e., the spots which came from simulated empty sites (included in \code{orc_sim} and \code{occ_sim}).
+#'    \item \code{ebc_est}, \code{empty_sites_est}: A matrix giving the background count implied by the fit for each barcode (columns) in each simulation (rows), and a vector giving the fitted number of empty sites in each simulation; \code{NA} when \code{empty_sites = FALSE}.
 #'    \item \code{msle_est}: A vector giving, for each simulation, the minimal mean squared log error found by \code{misread.qc}.
 #'    \item \code{msle_stip}: A vector giving, for each simulation, the value of the same objective function evaluated at the stipulated values \code{fr_stip}. If \code{msle_stip} is lower than \code{msle_est}, the optimizer failed to find a point it should have preferred; if \code{msle_stip} is higher, the objective's optimum for that simulated data set is not at the stipulated values.
 #'    }
@@ -589,8 +593,13 @@ sim.benchmark <- function(
     stip_fliprate_priors = list(),
     weights              = list(),
     fitted_true_counts   = FALSE,
-    verbose              = TRUE
+    verbose              = TRUE,
+    empty_sites          = TRUE,
+    stip_empty_sites     = 0
   ) {
+    if (!(is.numeric(stip_empty_sites) && length(stip_empty_sites) == 1 && is.finite(stip_empty_sites) && stip_empty_sites >= 0)) {
+      stop("stip_empty_sites must be a single non-negative number")
+    }
     if (verbose) cat("\nBenchmarking misread QC with Bernoulli simulations, using L-BFGS (NLopt)")
    
     # Confirm forking is possible and check number of cores
@@ -622,7 +631,9 @@ sim.benchmark <- function(
       as.list(weights),
       as.integer(n_restarts),
       isTRUE(verbose),
-      isTRUE(fitted_true_counts)
+      isTRUE(fitted_true_counts),
+      as.numeric(stip_empty_sites),
+      isTRUE(empty_sites)
     )
    
     # Name flip-rate/correlation parameters (columns of fr__est, entries of fr_stip)

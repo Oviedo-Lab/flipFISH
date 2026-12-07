@@ -19,7 +19,9 @@ sim.benchmark(
   stip_fliprate_priors = list(),
   weights = list(),
   fitted_true_counts = FALSE,
-  verbose = TRUE
+  verbose = TRUE,
+  empty_sites = TRUE,
+  stip_empty_sites = 0
 )
 }
 \arguments{
@@ -52,6 +54,10 @@ sim.benchmark(
 \item{fitted_true_counts}{Logical; how the true count of each gene is handled (see the "True counts" section below). If \code{FALSE} (the default), true counts are \emph{scaled}: set once, before fitting, to the observed corrected count times a single factor shared by all genes. If \code{TRUE}, true counts are \emph{fitted}: solved for at every objective evaluation so that each gene's expected corrected count equals its observed corrected count, with a true count of zero for any gene whose observed count is already exceeded by the misreads expected from other genes. Blanks have a true count of zero either way.}
 
 \item{verbose}{Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.}
+
+\item{empty_sites}{Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{TRUE} (the default), sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites. If \code{FALSE}, every spot is taken to come from a transcript, so that every spot on a blank is a misread.}
+
+\item{stip_empty_sites}{Number of empty sites in the simulated truth, i.e., of sites with no transcript, which are read as bit flips from all zeros and yield background spots on whatever barcode their read is corrected to (see the "Background from empty sites" section of \code{misread.qc()}). The default, 0, simulates no background, so that every simulated spot comes from a transcript. Whether the \emph{fit} models empty sites is set separately, by \code{empty_sites}.}
 }
 \value{
 A list with three groups of elements, distinguished by suffix. Elements ending in \code{_exp} are the values analytically \emph{expected} given the stipulated flip rates and bit-flip correlations; elements ending in \code{_sim} are the values actually \emph{observed} in each Bernoulli simulation; elements ending in \code{_est} are the values \emph{estimated} by fitting \code{misread.qc} to each simulation's observed corrected counts. Barcodes (vector entries, matrix columns) are in the order used internally: genes first, then blanks, each sorted by decreasing rate. \itemize{
@@ -63,6 +69,9 @@ A list with three groups of elements, distinguished by suffix. Elements ending i
    \item \code{fr__est}: A matrix giving the flip rates and bit-flip correlations estimated by \code{misread.qc} (columns, named as in \code{fr_stip}) for each simulation (rows).
    \item \code{erc_est}, \code{ecc_est}, \code{ehc_est}: Matrices giving the read, corrected, and hit count analytically implied by \code{fr__est}, for each barcode (columns) in each simulation (rows).
    \item \code{CR__est}, \code{PPV_est}: Matrices giving the confidence ratio and PPV analytically implied by \code{fr__est}, for each barcode (columns) in each simulation (rows).
+   \item \code{empty_sites_stip}, \code{ebc_exp}: The stipulated number of empty sites, and a vector giving the background count analytically expected for each barcode given it and \code{fr_stip} (included in \code{erc_exp} and \code{ecc_exp}).
+   \item \code{obc_sim}: Integer matrix giving the background count observed for each barcode (columns) in each simulation (rows), i.e., the spots which came from simulated empty sites (included in \code{orc_sim} and \code{occ_sim}).
+   \item \code{ebc_est}, \code{empty_sites_est}: A matrix giving the background count implied by the fit for each barcode (columns) in each simulation (rows), and a vector giving the fitted number of empty sites in each simulation; \code{NA} when \code{empty_sites = FALSE}.
    \item \code{msle_est}: A vector giving, for each simulation, the minimal mean squared log error found by \code{misread.qc}.
    \item \code{msle_stip}: A vector giving, for each simulation, the value of the same objective function evaluated at the stipulated values \code{fr_stip}. If \code{msle_stip} is lower than \code{msle_est}, the optimizer failed to find a point it should have preferred; if \code{msle_stip} is higher, the objective's optimum for that simulated data set is not at the stipulated values.
    }
