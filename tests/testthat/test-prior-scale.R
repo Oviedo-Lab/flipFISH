@@ -24,3 +24,21 @@ test_that("invalid prior values are refused", {
   expect_error(flipFISH:::rate_prior_draw_test(1L, 5L, 0, 0.1))
   expect_error(flipFISH:::rate_prior_draw_test(1L, 5L, 0.1, -0.1))
 })
+
+test_that("a draw of all parameters from the prior is reproducible and has the stated flip-rate means", {
+  # 28 bits, as in a MERFISH codebook; only the number of bits matters to the draw
+  cb <- matrix(0L, nrow = 2, ncol = 28); cb[1, 1:4] <- 1L; cb[2, 5:8] <- 1L
+  rownames(cb) <- c("gene1", "Blank1")
+  pri <- list(expected10 = 0.10, expected01 = 0.05, sd10 = 0.05, sd01 = 0.025)
+  d1 <- flipFISH:::mQC_draw_fr_at(cb, pri, 7L)
+  d2 <- flipFISH:::mQC_draw_fr_at(cb, pri, 7L)
+  d3 <- flipFISH:::mQC_draw_fr_at(cb, pri, 8L)
+  expect_identical(d1, d2)
+  expect_false(identical(d1, d3))
+  expect_length(d1, 2 * 28 + 28 * 27)
+  draws <- sapply(1:400, function(sd) flipFISH:::mQC_draw_fr_at(cb, pri, sd)[1:56])
+  expect_equal(mean(draws[1:28, ]),  0.10, tolerance = 0.03)
+  expect_equal(mean(draws[29:56, ]), 0.05, tolerance = 0.03)
+  expect_true(all(abs(d1[57:length(d1)]) < 1))
+  expect_error(flipFISH:::mQC_draw_fr_at(cb, pri, 0L))
+})

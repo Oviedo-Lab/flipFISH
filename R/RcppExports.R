@@ -65,6 +65,10 @@ mQC_simulate_at <- function(FR, true_counts, codebook, maxHam, n_forks, seed, di
     .Call(`_flipFISH_mQC_simulate_at`, FR, true_counts, codebook, maxHam, n_forks, seed, dichotomized_gaussian, empty_sites)
 }
 
+mQC_draw_fr_at <- function(codebook, fliprate_priors, seed) {
+    .Call(`_flipFISH_mQC_draw_fr_at`, codebook, fliprate_priors, seed)
+}
+
 tr_sum_check <- function(bc, rate10, rate01, corr1, corr0) {
     .Call(`_flipFISH_tr_sum_check`, bc, rate10, rate01, corr1, corr0)
 }

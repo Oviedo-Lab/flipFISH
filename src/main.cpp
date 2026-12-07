@@ -4636,6 +4636,22 @@ IntegerMatrix mQC_simulate_at(
      */
   }
 
+// One random draw of flip rates and bit-flip correlations from a prior, exactly as drawn for an optimizer
+// start or for benchmark truth (draw_random_fr()). Returns [rate10 | rate01 | corr1 | corr0]. Lets ground
+// truth for a simulation be drawn from the fitting prior with a seed of the caller's choosing.
+// [[Rcpp::export]]
+NumericVector mQC_draw_fr_at(
+    IntegerMatrix codebook,
+    List          fliprate_priors,
+    int           seed
+  ) {
+    if (seed < 1) {Rcpp::stop("seed must be a positive whole number.");}
+    ST_data STdata;
+    STdata.cb = pack_codebook(codebook, false);
+    Vdbl FR   = draw_random_fr(STdata, pack_fr_priors(fliprate_priors), static_cast<unsigned int>(seed));
+    return wrap(FR);
+  }
+
 /*
  * *********************************************************************************************************************
  * testthat helpers
