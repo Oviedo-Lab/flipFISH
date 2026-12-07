@@ -17,16 +17,16 @@ mc_batch_transition <- function(ctx_sexp, FR, N_bits, indices, max_flips, with_r
     .Call(`_flipFISH_mc_batch_transition`, ctx_sexp, FR, N_bits, indices, max_flips, with_read)
 }
 
-mQC <- function(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq = 1L, maxeval = 1000L, fliprate_priors, weights, n_restarts = 1L, max_fs_bc = 40L, verbose = TRUE, fitted_true_counts = FALSE, init_seed = 0L) {
-    .Call(`_flipFISH_mQC`, bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts, init_seed)
+mQC <- function(bc_counts, codebook, maxHam, n_forks, max_flips, report_freq = 1L, maxeval = 1000L, fliprate_priors, weights, n_restarts = 1L, max_fs_bc = 40L, verbose = TRUE, fitted_true_counts = FALSE, init_seed = 0L, empty_sites = FALSE) {
+    .Call(`_flipFISH_mQC`, bc_counts, codebook, maxHam, n_forks, max_flips, report_freq, maxeval, fliprate_priors, weights, n_restarts, max_fs_bc, verbose, fitted_true_counts, init_seed, empty_sites)
 }
 
-mQC_msle_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L, fitted_true_counts = FALSE) {
-    .Call(`_flipFISH_mQC_msle_at`, FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts)
+mQC_msle_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L, fitted_true_counts = FALSE, empty_sites = FALSE) {
+    .Call(`_flipFISH_mQC_msle_at`, FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts, empty_sites)
 }
 
-mQC_msle_grad_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L, fitted_true_counts = FALSE) {
-    .Call(`_flipFISH_mQC_msle_grad_at`, FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts)
+mQC_msle_grad_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc = 40L, fitted_true_counts = FALSE, empty_sites = FALSE) {
+    .Call(`_flipFISH_mQC_msle_grad_at`, FR, bc_counts, codebook, maxHam, n_forks, max_flips, fliprate_priors, weights, max_fs_bc, fitted_true_counts, empty_sites)
 }
 
 mQC_ecc_jacobian_at <- function(FR, bc_counts, codebook, maxHam, n_forks, max_flips) {
@@ -57,12 +57,12 @@ mQC_DG <- function(bc_counts, codebook, maxHam, resamples, burnin, FR_search, ma
     .Call(`_flipFISH_mQC_DG`, bc_counts, codebook, maxHam, resamples, burnin, FR_search, max_step_size, min_step_size_divider, max_temperature, min_temperature_scale, n_tracker_updates, n_forks, N_cells, fliprate_priors, weights, max_fs_bc, max_calls_per_step, seed, verbose)
 }
 
-mQC_expected_at <- function(FR, true_counts, codebook, maxHam, n_forks, max_flips) {
-    .Call(`_flipFISH_mQC_expected_at`, FR, true_counts, codebook, maxHam, n_forks, max_flips)
+mQC_expected_at <- function(FR, true_counts, codebook, maxHam, n_forks, max_flips, empty_sites = 0.0) {
+    .Call(`_flipFISH_mQC_expected_at`, FR, true_counts, codebook, maxHam, n_forks, max_flips, empty_sites)
 }
 
-mQC_simulate_at <- function(FR, true_counts, codebook, maxHam, n_forks, seed, dichotomized_gaussian) {
-    .Call(`_flipFISH_mQC_simulate_at`, FR, true_counts, codebook, maxHam, n_forks, seed, dichotomized_gaussian)
+mQC_simulate_at <- function(FR, true_counts, codebook, maxHam, n_forks, seed, dichotomized_gaussian, empty_sites = 0L) {
+    .Call(`_flipFISH_mQC_simulate_at`, FR, true_counts, codebook, maxHam, n_forks, seed, dichotomized_gaussian, empty_sites)
 }
 
 tr_sum_check <- function(bc, rate10, rate01, corr1, corr0) {

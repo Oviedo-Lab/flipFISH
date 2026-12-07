@@ -233,13 +233,18 @@ build_corr_priors <- function(
 #' @param weights List with elements \code{blank}, \code{prior}, \code{dispersion}, \code{erc}, and \code{feasibility} (defaults 1.0, 0.0, 0.0, 0.0, 0.0): \code{blank} up-weights blank barcodes' counts in the fit objective; \code{prior} and \code{dispersion} scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from \code{fliprate_priors} (0 disables); \code{erc} weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when \code{STdata} includes \code{counts_uncorrected} (0 disables, so only the corrected-count msle is used; available with both scaled and fitted true counts); \code{feasibility} penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.
 #' @param fitted_true_counts Logical; how the true count of each gene is handled (see the "True counts" section below). If \code{FALSE} (the default), true counts are \emph{scaled}: set once, before fitting, to the observed corrected count times a single factor shared by all genes. If \code{TRUE}, true counts are \emph{fitted}: solved for at every objective evaluation so that each gene's expected corrected count equals its observed corrected count, with a true count of zero for any gene whose observed count is already exceeded by the misreads expected from other genes. Blanks have a true count of zero either way.
 #' @param verbose Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.
+#' @param empty_sites Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{FALSE} (the default), every spot is taken to come from a transcript, so that every spot on a blank is a misread. If \code{TRUE}, sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites.
 #' @param max_fs_bc Cap on the number of (deterministically subsampled) barcodes used to estimate the feasibility penalty each time it's evaluated (per L-BFGS objective evaluation under this method; per MCMCSA step under the DG method, \code{misread.qc.DG()}), for speed on large codebooks. Ignored when \code{weights$feasibility} is 0. Default 40.
 #' @return A list giving:\itemize{
 #'    \item \code{STdata}: a dataframe giving the summary data used in the fit, one row per barcode (genes and blanks); gives the same values as the input \code{STdata}'s \code{rates}/\code{variance}/\code{counts}, just reshaped (species moved from row names into its own column), plus a column \code{count_true} giving the true count of each barcode used in the fit (scaled or fitted, depending on \code{fitted_true_counts}; zero for blanks).
 #'    \item \code{fliprates}: a labeled vector giving the best-fit (L-BFGS optimum) flip rates and bit-flip correlations: one \code{rate10_bit}\emph{i}/\code{rate01_bit}\emph{i} entry per bit, and one \code{corr_}\emph{k} entry per bit pair.
 #'    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), giving the read, corrected, and hit counts (\code{erc}/\code{ecc}/\code{ehc}) and the \code{CR} and \code{PPV} values analytically implied by the conditional probability model at the fitted \code{fliprates}, plus a 95\% confidence interval on \code{PPV} (\code{PPV_lower} and \code{PPV_upper}) from a delta-method (Laplace) approximation. This approximation works by propagating uncertainty in the fitted flip-rate and correlation parameters through to PPV, via a Gauss-Newton information matrix truncated to its well-conditioned directions, rather than treating PPV as a simple binomial proportion. With fitted true counts, the interval also accounts for how the true counts move with those parameters; in neither case does it include sampling noise in the observed counts. Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper".
 #'    \item \code{msle}: a single numeric value, the minimal mean squared log error found by the L-BFGS optimization of the flip rates and bit-flip correlations.
+#'    \item \code{empty_sites}: (only when \code{empty_sites = TRUE}) a single numeric value, the estimated number of empty sites.
+#'    \item \code{background}: (only when \code{empty_sites = TRUE}) a data frame, one row per barcode (genes and blanks), giving the expected background count (\code{ebc}, the number of spots on the barcode expected to come from empty sites), and the shares of the expected corrected count made up of background (\code{background_share}) and of misreads of other genes' transcripts (\code{misread_share}). One minus \code{PPV} is the sum of the two shares.
 #' }
+#' @section Background from empty sites:
+#' A spot need not come from a transcript: autofluorescence, unbound probe, or the light of neighboring transcripts can lead a decoder to call a barcode where there is no transcript of it. With \code{empty_sites = TRUE}, such background is modeled with the same bit-flip parameters as misreads. A site with no transcript has a true binary series of all zeros, so each of its bits flips at its 0-to-1 rate (with the correlations which apply to bits that are truly 0), and it becomes a background spot of a barcode if enough of its bits flip for its read to be corrected to that barcode. The only new parameter is the number of empty sites, which is estimated along with the flip rates and correlations (it has no prior, and starts at the value at which background accounts for half of the observed blank counts). The expected corrected and read counts of every barcode then include its expected background, and with scaled true counts the true count of a gene becomes the scaling factor times its observed count less its expected background (floored at zero), recomputed as the fit proceeds. A limitation: decoders which normalize the luminance of a site before matching it to a barcode produce exact reads of background far more often than a sequence of flips from all zeros allows, so the model can be expected to describe how many background spots fall on each barcode better than what proportion of them are exact reads. Not yet available in \code{misread.qc.DG()}.
 #' @section True counts:
 #' Blanks have a true count of zero. For genes there are two options, set by \code{fitted_true_counts}: \itemize{
 #'    \item \strong{Scaled true counts} (\code{FALSE}, the default): each gene's true count is its observed corrected count times a single factor, the same for every gene, which allows for the spots lost in decoding. The factor is computed once, before fitting, from one draw of flip rates from \code{fliprate_priors} (made with a fixed random seed, so that results are reproducible). True counts are thus assumed proportional to observed counts. For a gene which is absent or nearly absent from the tissue this assumption fails: its observed count, made up largely of misreads from other genes, is taken as evidence of true expression, and its PPV is overstated (typically coming out near 0.4 to 0.5 for a gene with a count at the level of the blanks).
@@ -299,7 +304,8 @@ misread.qc <- function(
     weights            = list(),
     fitted_true_counts = FALSE,
     init_seed          = NULL,
-    verbose            = TRUE
+    verbose            = TRUE,
+    empty_sites        = FALSE
   ) {
     if (!is.null(init_seed) && !(is.numeric(init_seed) && length(init_seed) == 1 && is.finite(init_seed) && init_seed >= 1 && init_seed == round(init_seed) && init_seed <= .Machine$integer.max)) {
       stop("init_seed must be NULL or a single positive whole number")
@@ -330,7 +336,8 @@ misread.qc <- function(
       as.integer(max_fs_bc),
       isTRUE(verbose),
       isTRUE(fitted_true_counts),
-      if (is.null(init_seed)) 0L else as.integer(init_seed)
+      if (is.null(init_seed)) 0L else as.integer(init_seed),
+      isTRUE(empty_sites)
     )
     
     # Annotate result output
@@ -338,6 +345,21 @@ misread.qc <- function(
     N_bits                   <- ncol(codebook)
     qc$erctc_plus            <- as.data.frame(qc$erctc_plus)
     row.names(qc$erctc_plus) <- qc$STdata$species
+    # Background from empty sites: per-barcode expected background count, and the shares of the expected
+    # corrected count made up of background and of misreads (one minus PPV is their sum)
+    ebc    <- qc$ebc
+    qc$ebc <- NULL
+    if (isTRUE(empty_sites)) {
+      ecc <- qc$erctc_plus$ecc
+      qc$background <- data.frame(
+        ebc              = ebc,
+        background_share = ifelse(ecc > 0, ebc / ecc, NA_real_),
+        misread_share    = ifelse(ecc > 0, (ecc - qc$erctc_plus$ehc - ebc) / ecc, NA_real_),
+        row.names        = qc$STdata$species
+      )
+    } else {
+      qc$empty_sites <- NULL
+    }
     names(qc$fliprates)      <- c(
       paste0("rate10_bit", seq_len(N_bits)),
       paste0("rate01_bit", seq_len(N_bits)),

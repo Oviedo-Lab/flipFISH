@@ -19,7 +19,8 @@ misread.qc(
   weights = list(),
   fitted_true_counts = FALSE,
   init_seed = NULL,
-  verbose = TRUE
+  verbose = TRUE,
+  empty_sites = FALSE
 )
 }
 \arguments{
@@ -52,6 +53,8 @@ misread.qc(
 \item{init_seed}{Seed for the random draw (from \code{fliprate_priors}) of the parameter values at which the optimizer starts. Default \code{NULL} uses a fixed seed built into the package, so that repeated calls give the same fit. Supply a positive whole number to start the optimizer somewhere else, e.g., to check how much a fit depends on its starting point. The seed affects the starting point only: with scaled true counts, the draw from the prior behind the scaling factor has its own fixed seed.}
 
 \item{verbose}{Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.}
+
+\item{empty_sites}{Logical; whether to model background, i.e., spots which come from no transcript at all (see the "Background from empty sites" section below). If \code{FALSE} (the default), every spot is taken to come from a transcript, so that every spot on a blank is a misread. If \code{TRUE}, sites with no transcript are added as one more source of spots, which adds one parameter to the fit: the number of empty sites.}
 }
 \value{
 A list giving:\itemize{
@@ -59,6 +62,8 @@ A list giving:\itemize{
    \item \code{fliprates}: a labeled vector giving the best-fit (L-BFGS optimum) flip rates and bit-flip correlations: one \code{rate10_bit}\emph{i}/\code{rate01_bit}\emph{i} entry per bit, and one \code{corr_}\emph{k} entry per bit pair.
    \item \code{erctc_plus}: a data frame, one row per barcode (genes and blanks), giving the read, corrected, and hit counts (\code{erc}/\code{ecc}/\code{ehc}) and the \code{CR} and \code{PPV} values analytically implied by the conditional probability model at the fitted \code{fliprates}, plus a 95\% confidence interval on \code{PPV} (\code{PPV_lower} and \code{PPV_upper}) from a delta-method (Laplace) approximation. This approximation works by propagating uncertainty in the fitted flip-rate and correlation parameters through to PPV, via a Gauss-Newton information matrix truncated to its well-conditioned directions, rather than treating PPV as a simple binomial proportion. With fitted true counts, the interval also accounts for how the true counts move with those parameters; in neither case does it include sampling noise in the observed counts. Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper".
    \item \code{msle}: a single numeric value, the minimal mean squared log error found by the L-BFGS optimization of the flip rates and bit-flip correlations.
+   \item \code{empty_sites}: (only when \code{empty_sites = TRUE}) a single numeric value, the estimated number of empty sites.
+   \item \code{background}: (only when \code{empty_sites = TRUE}) a data frame, one row per barcode (genes and blanks), giving the expected background count (\code{ebc}, the number of spots on the barcode expected to come from empty sites), and the shares of the expected corrected count made up of background (\code{background_share}) and of misreads of other genes' transcripts (\code{misread_share}). One minus \code{PPV} is the sum of the two shares.
 }
 }
 \description{
@@ -72,6 +77,11 @@ The "best fit" is defined as least mean squared log error (msle) computed by com
 \details{
 The expected counts depend on the true count of each barcode, i.e., on the number of its spots actually present before any are lost or gained through misreads. True counts are not observed. They are either \emph{scaled} from the observed counts once, before fitting (the default), or \emph{fitted} along with the flip rates (\code{fitted_true_counts = TRUE}); see the "True counts" section below.
 }
+\section{Background from empty sites}{
+
+A spot need not come from a transcript: autofluorescence, unbound probe, or the light of neighboring transcripts can lead a decoder to call a barcode where there is no transcript of it. With \code{empty_sites = TRUE}, such background is modeled with the same bit-flip parameters as misreads. A site with no transcript has a true binary series of all zeros, so each of its bits flips at its 0-to-1 rate (with the correlations which apply to bits that are truly 0), and it becomes a background spot of a barcode if enough of its bits flip for its read to be corrected to that barcode. The only new parameter is the number of empty sites, which is estimated along with the flip rates and correlations (it has no prior, and starts at the value at which background accounts for half of the observed blank counts). The expected corrected and read counts of every barcode then include its expected background, and with scaled true counts the true count of a gene becomes the scaling factor times its observed count less its expected background (floored at zero), recomputed as the fit proceeds. A limitation: decoders which normalize the luminance of a site before matching it to a barcode produce exact reads of background far more often than a sequence of flips from all zeros allows, so the model can be expected to describe how many background spots fall on each barcode better than what proportion of them are exact reads. Not yet available in \code{misread.qc.DG()}.
+}
+
 \section{True counts}{
 
 Blanks have a true count of zero. For genes there are two options, set by \code{fitted_true_counts}: \itemize{
