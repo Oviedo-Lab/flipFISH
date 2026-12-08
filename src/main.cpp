@@ -3646,8 +3646,9 @@ List test_fr_recovery(
       // Run mQC to recover flip rates
       ff_out() << "\nRunning misread QC with L-BFGS (NLopt) to recover flip rates...\n" << std::endl;
       // Forward the raw weights list as-is: mQC()'s own pack_weights() unpacks blank/prior/
-      // dispersion/erc from it directly, and (since this List never carries a "feasibility" key --
-      // sim.benchmark() doesn't expose one) falls back to its own default there, same as before.
+      // dispersion/erc/feasibility from it directly, and falls back to its own default for any
+      // element the list does not carry. A feasibility weight passed to sim.benchmark() therefore
+      // acts in these fits exactly as it does in misread.qc().
       List res = mQC(
         bc_counts_fit, codebook,
         maxHam,
@@ -3656,7 +3657,7 @@ List test_fr_recovery(
         fliprate_priors,
         weights,
         n_restarts,
-        40,     // max_fs_bc (mQC()'s own default; sim.benchmark() doesn't expose a feasibility weight)
+        40,     // max_fs_bc (mQC()'s own default; sim.benchmark() has no argument for it, so the feasibility penalty, if weighted, is estimated on up to 40 barcodes)
         verbose,
         fitted_true_counts,
         0,      // init_seed: the fixed default
@@ -4285,7 +4286,25 @@ double dg_penalized_msle(
     }
     return msle;
     // ^ ... dg_simulation_step()'s sim_msle, plus mQC_DG()'s optional prior/dispersion and feasibility penalty
-    // terms (each only added when its weight is > 0) -- 
+    // terms (each only added when its weight is > 0)
+   
+    /*
+     * Why a feasibility penalty here, when what the DG method simulates is always feasible:
+     *
+     * Every simulation is run from a valid correlation structure, because each barcode's raw
+     * Gaussian correlation matrix is projected to the nearest valid (PSD) one before spots are
+     * drawn (dg_nearest_corr_matrix()). But the parameters the MCMCSA walk moves over, and the
+     * ones mQC_DG() reports, are the unprojected corr1/corr0. Without this penalty the walk can
+     * drift to correlations which are silently altered by the projection before every simulation,
+     * so that the reported correlations are not the ones that produced the fit. The penalty
+     * (dg_feasibility_penalty(): the mean squared gap between the correlations asked for and the
+     * ones the projected matrices deliver) keeps the reported values close to the simulated ones.
+     *
+     * In mQC()'s analytic objective the same term plays a different role. The conditional
+     * probability model is a valid distribution for any corr1/corr0 in (-1, 1) (a product of
+     * conditional flip probabilities, see TR()), so nothing there needs to be made feasible; the
+     * penalty only keeps that fit where the DG method could realize the same corr1/corr0.
+     */
   }
 
 // C++ engine behind misread.qc.DG(): fits FlipRates via Markov Chain Monte Carlo Simulated Annealing over dichotomized Gaussians.
