@@ -4857,6 +4857,28 @@ NumericVector mQC_draw_fr_at(
     return wrap(FR);
   }
 
+// Feasibility penalty at a parameter point: dg_feasibility_penalty(), the term mQC()'s and mQC_DG()'s objectives
+// add when weights$feasibility > 0, exposed so that it can be read off a finished fit as a diagnostic (how far
+// the fitted corr1/corr0 are from a set the dichotomized Gaussian construction could deliver). FR is
+// [rate10 | rate01 | corr1 | corr0]. With max_fs_bc at or above the number of barcodes every barcode is used,
+// so the value does not depend on the order of the codebook's rows.
+// [[Rcpp::export]]
+double mQC_feasibility_at(
+    const std::vector<double>& FR,
+    IntegerMatrix              codebook,
+    int                        max_fs_bc
+  ) {
+    ST_data STdata;
+    STdata.cb    = pack_codebook(codebook, false);
+    int N_bits   = STdata.cb.N_bits;
+    if (static_cast<int>(FR.size()) != 2 * N_bits + N_bits * (N_bits - 1)) {
+      Rcpp::stop("FR must hold a 1-to-0 and a 0-to-1 rate per bit and two correlations per pair of bits.");
+    }
+    if (max_fs_bc < 1) {Rcpp::stop("max_fs_bc must be a positive whole number.");}
+    FlipRates fr = pack_fr(Vdbl(FR.begin(), FR.end()), N_bits);
+    return dg_feasibility_penalty(fr, STdata.cb, max_fs_bc);
+  }
+
 /*
  * *********************************************************************************************************************
  * testthat helpers

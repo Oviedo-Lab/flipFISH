@@ -318,6 +318,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// mQC_feasibility_at
+double mQC_feasibility_at(const std::vector<double>& FR, IntegerMatrix codebook, int max_fs_bc);
+RcppExport SEXP _flipFISH_mQC_feasibility_at(SEXP FRSEXP, SEXP codebookSEXP, SEXP max_fs_bcSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::vector<double>& >::type FR(FRSEXP);
+    Rcpp::traits::input_parameter< IntegerMatrix >::type codebook(codebookSEXP);
+    Rcpp::traits::input_parameter< int >::type max_fs_bc(max_fs_bcSEXP);
+    rcpp_result_gen = Rcpp::wrap(mQC_feasibility_at(FR, codebook, max_fs_bc));
+    return rcpp_result_gen;
+END_RCPP
+}
 // tr_sum_check
 double tr_sum_check(int bc, const std::vector<double>& rate10, const std::vector<double>& rate01, const std::vector<double>& corr1, const std::vector<double>& corr0);
 RcppExport SEXP _flipFISH_tr_sum_check(SEXP bcSEXP, SEXP rate10SEXP, SEXP rate01SEXP, SEXP corr1SEXP, SEXP corr0SEXP) {
@@ -509,6 +522,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_flipFISH_mQC_expected_at", (DL_FUNC) &_flipFISH_mQC_expected_at, 7},
     {"_flipFISH_mQC_simulate_at", (DL_FUNC) &_flipFISH_mQC_simulate_at, 8},
     {"_flipFISH_mQC_draw_fr_at", (DL_FUNC) &_flipFISH_mQC_draw_fr_at, 3},
+    {"_flipFISH_mQC_feasibility_at", (DL_FUNC) &_flipFISH_mQC_feasibility_at, 3},
     {"_flipFISH_tr_sum_check", (DL_FUNC) &_flipFISH_tr_sum_check, 5},
     {"_flipFISH_bvn_cdf_uppertail_test", (DL_FUNC) &_flipFISH_bvn_cdf_uppertail_test, 3},
     {"_flipFISH_dg_find_sigma_RootBisection_test", (DL_FUNC) &_flipFISH_dg_find_sigma_RootBisection_test, 3},

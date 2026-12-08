@@ -69,6 +69,10 @@ mQC_draw_fr_at <- function(codebook, fliprate_priors, seed) {
     .Call(`_flipFISH_mQC_draw_fr_at`, codebook, fliprate_priors, seed)
 }
 
+mQC_feasibility_at <- function(FR, codebook, max_fs_bc) {
+    .Call(`_flipFISH_mQC_feasibility_at`, FR, codebook, max_fs_bc)
+}
+
 tr_sum_check <- function(bc, rate10, rate01, corr1, corr0) {
     .Call(`_flipFISH_tr_sum_check`, bc, rate10, rate01, corr1, corr0)
 }

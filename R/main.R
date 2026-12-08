@@ -666,6 +666,39 @@ sim.benchmark <- function(
     
   }
 
+#' Check how far a fit's bit-flip correlations are from a realizable set
+#' 
+#' The conditional probability model of \code{misread.qc()} is a valid probability model whatever the values of its bit-flip correlations, since it builds the probability of a pattern of flips as a product of conditional probabilities. Read as pairwise correlations, however, the fitted values need not be ones which any joint distribution of correlated Gaussian luminances could produce. This function measures the gap. For each barcode it does what the dichotomized Gaussian method of \code{misread.qc.DG()} would do with the fitted correlations: build the Gaussian correlation matrix they call for, replace it with the nearest valid (positive semi-definite) correlation matrix, and convert back to the correlations between bit flips which that matrix actually delivers. The value returned is the mean squared difference between the correlations asked for and those delivered, i.e., the quantity which \code{weights$feasibility} penalizes in both fitting functions.
+#' 
+#' A value near zero says the fitted correlations are (almost) jointly realizable. A large value says the fit has been driven to correlations which could not arise from the noise model the package assumes, which is one sign that the data depart from that model.
+#' 
+#' @param qc Output of \code{misread.qc()} or \code{misread.qc.DG()} (a list with a \code{fliprates} element), or a numeric vector laid out as that element is: one 1-to-0 rate per bit, one 0-to-1 rate per bit, then two correlations per pair of bits.
+#' @param codebook Binary matrix or data frame of barcodes (rows) by bits (columns), as passed to the fitting function.
+#' @param max_fs_bc Number of barcodes over which the gap is averaged. Default \code{NULL} uses every barcode, so that the value does not depend on the order of the codebook's rows. (Inside a fit the term is estimated on a subsample, set by the fitting function's own \code{max_fs_bc}.)
+#' @return A list with elements \code{penalty}, the mean squared difference between the correlations asked for and those delivered, and \code{rms_gap}, its square root (on the scale of a correlation).
+#' @examples
+#' \dontrun{
+#' qc <- misread.qc(STdata, codebook)
+#' feasibility.check(qc, codebook)
+#' }
+#' @export
+feasibility.check <- function(
+    qc,
+    codebook,
+    max_fs_bc = NULL
+  ) {
+    FR  <- if (is.list(qc)) qc$fliprates else qc
+    if (is.null(FR) || !is.numeric(FR)) stop("qc must be output from misread.qc or misread.qc.DG (with $fliprates), or a numeric vector of flip rates and correlations")
+    cbm <- as.matrix(codebook)
+    storage.mode(cbm) <- "integer"
+    N_bits <- ncol(cbm)
+    n_fr   <- 2 * N_bits + N_bits * (N_bits - 1)
+    if (length(FR) < n_fr) stop("fliprates is too short for this codebook: expected ", n_fr, " values (two rates per bit, two correlations per pair of bits)")
+    if (is.null(max_fs_bc)) max_fs_bc <- nrow(cbm)
+    penalty <- mQC_feasibility_at(unname(as.numeric(FR[seq_len(n_fr)])), cbm, as.integer(max_fs_bc))
+    list(penalty = penalty, rms_gap = sqrt(penalty))
+  }
+
 #' Plot estimated PPV by barcode from \code{misread.qc} or \code{misread.qc.DG} results
 #'
 #' This function takes the results from the \code{misread.qc} or \code{misread.qc.DG} function and makes a plot of the estimated positive predictive value (PPV) for each gene barcode, along with its 95\% confidence interval (\code{PPV_lower}/\code{PPV_upper} from \code{erctc_plus}) shown as error bars. Blank barcodes, which have a PPV of zero by construction, are not shown. Barcodes are sorted by the lower bound of their confidence interval, in decreasing order, and a dashed red line indicates the minimum PPV cutoff for "good" barcodes. Barcodes whose entire confidence interval sits above the cutoff are colored blue, while those that do not are colored black.
