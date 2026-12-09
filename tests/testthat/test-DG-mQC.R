@@ -107,7 +107,7 @@ test_that("misread.qc.DG runs end-to-end on a small subset of the bundled legacy
 
   expect_type(res, "list")
   expect_named(res, c(
-    "STdata", "fliprates", "erctc_plus", "msle", "msle_data", "PPV_by_step",
+    "STdata", "fliprates", "erctc_plus", "msle", "msle_data", "noise_sd", "temperature_by_step", "step_size_by_step", "PPV_by_step",
     "rate10_mean_by_step", "rate01_mean_by_step", "settings",
     "empty_sites", "empty_sites_by_step", "background" # background from empty sites, modeled by default
   ))

@@ -4421,6 +4421,14 @@ List mQC_DG(
     bool ctl_fitted_tc = control.containsElementNamed("fitted_true_counts") ? as<bool>(control["fitted_true_counts"]) : false;
     int  ctl_n_tc_iter = control.containsElementNamed("n_true_count_iter")  ? as<int>(control["n_true_count_iter"])   : 3;
     bool ctl_cp_obj    = control.containsElementNamed("cp_objective")       ? as<bool>(control["cp_objective"])       : false;
+    bool   ctl_shared_seed   = control.containsElementNamed("shared_seed")        ? as<bool>(control["shared_seed"])          : false; // re-simulate the current point on each proposal's seeds
+    bool   ctl_noise_temp    = control.containsElementNamed("noise_temperature")  ? as<bool>(control["noise_temperature"])    : false; // temperatures as multiples of the measured simulation noise
+    double ctl_temp_start    = control.containsElementNamed("temp_start_mult")    ? as<double>(control["temp_start_mult"])    : 5.0;
+    double ctl_temp_end      = control.containsElementNamed("temp_end_mult")      ? as<double>(control["temp_end_mult"])      : 0.5;
+    int    ctl_n_noise       = control.containsElementNamed("n_noise_sims")       ? as<int>(control["n_noise_sims"])          : 10;
+    bool   ctl_adapt_temp    = control.containsElementNamed("adapt_temperature")  ? as<bool>(control["adapt_temperature"])    : true;  // false: the acceptance-rate check changes step sizes only
+    bool   ctl_burnin_search = control.containsElementNamed("burnin_from_search") ? as<bool>(control["burnin_from_search"])   : false; // burn-in starts from the search's end point (correlations zeroed), not a fresh prior draw
+    double ctl_bg_step       = control.containsElementNamed("bg_step_factor")     ? as<double>(control["bg_step_factor"])     : 10.0;  // step of the log number of empty sites, as a multiple of the flip-rate step
    
     // Extract key consants
     int N_bits     = STdata.cb.N_bits;
@@ -4496,7 +4504,7 @@ List mQC_DG(
     // conditional probability model at the starting flip rates, background accounts for half of the observed
     // blank counts (see mQC()), and its proposal step is bg_step_factor times the flip-rate step.
     const double x_bg_bound     = 30.0;
-    const double bg_step_factor = 10.0;
+    const double bg_step_factor = ctl_bg_step;
     double       bg_scale       = std::max(1.0, static_cast<double>(std::accumulate(STdata.bc_counts.begin(), STdata.bc_counts.end(), 0LL)));
     double       x_bg_current   = 0.0;
     if (empty_sites) {
@@ -4515,6 +4523,34 @@ List mQC_DG(
     DGStepResult init_result      = dg_simulation_step(STdata, fr_current, N_cells, w.max_blank, false, (int)fresh_seed(), n_forks, rng, k_empty_of(x_bg_current), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj);
     double       sim_msle_current = dg_penalized_msle(init_result.sim_msle, fr_current, fr_priors, w, STdata.cb, max_fs_bc);
     ff_out() << "\nInitial msle: " << round3(sim_msle_current) << std::endl;
+   
+    // Temperatures in units of simulation noise (control$noise_temperature): the standard deviation of the data
+    // term over repeated simulations at one point is measured, once for the flip-rate search (rank-matched
+    // counts) and once at the start of burn-in (gene-matched counts), and each phase's temperatures run from
+    // temp_start_mult to temp_end_mult times it. Absolute temperatures mean nothing without reference to the
+    // size of the objective and of its noise.
+    NumericVector noise_sd_out = NumericVector::create(NA_REAL, NA_REAL);
+    auto measure_noise = [&](const FlipRates& fr_at, double x_bg_at, bool identity, double blank_w) {
+      Vdbl v; v.reserve(ctl_n_noise);
+      for (int i = 0; i < ctl_n_noise; ++i) {
+        boost::random::mt19937 r_i(fresh_seed());
+        v.push_back(dg_simulation_step(STdata, fr_at, N_cells, blank_w, identity, (int)fresh_seed(), n_forks, r_i, k_empty_of(x_bg_at), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj).sim_msle);
+      }
+      double m = 0.0; for (double x : v) {m += x;} m /= static_cast<double>(v.size());
+      double ss = 0.0; for (double x : v) {ss += (x - m) * (x - m);}
+      return std::sqrt(ss / std::max(1.0, static_cast<double>(v.size()) - 1.0));
+    };
+    auto set_phase_temperatures = [&](int from, int ramp_len, int hold_len, double sd) {
+      Vdbl ramp = lin_seq(ctl_temp_start * sd, ctl_temp_end * sd, ramp_len);
+      for (int i = 0; i < ramp_len; ++i) {temperature_schedule[from + i] = ramp[i];}
+      for (int i = 0; i < hold_len; ++i) {temperature_schedule[from + ramp_len + i] = ctl_temp_end * sd;}
+    };
+    if (ctl_noise_temp && ctl_n_noise > 1) {
+      double sd = measure_noise(fr_current, x_bg_current, false, w.max_blank);
+      noise_sd_out[0] = sd;
+      if (FR_search > 0) {set_phase_temperatures(0, FR_search, 0, sd);}
+      ff_out() << "Simulation noise of the data term (search phase): sd " << sd << "; temperature from " << ctl_temp_start * sd << " to " << ctl_temp_end * sd << std::endl;
+    }
    
     // Set up for walk
     ff_out() << "\n\nRunning Markov chain steps: \n\nRunning initial steps ..." << std::endl;
@@ -4613,16 +4649,36 @@ List mQC_DG(
       fr_next.corr0  = std::move(corr0_next);
      
       // Run simulation with these flip rates
-      DGStepResult result = dg_simulation_step(
-        STdata, fr_next, N_cells, blank_weight_schedule[step], maintain_gene_identity, (int)fresh_seed(), n_forks, rng,
-        k_empty_of(x_bg_next), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj
-      );
+      // With control$shared_seed, the current point is simulated again on the very seeds the proposal is simulated
+      // on, so that the two differ through their parameters and not through their random draws; the comparison
+      // is then between two fresh values, never against a value the current point was lucky to get some steps ago.
+      DGStepResult result;
+      double       sim_msle_ref = sim_msle_current;
+      if (ctl_shared_seed) {
+        int          s_spots = (int)fresh_seed();
+        unsigned int s_draw  = fresh_seed();
+        boost::random::mt19937 r_cur(s_draw), r_next(s_draw);
+        DGStepResult cur = dg_simulation_step(
+          STdata, fr_current, N_cells, blank_weight_schedule[step], maintain_gene_identity, s_spots, n_forks, r_cur,
+          k_empty_of(x_bg_current), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj
+        );
+        sim_msle_ref = dg_penalized_msle(cur.sim_msle, fr_current, fr_priors, w, STdata.cb, max_fs_bc);
+        result = dg_simulation_step(
+          STdata, fr_next, N_cells, blank_weight_schedule[step], maintain_gene_identity, s_spots, n_forks, r_next,
+          k_empty_of(x_bg_next), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj
+        );
+      } else {
+        result = dg_simulation_step(
+          STdata, fr_next, N_cells, blank_weight_schedule[step], maintain_gene_identity, (int)fresh_seed(), n_forks, rng,
+          k_empty_of(x_bg_next), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj
+        );
+      }
       
       // Compute penalized msle
       double sim_msle_next = dg_penalized_msle(result.sim_msle, fr_next, fr_priors, w, STdata.cb, max_fs_bc);
      
       // Compute step-acceptance probability
-      double acceptance_prob = std::min(1.0, std::exp(-(sim_msle_next - sim_msle_current) / temperature_schedule[step]));
+      double acceptance_prob = std::min(1.0, std::exp(-(sim_msle_next - sim_msle_ref) / temperature_schedule[step]));
       
       // Make random draw (decide if accepting step)
       double draw          = unif01(rng);
@@ -4670,8 +4726,20 @@ List mQC_DG(
           ff_out() << "\n\nFlip-rate search complete, mean flip rates:"
                       << "\n\t1->0: " << round3(rate10_mean)
                       << "\n\t0->1: " << round3(rate01_mean) << std::endl;
-          Vdbl FR_reset = draw_random_fr(STdata, fr_priors, fresh_seed());
-          fr_current = pack_fr(FR_reset, N_bits);
+          if (ctl_burnin_search) {
+            // Burn-in starts where the search ended, with every correlation back at zero
+            std::fill(fr_current.corr1.begin(), fr_current.corr1.end(), 0.0);
+            std::fill(fr_current.corr0.begin(), fr_current.corr0.end(), 0.0);
+          } else {
+            Vdbl FR_reset = draw_random_fr(STdata, fr_priors, fresh_seed());
+            fr_current = pack_fr(FR_reset, N_bits);
+          }
+          if (ctl_noise_temp && ctl_n_noise > 1) {
+            double sd = measure_noise(fr_current, x_bg_current, true, w.max_blank);
+            noise_sd_out[1] = sd;
+            set_phase_temperatures(FR_search, burnin, resamples, sd);
+            ff_out() << "Simulation noise of the data term (burn-in): sd " << sd << "; temperature from " << ctl_temp_start * sd << " to " << ctl_temp_end * sd << std::endl;
+          }
         }
        
         // Progress/acceptance-rate check
@@ -4680,9 +4748,9 @@ List mQC_DG(
           double acceptance_rate = static_cast<double>(step - last_step) / static_cast<double>(ctr - last_ctr);
           last_step = step; last_ctr = ctr;
           if (acceptance_rate < 0.2) {
-            for (int s = step; s < n_steps; ++s) {temperature_schedule[s] *= 1.1; step_size_schedule[s] *= 0.9;}
+            for (int s = step; s < n_steps; ++s) {if (ctl_adapt_temp) {temperature_schedule[s] *= 1.1;} step_size_schedule[s] *= 0.9;}
           } else if (acceptance_rate > 0.3) {
-            for (int s = step; s < n_steps; ++s) {temperature_schedule[s] *= 0.9; step_size_schedule[s] *= 1.1;}
+            for (int s = step; s < n_steps; ++s) {if (ctl_adapt_temp) {temperature_schedule[s] *= 0.9;} step_size_schedule[s] *= 1.1;}
           }
           ff_out() << "\n\nStep " << step << " / " << n_steps << " complete"
                       << "\n\tCurrent msle: " << round3(sim_msle_current)
@@ -4760,6 +4828,9 @@ List mQC_DG(
     return List::create(
       _["msle"]        = msle,
       _["msle_data"]   = msle_data,
+      _["noise_sd"]    = noise_sd_out,
+      _["temperature_by_step"] = NumericVector(temperature_schedule.begin(), temperature_schedule.end()),
+      _["step_size_by_step"]   = NumericVector(step_size_schedule.begin(), step_size_schedule.end()),
       _["PPV_by_step"] = PPV_genes_mat,
       _["erctc_plus"]  = erctc_plus,
       _["fliprates"]   = fliprates,

@@ -48,3 +48,19 @@ test_that("misread.qc.DG runs with the control switches and returns the data ter
   expect_true(all(is.finite(res$msle_data)))
   expect_true(all(res$msle_data <= res$msle + 1e-12))                                    # penalties, when any, only add
 })
+
+test_that("the search switches run, and temperatures follow the measured noise without being raised", {
+  res <- misread.qc.DG(
+    as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 4, burnin = 6, resamples = 4,
+    n_tracker_updates = 3, max_step_size = 0.01, min_step_size_divider = 5, verbose = FALSE, weights = list(max_blank = 10, min_blank = 10),
+    control = list(fitted_true_counts = TRUE, n_true_count_iter = 1, cp_objective = TRUE, shared_seed = TRUE, noise_temperature = TRUE,
+                   n_noise_sims = 4, adapt_temperature = FALSE, burnin_from_search = TRUE, bg_step_factor = 1)
+  )
+  expect_true(all(is.finite(res$noise_sd)) && all(res$noise_sd > 0))
+  tt <- res$temperature_by_step
+  expect_equal(tt[1], 5 * res$noise_sd[1]); expect_equal(tt[4], 0.5 * res$noise_sd[1])       # search phase
+  expect_equal(tt[5], 5 * res$noise_sd[2]); expect_equal(tt[14], 0.5 * res$noise_sd[2])      # burn-in, then held
+  expect_true(all(diff(tt[1:4]) < 0) && all(diff(tt[5:10]) < 0) && all(abs(diff(tt[10:14])) < 1e-12)) # never raised
+  expect_true(all(is.finite(res$msle_data)))
+  expect_true(all(is.finite(res$erctc_plus$PPV[1:9])))
+})
