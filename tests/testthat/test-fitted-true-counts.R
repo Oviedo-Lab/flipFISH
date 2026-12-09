@@ -1,8 +1,8 @@
 # File written by Claude Fable 5.2
 
 # Tests for the two ways misread.qc() handles true counts:
-#   scaled (fitted_true_counts = FALSE, the default): observed count times one misread-loss scaler, set once
-#   fitted (fitted_true_counts = TRUE): solved inside every objective evaluation so that each gene's expected
+#   scaled (fitted_true_counts = FALSE): observed count, less background, times one misread-loss scaler, set once
+#   fitted (fitted_true_counts = TRUE, the default since December 2026): solved inside every objective evaluation so that each gene's expected
 #     corrected count equals its observed count, or set to zero when misreads alone exceed the observed count
 #
 # With fitted true counts the objective's gradient includes the movement of the true counts with the flip
@@ -86,10 +86,13 @@ test_that("objective gradient matches finite differences with fitted true counts
 STdata <- as.data.frame(bc_counts)
 fit <- function(...) misread.qc(STdata, cb_mat, n_forks = 1, max_flips = max_flips, maxHam = maxHam, maxeval = 60, weights = w, verbose = FALSE, ...)
 
-test_that("scaled true counts are the default and are proportional to observed counts less background", {
+test_that("fitted true counts are the default; scaled true counts are proportional to observed counts less background", {
   qc_default <- fit()
+  qc_fitted  <- fit(fitted_true_counts = TRUE)
   qc_scaled  <- fit(fitted_true_counts = FALSE)
-  expect_identical(qc_default$erctc_plus, qc_scaled$erctc_plus)
+  expect_identical(qc_default$erctc_plus, qc_fitted$erctc_plus)
+  expect_false(isTRUE(all.equal(qc_default$erctc_plus$PPV, qc_scaled$erctc_plus$PPV)))
+  expect_true(isTRUE(formals(misread.qc)$fitted_true_counts) && isTRUE(formals(sim.benchmark)$fitted_true_counts))
   # Without empty sites: one factor times the observed count (rounded to whole spots)
   s        <- fit(fitted_true_counts = FALSE, empty_sites = FALSE)$STdata
   is_blank <- grepl("Blank", s$species)
@@ -139,8 +142,8 @@ test_that("sim.benchmark's stipulated truth is not the draw behind the scaling f
   # The scaled true counts of a fit are the observed counts times a factor computed from flip rates drawn from
   # the prior. If sim.benchmark drew its truth from the same prior with the same seed, that factor would be the
   # one implied by the stipulated truth itself.
-  bm <- sim.benchmark(STdata, cb_mat, n_sims = 1, n_forks = 1, max_flips = max_flips, maxHam = maxHam, maxeval = 5, weights = w, verbose = FALSE)
-  qc <- fit()
+  bm <- sim.benchmark(STdata, cb_mat, n_sims = 1, n_forks = 1, max_flips = max_flips, maxHam = maxHam, maxeval = 5, weights = w, fitted_true_counts = FALSE, verbose = FALSE)
+  qc <- fit(fitted_true_counts = FALSE)
   s  <- qc$STdata
   is_blank      <- grepl("Blank", s$species)
   big           <- !is_blank & s$count_observed >= 1000
@@ -191,7 +194,7 @@ test_that("init_seed changes the optimizer's starting point and nothing else", {
   # The seed does not touch the scaling factor behind scaled true counts, which comes from a separate, fixed
   # draw. Without empty sites the scaled true counts are therefore the same from any starting point; with
   # empty sites they also depend on the fitted background, and so on where the fit has got to.
-  expect_identical(fit_at(NULL, 3, empty_sites = FALSE)$STdata$count_true, fit_at(11, 3, empty_sites = FALSE)$STdata$count_true)
+  expect_identical(fit_at(NULL, 3, empty_sites = FALSE, fitted_true_counts = FALSE)$STdata$count_true, fit_at(11, 3, empty_sites = FALSE, fitted_true_counts = FALSE)$STdata$count_true)
   # Fits from different starting points end up at nearly the same PPV, for both kinds of true count
   for (fitted in c(FALSE, TRUE)) {
     a <- fit_at(NULL, 300, fitted_true_counts = fitted)$erctc_plus$PPV
