@@ -25,7 +25,8 @@ misread.qc.DG(
   weights = list(),
   seed = 726354819,
   verbose = TRUE,
-  empty_sites = TRUE
+  empty_sites = TRUE,
+  control = list()
 )
 }
 \arguments{
@@ -70,6 +71,8 @@ misread.qc.DG(
 \item{verbose}{Logical; if \code{TRUE} (the default), progress reports are printed to the console. Set to \code{FALSE} to run silently.}
 
 \item{empty_sites}{Logical; whether to model background from empty sites (see the "Background from empty sites" section of \code{misread.qc()}). If \code{TRUE} (the default), empty sites are simulated at every step, in the number currently proposed for the run scaled to \code{N_cells}, and the true rate of each gene is its observed rate less the rate of background simulated on its barcode. If \code{FALSE}, every simulated spot comes from a transcript.}
+
+\item{control}{Optional list of switches, each of which leaves the method as it was when omitted. Under development (December 2026). \code{fitted_true_counts} (logical, default \code{FALSE}): fit each gene's true rate at every simulation, by repeating the simulation and rescaling the rate until the gene's simulated count matches its observed count, with a rate of zero for a gene whose observed count is already covered by simulated misreads and background (the counterpart of \code{misread.qc()}'s fitted true counts). \code{n_true_count_iter} (integer, default 3): the number of such updates; each costs one more simulation per proposal. \code{cp_objective} (logical, default \code{FALSE}): weight and normalise the msle as \code{misread.qc()} does (gene weight 1, blank weight as scheduled by \code{weights$max_blank} and \code{weights$min_blank}, divided by the sum of weights), so that the two methods' values are on one scale.}
 }
 \value{
 A list giving: \itemize{

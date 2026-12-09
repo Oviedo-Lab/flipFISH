@@ -1,0 +1,50 @@
+# File written by Claude Fable 5.2
+
+# Tests for the optional switches of misread.qc.DG() (its `control` argument, December 2026): fitted true counts
+# by iteration, and the msle weighted and normalised as misread.qc() does it. With `control` omitted the method
+# is unchanged, which the pinned values of test-DG-mQC.R already check.
+
+library(flipFISH)
+
+# The 14 weight-4 codewords of the extended Hamming [8,4,4] code: ten genes and four blanks
+G <- cbind(diag(4), matrix(c(0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0), 4, byrow = TRUE))
+words <- t(sapply(0:15, function(i) (as.integer(intToBits(i))[1:4] %*% G) %% 2))
+cb <- words[rowSums(words) == 4, ]
+storage.mode(cb) <- "integer"
+rownames(cb) <- c(paste0("gene", 1:10), paste0("Blank", 1:4))
+counts <- c(9000, 7000, 5000, 4000, 3000, 2500, 2000, 1500, 1000, 40, 60, 50, 45, 40)   # gene10 at the level of the blanks
+X <- cbind(rates = counts / 100, variance = counts / 50 + 1, counts = counts)
+rownames(X) <- rownames(cb)
+FR <- c(rep(0.08, 8), rep(0.04, 8), rep(0, 2 * 28))                                      # independent flips
+eval_at <- function(fitted, iters = 3L, cp = TRUE) flipFISH:::mQC_DG_objective_at(FR, X, cb, 1L, 1L, 400L, 3e4, 10, fitted, iters, cp, 11L, 22L)
+
+test_that("fitted true counts bring simulated gene counts onto observed counts", {
+  scaled <- eval_at(FALSE); fitted <- eval_at(TRUE)
+  big <- 1:9                                                                             # the well-expressed genes
+  err <- function(r) median(abs(log((r$corrected[big] + 1) / (r$observed[big] + 1))))
+  expect_lt(err(fitted), err(scaled))
+  expect_lt(err(fitted), 0.05)
+  expect_true(all(fitted$true[11:14] == 0))                                              # blanks have no true spots
+  expect_true(all(is.finite(fitted$msle_data), is.finite(scaled$msle_data)))
+  # the same seeds give the same answer; more iterations change little once converged
+  expect_identical(eval_at(TRUE)$corrected, fitted$corrected)
+  expect_lt(abs(eval_at(TRUE, 6L)$msle_data - fitted$msle_data), 0.05)
+})
+
+test_that("the two normalisations of the msle differ only as documented", {
+  a <- eval_at(FALSE, cp = TRUE); b <- eval_at(FALSE, cp = FALSE)
+  expect_identical(a$corrected, b$corrected)                                             # same simulation either way
+  le2 <- log((a$corrected + 1) / (a$observed + 1))^2
+  expect_equal(a$msle_data, (sum(le2[1:10]) + 10 * sum(le2[11:14])) / (10 + 10 * 4), tolerance = 1e-10)
+})
+
+test_that("misread.qc.DG runs with the control switches and returns the data term by step", {
+  res <- misread.qc.DG(
+    as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 2, burnin = 2, resamples = 3,
+    n_tracker_updates = 0, max_calls_per_step = 5, verbose = FALSE, weights = list(max_blank = 10, min_blank = 10),
+    control = list(fitted_true_counts = TRUE, n_true_count_iter = 2, cp_objective = TRUE)
+  )
+  expect_length(res$msle_data, 7)
+  expect_true(all(is.finite(res$msle_data)))
+  expect_true(all(res$msle_data <= res$msle + 1e-12))                                    # penalties, when any, only add
+})

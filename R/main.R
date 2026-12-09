@@ -388,6 +388,7 @@ misread.qc <- function(
 #' @param n_tracker_updates Number of progress updates to print over the full walk. Default 100.
 #' @param N_cells Number of cells to simulate at each step. Default 1000. Lowering this trades simulation accuracy for speed -- useful for quick/development runs. Caution: too small a value (a few dozen, on a codebook with many bits) can make the MCMCSA walk itself pathologically slow rather than just less accurate -- the per-step simulation becomes so noisy that the acceptance rate can collapse to near zero once the annealing temperature cools, requiring many thousands of proposals to advance. If a run seems stuck (no progress message for a long time), try raising \code{N_cells} before assuming something is wrong.
 #' @param empty_sites Logical; whether to model background from empty sites (see the "Background from empty sites" section of \code{misread.qc()}). If \code{TRUE} (the default), empty sites are simulated at every step, in the number currently proposed for the run scaled to \code{N_cells}, and the true rate of each gene is its observed rate less the rate of background simulated on its barcode. If \code{FALSE}, every simulated spot comes from a transcript.
+#' @param control Optional list of switches, each of which leaves the method as it was when omitted. Under development (December 2026). \code{fitted_true_counts} (logical, default \code{FALSE}): fit each gene's true rate at every simulation, by repeating the simulation and rescaling the rate until the gene's simulated count matches its observed count, with a rate of zero for a gene whose observed count is already covered by simulated misreads and background (the counterpart of \code{misread.qc()}'s fitted true counts). \code{n_true_count_iter} (integer, default 3): the number of such updates; each costs one more simulation per proposal. \code{cp_objective} (logical, default \code{FALSE}): weight and normalise the msle as \code{misread.qc()} does (gene weight 1, blank weight as scheduled by \code{weights$max_blank} and \code{weights$min_blank}, divided by the sum of weights), so that the two methods' values are on one scale.
 #' @param seed Integer seed for the walk's random draws (proposals, stochastic bit/pair pruning, acceptance, and the per-step dichotomized-Gaussian spot simulation), via a dedicated \code{boost::random::mt19937} generator on the C++ side. Default is a fixed constant, so a single call is reproducible by default without needing \code{set.seed()}. Note this is unrelated to R's own RNG: calling \code{set.seed()} before \code{misread.qc.DG()} has no effect on its result, only \code{seed} does.
 #' @param weights List with elements \code{max_blank}, \code{min_blank}, \code{prior}, \code{dispersion}, \code{feasibility}: \code{max_blank} and \code{min_blank} specify the weight given to blanks (vs. genes) in the fit objective, scheduled from \code{max_blank} at the start of \code{FR_search} down to \code{min_blank} (its final, held value) by the end of burn-in -- defaults are \code{N_genes/N_blanks + 1} and 2, respectively, as \code{FR_search} needs a strong blank signal early on to find a reasonable flip rate; The weights \code{prior}, \code{dispersion}, and \code{feasibility} all default to 0. The weights \code{prior} and \code{dispersion} are the same Gaussian-prior and dispersion penalty \code{misread.qc} uses (added to the simulated-annealing energy); \code{feasibility} penalizes the matrices \code{corr1} and \code{corr2} for requiring a large correction before they could be realized as an actual (PSD) per-barcode Gaussian correlation structure, mirroring \code{misread.qc}'s own \code{feasibility} weight so the two methods' fitted correlations stay comparable.
 #' @return A list giving: \itemize{
@@ -446,7 +447,8 @@ misread.qc.DG <- function(
     weights               = list(),
     seed                  = 726354819,
     verbose               = TRUE,
-    empty_sites           = TRUE
+    empty_sites           = TRUE,
+    control               = list()
   ) {
     if (verbose) cat("\n\nEstimating misread QC metrics with Markov chain Monte Carlo simulated annealing (DG method)")
    
@@ -499,7 +501,8 @@ misread.qc.DG <- function(
       as.integer(max_calls_per_step),
       as.integer(seed),
       isTRUE(verbose),
-      isTRUE(empty_sites)
+      isTRUE(empty_sites),
+      as.list(control)
     )
    
     # Annotate results
@@ -521,6 +524,7 @@ misread.qc.DG <- function(
       fliprates           = fliprates,
       erctc_plus          = erctc_plus,
       msle                = res$msle,
+      msle_data           = res$msle_data,
       PPV_by_step         = PPV_by_step,
       rate10_mean_by_step = res$rate10_mean_by_step,
       rate01_mean_by_step = res$rate01_mean_by_step,

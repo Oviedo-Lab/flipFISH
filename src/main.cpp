@@ -258,6 +258,7 @@ struct DGStepResult {
     Vdbl   corrected_counts; // length N_barcodes, natural order
     Vdbl   hit_counts;       // length N_barcodes, natural order
     Vdbl   background_counts; // length N_barcodes, natural order: spots from simulated empty sites (zeros when none are simulated)
+    Vdbl   true_counts;       // length N_barcodes, natural order: true spots simulated for each barcode this step (over the N_cells simulated cells)
     /*
      * This is the scalar sim-msle objective that drives MCMCSA acceptance (and is reported out as misread.qc.DG()'s 
      * "msle"), this step's per-gene PPV (reported out as "PPV_by_step"), and this step's per-barcode read, corrected, 
@@ -3805,7 +3806,9 @@ Vint dg_draw_true_counts(
     const FlipRates&        fr,
     int                     N_cells,
     boost::random::mt19937& rng,
-    const Vint*             background = nullptr // simulated background count per barcode, over the N_cells simulated cells; its rate per cell is subtracted from the observed rate
+    const Vint*             background = nullptr, // simulated background count per barcode, over the N_cells simulated cells; its rate per cell is subtracted from the observed rate
+    const Vdbl*             kernel_override = nullptr, // if given: the true rate per cell of each barcode, used in place of the scaled observed rate (fitted true counts)
+    Vdbl*                   kernel_used     = nullptr  // if given (length N_barcodes): filled with the rate used for each gene
   ) {
     int N_bits     = STdata.cb.N_bits;
     int N_barcodes = STdata.cb.barcodes.size();
@@ -3829,6 +3832,8 @@ Vint dg_draw_true_counts(
       double observed_rate    = STdata.bc_rates[idx];
       if (background) {observed_rate = std::max(0.0, observed_rate - static_cast<double>((*background)[idx]) / static_cast<double>(N_cells));}
       double gene_kernel_rate = observed_rate / expected_decoding_rate;
+      if (kernel_override) {gene_kernel_rate = (*kernel_override)[idx];}
+      if (kernel_used)     {(*kernel_used)[idx] = gene_kernel_rate;}
       double gamma_variance   = STdata.bc_variance[idx];
       // A gene with no observed spots has a rate of zero: no true spots are drawn for it (and the gamma
       // distribution below would be undefined)
@@ -4145,7 +4150,10 @@ DGStepResult dg_simulation_step(
     int                     ran_seed,
     int                     n_forks,
     boost::random::mt19937& rng,
-    double                  k_empty = 0.0 // number of empty sites in the run; 0 simulates none
+    double                  k_empty = 0.0, // number of empty sites in the run; 0 simulates none
+    bool                    fitted_tc = false,   // fitted true counts: iterate each gene's true rate until its simulated count matches its observed count
+    int                     n_tc_iter = 3,       // ... number of updates (each costs one more simulation)
+    bool                    cp_objective = false // msle weighted and normalised as in mQC(): gene weight 1, blank weight as given, divided by the sum of weights
   ) {
     // FLAGGED FOR REVIEW
     const Codebook& cb       = STdata.cb;
@@ -4169,8 +4177,40 @@ DGStepResult dg_simulation_step(
     if (bg) {bg_corrected.assign(bg_counts.begin() + N_bc, bg_counts.end());}
    
     // 1. Draw this step's true counts (from observed rates less the background just simulated) and simulate/decode spots
-    Vint true_counts = dg_draw_true_counts(STdata, fr, N_cells, rng, bg ? &bg_corrected : nullptr);
-    SpotSim sim = make_SpotSim_DG(true_counts, cb, fr, STdata.correction_table, ran_seed, n_forks);
+    Vint    true_counts;
+    SpotSim sim;
+    if (!fitted_tc) {
+      true_counts = dg_draw_true_counts(STdata, fr, N_cells, rng, bg ? &bg_corrected : nullptr);
+      sim         = make_SpotSim_DG(true_counts, cb, fr, STdata.correction_table, ran_seed, n_forks);
+    } else {
+      /*
+       * Fitted true counts, by iteration (the DG counterpart of mQC()'s fitted true counts; there the true counts
+       * are solved for from the analytic matrix of decoding probabilities, which this method does not have).
+       * Start from the scaled true rates. Simulate; for each gene, the hits it needs are its observed count less
+       * the background and the misreads of other genes simulated on its barcode; rescale its true rate by hits
+       * needed over hits simulated, or set it to zero if misreads and background already cover its observed count.
+       * Repeat. Every pass draws true counts and spots from the same random streams (a copy of the generator's
+       * state, and the same spot seed), so that successive passes differ through the rates alone and the
+       * iteration is not chasing its own sampling noise. The last pass is the one scored.
+       */
+      Vdbl kernel(N_bc, 0.0), kernel_used(N_bc, 0.0);
+      boost::random::mt19937 rng_start = rng;
+      for (int it = 0; it <= n_tc_iter; ++it) {
+        boost::random::mt19937 rng_it = rng_start;
+        true_counts = dg_draw_true_counts(STdata, fr, N_cells, rng_it, bg ? &bg_corrected : nullptr, it == 0 ? nullptr : &kernel, &kernel_used);
+        sim         = make_SpotSim_DG(true_counts, cb, fr, STdata.correction_table, ran_seed, n_forks);
+        if (it == n_tc_iter) {rng = rng_it; break;}
+        for (int idx : cb.genes) {
+          double obs    = STdata.bc_rates[idx] * N_cells;
+          double hits   = static_cast<double>(sim.hit_counts[idx]);
+          double false_ = static_cast<double>(sim.corrected_counts[idx]) - hits + (bg ? static_cast<double>(bg_corrected[idx]) : 0.0);
+          double need   = obs - false_;
+          if (need <= 0.0)     {kernel[idx] = 0.0;}
+          else if (hits > 0.0) {kernel[idx] = kernel_used[idx] * need / hits;}
+          else                 {kernel[idx] = need / static_cast<double>(N_cells);} // no hits simulated: restart from the rate which would give the hits needed with no loss
+        }
+      }
+    }
     if (bg) {
       for (int i = 0; i < N_bc; ++i) {
         sim.read_counts[i]      += bg_counts[i];
@@ -4219,7 +4259,7 @@ DGStepResult dg_simulation_step(
       for (int b = 0; b < N_blanks; ++b) {counts_sorted[N_genes + b] = sim_counts_blanks[sim_blank_order[b]];}
     }
    
-    double gene_weight = 1.0 + (static_cast<double>(N_blanks) / static_cast<double>(N_genes)) * (1.0 - blank_weight);
+    double gene_weight = cp_objective ? 1.0 : 1.0 + (static_cast<double>(N_blanks) / static_cast<double>(N_genes)) * (1.0 - blank_weight);
     double sim_msle = 0.0;
     for (int i = 0; i < N_genes + N_blanks; ++i) {
       double w   = i < N_genes ? gene_weight : blank_weight;
@@ -4228,7 +4268,7 @@ DGStepResult dg_simulation_step(
       
       sim_msle  += sle * w;
     }
-    sim_msle /= static_cast<double>(N_genes + N_blanks);
+    sim_msle /= cp_objective ? (static_cast<double>(N_genes) + blank_weight * static_cast<double>(N_blanks)) : static_cast<double>(N_genes + N_blanks);
    
     DGStepResult out;
     out.sim_msle          = sim_msle;
@@ -4238,6 +4278,7 @@ DGStepResult dg_simulation_step(
     out.hit_counts       = Vdbl(sim.hit_counts.begin(), sim.hit_counts.end());
     out.background_counts.assign(N_bc, 0.0);
     if (bg) {for (int i = 0; i < N_bc; ++i) {out.background_counts[i] = static_cast<double>(bg_corrected[i]);}}
+    out.true_counts = Vdbl(true_counts.begin(), true_counts.end());
     return out;
   }
 
@@ -4308,6 +4349,41 @@ double dg_penalized_msle(
   }
 
 // C++ engine behind misread.qc.DG(): fits FlipRates via Markov Chain Monte Carlo Simulated Annealing over dichotomized Gaussians.
+// One evaluation of the DG method's data term (and the simulated counts behind it) at given parameters: the
+// quantity the MCMCSA walk of mQC_DG() compares between its current and proposed points, without the walk.
+// For measuring simulation noise, the effect of a proposal of a given size, and profiles over single parameters.
+// [[Rcpp::export]]
+List mQC_DG_objective_at(
+    const std::vector<double>& FR,          // rate10, rate01, corr1, corr0, as in mQC_DG()'s fliprates
+    NumericMatrix bc_counts,
+    IntegerMatrix codebook,
+    int           maxHam,
+    int           n_forks,
+    int           N_cells,
+    double        k_empty,                  // number of empty sites in the run (0 for none)
+    double        blank_weight,
+    bool          fitted_true_counts,
+    int           n_true_count_iter,
+    bool          cp_objective,
+    int           sim_seed,                 // seed of the spot simulation
+    unsigned int  rng_seed                  // seed of the generator behind the draw of true counts
+  ) {
+    VerboseGuard verbose_guard(false);
+    ST_data STdata = load_STdata(bc_counts, codebook, 0, maxHam, false);
+    STdata.n_forks = n_forks;
+    FlipRates fr = pack_fr(FR, STdata.cb.N_bits);
+    boost::random::mt19937 rng(rng_seed);
+    DGStepResult r = dg_simulation_step(STdata, fr, N_cells, blank_weight, true, sim_seed, n_forks, rng, k_empty, fitted_true_counts, n_true_count_iter, cp_objective);
+    return List::create(
+      _["msle_data"]  = r.sim_msle,
+      _["corrected"]  = NumericVector(r.corrected_counts.begin(), r.corrected_counts.end()),
+      _["hits"]       = NumericVector(r.hit_counts.begin(), r.hit_counts.end()),
+      _["background"] = NumericVector(r.background_counts.begin(), r.background_counts.end()),
+      _["true"]       = NumericVector(r.true_counts.begin(), r.true_counts.end()),
+      _["observed"]   = NumericVector(STdata.bc_rates.begin(), STdata.bc_rates.end()) * static_cast<double>(N_cells)
+    );
+  }
+
 // [[Rcpp::export]]
 List mQC_DG(
     NumericMatrix bc_counts,
@@ -4329,7 +4405,8 @@ List mQC_DG(
     int           max_calls_per_step     = 0,
     unsigned int  seed                   = 726354819,
     bool          verbose                = true,
-    bool          empty_sites            = false // Model background: empty sites, simulated as dichotomized Gaussians from the zero word; adds one parameter to the walk, the number of empty sites
+    bool          empty_sites            = false, // Model background: empty sites, simulated as dichotomized Gaussians from the zero word; adds one parameter to the walk, the number of empty sites
+    List          control                = List() // optional switches (see misread.qc.DG()'s @param control): fitted_true_counts, n_true_count_iter, cp_objective
   ) {
    
     // Set console output for the duration of this call
@@ -4341,6 +4418,9 @@ List mQC_DG(
     STdata.n_forks = n_forks;
     FlipRatePriors fr_priors = pack_fr_priors(fliprate_priors);
     Weights        w         = pack_weights(weights);
+    bool ctl_fitted_tc = control.containsElementNamed("fitted_true_counts") ? as<bool>(control["fitted_true_counts"]) : false;
+    int  ctl_n_tc_iter = control.containsElementNamed("n_true_count_iter")  ? as<int>(control["n_true_count_iter"])   : 3;
+    bool ctl_cp_obj    = control.containsElementNamed("cp_objective")       ? as<bool>(control["cp_objective"])       : false;
    
     // Extract key consants
     int N_bits     = STdata.cb.N_bits;
@@ -4366,6 +4446,7 @@ List mQC_DG(
    
     // Setup containers to track across entire walk
     NumericVector msle(n_steps);
+    NumericVector msle_data(n_steps); // the data term alone (the simulated msle, without the prior, dispersion and feasibility penalties)
     NumericMatrix PPV_genes_mat(n_steps, N_genes);
     Vdbl stip_rate10_hist(n_steps, NA_REAL), stip_rate01_hist(n_steps, NA_REAL);
    
@@ -4431,7 +4512,7 @@ List mQC_DG(
    
     // Run initial simulation (first step of MCMC walk)
     ff_out() << "\n\nRunning initial simulation with structured-prior-drawn flip rates and correlations" << std::endl;
-    DGStepResult init_result      = dg_simulation_step(STdata, fr_current, N_cells, w.max_blank, false, (int)fresh_seed(), n_forks, rng, k_empty_of(x_bg_current));
+    DGStepResult init_result      = dg_simulation_step(STdata, fr_current, N_cells, w.max_blank, false, (int)fresh_seed(), n_forks, rng, k_empty_of(x_bg_current), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj);
     double       sim_msle_current = dg_penalized_msle(init_result.sim_msle, fr_current, fr_priors, w, STdata.cb, max_fs_bc);
     ff_out() << "\nInitial msle: " << round3(sim_msle_current) << std::endl;
    
@@ -4534,7 +4615,7 @@ List mQC_DG(
       // Run simulation with these flip rates
       DGStepResult result = dg_simulation_step(
         STdata, fr_next, N_cells, blank_weight_schedule[step], maintain_gene_identity, (int)fresh_seed(), n_forks, rng,
-        k_empty_of(x_bg_next)
+        k_empty_of(x_bg_next), ctl_fitted_tc, ctl_n_tc_iter, ctl_cp_obj
       );
       
       // Compute penalized msle
@@ -4557,6 +4638,7 @@ List mQC_DG(
        
         // Save run data
         msle[step - 1]             = sim_msle_current;
+        msle_data[step - 1]        = result.sim_msle;
         stip_rate10_hist[step - 1] = dg_mean(fr_next.rate10);
         stip_rate01_hist[step - 1] = dg_mean(fr_next.rate01);
         for (int g = 0; g < N_genes; ++g) {PPV_genes_mat(step - 1, g) = result.PPV_genes[g];}
@@ -4677,6 +4759,7 @@ List mQC_DG(
    
     return List::create(
       _["msle"]        = msle,
+      _["msle_data"]   = msle_data,
       _["PPV_by_step"] = PPV_genes_mat,
       _["erctc_plus"]  = erctc_plus,
       _["fliprates"]   = fliprates,
