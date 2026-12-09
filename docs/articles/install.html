@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -191,6 +191,29 @@ dichotomized Gaussian method (<span class="function">misread.qc.DG</span>). Memo
 hundred Mb for a full-size codebook, most of it the table of correctable
 barcodes. The <a href="tutorial_methods.html">tutorial comparing the two
 methods</a> reports measured run times and memory use.</p>
+</div>
+<div class="section level2">
+<h2 id="a-rare-crash-on-macos-when-using-several-forks">A rare crash on macOS when using several forks<a class="anchor" aria-label="anchor" href="#a-rare-crash-on-macos-when-using-several-forks"></a>
+</h2>
+<p>flipFISH spreads its work over process forks (the argument <span class="code_variable">n_forks</span>) through R’s own <span class="code_variable">parallel</span> package. On macOS, that package
+can occasionally crash or hang the R session while forking if another
+loaded package is running a background thread. We have seen it with the
+timer thread of the <span class="code_variable">cli</span> package,
+which is loaded with ggplot2 and so with flipFISH. In our tests it
+struck roughly once in a hundred runs of a script which forks heavily,
+and not at all with the thread switched off. The fault is not in
+flipFISH and does not alter results: a run either finishes or fails
+visibly, with a message such as “caught segfault”, or by hanging.</p>
+<p>To avoid it, do one of the following:</p>
+<ul>
+<li>Set the environment variable <span class="code_variable">CLI_NO_THREAD=1</span> before R starts, e.g., by
+running a script as <span class="code_variable">CLI_NO_THREAD=1 Rscript
+myscript.R</span>, or by adding the line <span class="code_variable">CLI_NO_THREAD=1</span> to the file <span class="code_variable">~/.Renviron</span>. This switches off the timer
+behind some progress bars and nothing else.</li>
+<li>Use <span class="code_variable">n_forks = 1</span>, which avoids
+forking at the cost of speed.</li>
+</ul>
+<p>We have not seen the fault on Linux.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
