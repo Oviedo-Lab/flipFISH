@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">November 30, 2026 (v1.0)</h4>
+            <h4 data-toc-skip class="date">December 09, 2026 (v1.1)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/release_notes.Rmd" class="external-link"><code>vignettes/articles/release_notes.Rmd</code></a></small>
       <div class="d-none name"><code>release_notes.Rmd</code></div>
@@ -90,6 +90,62 @@
 
     
     
+<div class="section level2">
+<h2 id="version-1-1-december-9-2026">Version 1.1 (December 9, 2026)<a class="anchor" aria-label="anchor" href="#version-1-1-december-9-2026"></a>
+</h2>
+<p>These changes were made after the first release, in the course of
+validating the method against simulations with background (see the
+accompanying paper). They change the results of a default call to <span class="function">misread.qc</span>, <span class="function">misread.qc.DG</span>, and <span class="function">sim.benchmark</span>.</p>
+<ul>
+<li>
+<strong>Background from empty sites.</strong> A spot need not come
+from a transcript. All three functions take an <span class="code_variable">empty_sites</span> argument, <span class="code_variable">TRUE</span> by default, under which sites with no
+transcript are one more source of spots: such a site is read as bit
+flips from all zeros, and becomes a <em>background</em> spot of whatever
+barcode its read is corrected to. This adds one parameter, the number of
+empty sites, which is estimated with the rest. Results gain an <span class="code_variable">empty_sites</span> element (the estimate) and a
+<span class="code_variable">background</span> table giving, for each
+barcode, its expected background count and the shares of its expected
+count made up of background and of misreads; one minus PPV is the sum of
+the two shares. <span class="function">sim.benchmark</span> takes a
+<span class="code_variable">stip_empty_sites</span> argument for the
+number of empty sites in the simulated truth, set from the data by
+default. Set <span class="code_variable">empty_sites = FALSE</span> for
+the earlier behavior, in which every spot on a blank is taken to be a
+misread of a transcript.</li>
+<li>
+<strong>Default prior on flip rates.</strong> The default prior
+means are now <span class="math inline">0.10</span> for <span class="math inline">1\rightarrow 0</span> flips and <span class="math inline">0.05</span> for <span class="math inline">0\rightarrow 1</span> flips (they were <span class="math inline">0.01</span> and <span class="math inline">0.05</span>), following rates estimated from spot
+intensities in the literature, with standard deviations of <span class="math inline">0.05</span> and <span class="math inline">0.025</span> (they were <span class="math inline">0.1</span> and <span class="math inline">0.2</span>). The standard deviations are now those
+of the rate itself in both of the prior’s uses, the penalty during
+fitting and the random draw of starting values and simulated truths;
+before, the same numbers were used on two different scales.</li>
+<li>
+<strong>Fitted true counts are the default.</strong> <span class="code_variable">fitted_true_counts</span> now defaults to <span class="code_variable">TRUE</span> in <span class="function">misread.qc</span> and <span class="function">sim.benchmark</span>. The validation simulations were
+run with fitted true counts alone, and a fit with scaled true counts
+takes its overall level of misread loss from a single draw from the
+prior. Set <span class="code_variable">fitted_true_counts = FALSE</span>
+for scaled true counts, which now subtract the expected background of
+each barcode before scaling.</li>
+<li>
+<span class="function">feasibility.check</span>: A new function
+which reports, for a finished fit of <span class="function">misread.qc</span>, how far the fitted bit-flip
+correlations are from a set which correlated Gaussian noise could
+produce. In the validation simulations it was small wherever the data
+were produced by bit flips and an order of magnitude larger where they
+were not, and it is offered as a diagnostic.</li>
+<li>Fitting uncorrected counts as well as corrected counts (<span class="code_variable">weights$erc</span> above zero) is not recommended
+at present: in the validation simulations it made estimates of PPV worse
+whenever background was not produced by the model itself.</li>
+<li>On macOS, R’s own <span class="code_variable">parallel</span>
+package, through which flipFISH distributes work over process forks, can
+occasionally crash or hang when another package’s background thread is
+running (we have seen it with the timer thread of the <span class="code_variable">cli</span> package, which is loaded with ggplot2).
+The fault is not in flipFISH and does not alter results; a run either
+finishes or fails visibly. Setting the environment variable <span class="code_variable">CLI_NO_THREAD=1</span> before starting R, or using
+<span class="code_variable">n_forks = 1</span>, avoids it.</li>
+</ul>
+</div>
 <div class="section level2">
 <h2 id="version-1-0-november-30-2026">Version 1.0 (November 30, 2026)<a class="anchor" aria-label="anchor" href="#version-1-0-november-30-2026"></a>
 </h2>
@@ -125,14 +181,17 @@ PPV by gene barcode, predicted against observed counts, estimated flip
 rates by bit, and step-by-step diagnostics for the Markov chain of <span class="function">misread.qc.DG</span>.</li>
 <li>All three of <span class="function">misread.qc</span>, <span class="function">misread.qc.DG</span>, and <span class="function">sim.benchmark</span> take a <span class="code_variable">verbose</span> argument; set it to <span class="code_variable">FALSE</span> to run silently.</li>
 <li>
-<span class="function">misread.qc</span> and <span class="function">sim.benchmark</span> take a <span class="code_variable">fitted_true_counts</span> argument. By default
-(<span class="code_variable">FALSE</span>), the true count of each gene
-is <em>scaled</em>: set once, before fitting, to its observed count
-times a factor shared by all genes. If <span class="code_variable">TRUE</span>, true counts are <em>fitted</em>:
-solved for at every evaluation of the objective, so that each gene’s
-expected count equals its observed count, with a true count of zero for
-a gene whose count is already covered by misreads from other genes. The
-true counts used by a fit are returned in the column <span class="code_variable">count_true</span> of the result’s <span class="code_variable">STdata</span>.</li>
+<span class="function">misread.qc</span> and <span class="function">sim.benchmark</span> take a <span class="code_variable">fitted_true_counts</span> argument. In this first
+release the default was <span class="code_variable">FALSE</span> (it has
+since changed; see above), under which the true count of each gene is
+<em>scaled</em>: set once, before fitting, to its observed count times a
+factor shared by all genes. If <span class="code_variable">TRUE</span>,
+true counts are <em>fitted</em>: solved for at every evaluation of the
+objective, so that each gene’s expected count equals its observed count,
+with a true count of zero for a gene whose count is already covered by
+misreads from other genes. The true counts used by a fit are returned in
+the column <span class="code_variable">count_true</span> of the result’s
+<span class="code_variable">STdata</span>.</li>
 <li>
 <span class="function">misread.qc</span> takes an <span class="code_variable">init_seed</span> argument, which sets the seed for
 the random draw of the parameter values at which the optimizer starts.

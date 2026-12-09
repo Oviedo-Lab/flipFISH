@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -98,10 +98,10 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 <p>It’s been known since the introduction of MERFISH that long barcodes, i.e., those more than twenty bits, can be expected to have around half of spots decoded as the wrong mRNA species <a href="https://doi.org/10.1016/bs.mie.2016.03.020" class="external-link">(Moffitt and Zhuang 2016)</a>. These errors are not spread evenly over the gene panel. The rate at which a bit flips depends on the bit, and whether a bit flips is not independent of whether other bits flip, so some barcodes attract far more misreads than others. The standard defense is to include <em>blank</em> barcodes in the codebook, i.e., barcodes assigned to no gene, and trust the count for a gene only if it exceeds some cutoff set by the blank counts. This is indirect. When deciding whether to trust the count for a barcode <span class="math inline">b</span>, what one wants to know is the barcode’s <em>precision</em>, or <em>positive predictive value</em> (PPV): the proportion of spots decoded as <span class="math inline">b</span> which really are <span class="math inline">b</span>,</p>
 <p><span class="math display">\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}</span></p>
 <p>for <span class="math inline">k_c(b)</span> the corrected count of <span class="math inline">b</span> and <span class="math inline">k_h(b)</span> its hit count.</p>
-<p>flipFISH estimates PPV directly, for every barcode, from nothing more than the codebook and three summary statistics per barcode: its total count, its mean count per cell, and the variance of its count across cells. It does so by estimating the bit-flip rates and bit-flip correlations which best explain the observed counts, the blank counts especially, and then working out what those flip rates imply about where the spots decoded as each barcode came from. Two mathematically independent methods are provided:</p>
+<p>flipFISH estimates PPV directly, for every barcode, from nothing more than the codebook and three summary statistics per barcode: its total count, its mean count per cell, and the variance of its count across cells. It does so by estimating the bit-flip rates and bit-flip correlations which best explain the observed counts, the blank counts especially, and then working out what those flip rates imply about where the spots decoded as each barcode came from. A decoded spot need not come from a molecule at all: background fluorescence is sometimes decoded as a barcode. flipFISH models such <em>background</em> with the same parameters, as bit flips at sites which hold no molecule, and reports for each barcode what share of its count is expected to be background and what share misreads of other genes. Two mathematically independent methods are provided:</p>
 <ol style="list-style-type: decimal">
 <li>
-<span class="function">misread.qc</span> uses an analytical conditional probability model, which computes the expected read, corrected, and hit count of every barcode as an explicit function of the flip rates and correlations, fit by gradient descent (L-BFGS). This is the faster method and the one recommended for routine use. By default it takes the true abundance of each gene to be proportional to its observed count (<em>scaled</em> true counts). It can instead solve for true abundances as part of the fit (<em>fitted</em> true counts, <span class="code_variable">fitted_true_counts = TRUE</span>), which takes longer but gives better estimates for genes with little or no real expression.</li>
+<span class="function">misread.qc</span> uses an analytical conditional probability model, which computes the expected read, corrected, and hit count of every barcode as an explicit function of the flip rates and correlations, fit by gradient descent (L-BFGS). This is the faster method and the one recommended for routine use. By default it solves for the true abundance of each gene as part of the fit (<em>fitted</em> true counts), so that a gene whose count can be explained by misreads and background alone is given a true abundance, and a PPV, of zero. It can instead take true abundances to be proportional to observed counts (<em>scaled</em> true counts, <span class="code_variable">fitted_true_counts = FALSE</span>), the option with which the package began.</li>
 <li>
 <span class="function">misread.qc.DG</span> uses a stochastic simulation of spot decoding, in which the luminance of each bit of each spot is drawn from a correlated Gaussian distribution and thresholded (“dichotomized”) into a 1 or a 0, fit by Markov chain Monte Carlo simulated annealing.</li>
 </ol>
@@ -132,15 +132,23 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">$</span><span class="va">gene</span></span>
 <span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"rates"</span>, <span class="st">"variance"</span>, <span class="st">"counts"</span><span class="op">)</span><span class="op">]</span></span>
 <span></span>
-<span><span class="co"># Estimate flip rates and PPV</span></span>
+<span><span class="co"># Load the imaging round and color channel of each bit (optional, but recommended if known)</span></span>
+<span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"bit_organization.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="va">bit_org</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">bit_org</span><span class="op">$</span><span class="va">bitNumber</span><span class="op">)</span>, <span class="op">]</span></span>
+<span></span>
+<span><span class="co"># Estimate flip rates, background, and PPV</span></span>
 <span><span class="va">qc</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
 <span>  <span class="va">STdata</span>, <span class="va">codebook</span>,</span>
+<span>  bit_org <span class="op">=</span> <span class="va">bit_org</span>,</span>
 <span>  maxHam  <span class="op">=</span> <span class="fl">1</span>, <span class="co"># these runs were decoded with single-bit error correction</span></span>
 <span>  weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># View estimated counts, confidence ratio, and PPV for each barcode</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/View.html" class="external-link">View</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># View the expected background count of each barcode, and its background and misread shares</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/View.html" class="external-link">View</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">background</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Plot results</span></span>
 <span><span class="fu"><a href="reference/plot_counts.html">plot_counts</a></span><span class="op">(</span><span class="va">qc</span><span class="op">)</span> <span class="co"># how well does the fitted model reproduce the observed counts?</span></span>
@@ -152,6 +160,7 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 Estimated PPV against observed count for each of the 721 gene barcodes in the demo run. A common form of quality control keeps only the genes whose count exceeds that of the most numerous blank (vertical dashed line). Precision rises with count, but the count cutoff is not tied to any particular level of precision (horizontal dashed line, 0.8), and genes with similar counts can differ considerably in how precisely they are decoded.
 </p>
 </div>
+<p>How far these estimates can be trusted has been tested in simulations with known truth, with pass marks fixed in advance. In brief: a cutoff on estimated PPV separated low-count genes of high and low precision, which no cutoff on count can do, when data were simulated as the model assumes, and still did so when background was simulated in a way the model doesn’t describe; it did poorly when a whole decoder and filter unlike the model’s were simulated. Which of these a given run resembles is not settled, so estimates for genes with counts near the level of the blanks should be treated as provisional. The accompanying paper and the tutorials give the details.</p>
 <p>The tutorials provide more detailed walkthroughs of the package and its options:</p>
 <ol style="list-style-type: decimal">
 <li>
@@ -159,9 +168,9 @@ Estimated PPV against observed count for each of the 721 gene barcodes in the de
 <li>
 <a href="https://oviedolab.org/flipFISH/articles/tutorial_methods.html"><em>Simulation versus conditional probabilities:</em></a> The mathematics behind the two methods, with code showing each piece at work, numerical checks of where the two agree and where they come apart, and benchmarks of their run time and memory use.</li>
 <li>
-<a href="https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html"><em>Benchmarking against ground truth:</em></a> Using <span class="function">sim.benchmark</span> to test how well <span class="function">misread.qc</span> recovers stipulated flip rates, correlations, and PPV values, and what the data can and cannot tell you.</li>
+<a href="https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html"><em>Benchmarking against ground truth:</em></a> Using <span class="function">sim.benchmark</span>, with a truth set independently of the observed counts, to test whether estimated PPV separates low-count genes which count cannot, how well flip rates, correlations, and background are recovered, and what happens when the model is wrong.</li>
 <li>
-<a href="https://oviedolab.org/flipFISH/articles/tutorial_markers.html"><em>Checking PPV against biology:</em></a> A test of the estimates against real data, using genes with known patterns of expression in the cortex, and an account of how its result led to the option of fitted true counts.</li>
+<a href="https://oviedolab.org/flipFISH/articles/tutorial_markers.html"><em>Checking PPV against biology:</em></a> A check of the estimates against real data, using genes which should be absent from the tissue and genes confined to certain layers of the cortex, read by a rule fixed in advance.</li>
 </ol>
 <p>For installation instructions, see <a href="https://oviedolab.org/flipFISH/articles/install.html">here</a>.</p>
 <p>Copyright (C) 2026, Michael Barkasi <a href="mailto:barkasi@wustl.edu" class="email">barkasi@wustl.edu</a></p>

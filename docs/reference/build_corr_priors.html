@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -84,10 +84,10 @@
     <h2 id="flip-rate-priors">Flip-rate priors<a class="anchor" aria-label="anchor" href="#flip-rate-priors"></a></h2>
 
 
-<p><code>fliprate_priors</code> (and, where applicable, <code>stip_fliprate_priors</code>) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ <code>FlipRatePriors</code> struct, plus possibly additional terms to construct <code>sdcorr_pairs</code> from <code>bit_org</code>), with elements:</p><ul><li><p><code>expected10</code>: Expected rate at which 1 bits flip to 0s. Default 0.01.</p></li>
+<p><code>fliprate_priors</code> (and, where applicable, <code>stip_fliprate_priors</code>) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ <code>FlipRatePriors</code> struct, plus possibly additional terms to construct <code>sdcorr_pairs</code> from <code>bit_org</code>), with elements:</p><ul><li><p><code>expected10</code>: Expected rate at which 1 bits flip to 0s. Default 0.10.</p></li>
 <li><p><code>expected01</code>: Expected rate at which 0 bits flip to 1s. Default 0.05.</p></li>
-<li><p><code>sd10</code>: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.</p></li>
-<li><p><code>sd01</code>: sd of the 0-to-1 flip rate. Default 0.2.</p></li>
+<li><p><code>sd10</code>: Standard deviation (sd) of the 1-to-0 flip rate, on the scale of the rate itself. Default 0.05.</p></li>
+<li><p><code>sd01</code>: sd of the 0-to-1 flip rate, on the scale of the rate itself. Default 0.025.</p></li>
 <li><p><code>expectedcorr</code>: Expected baseline flip-correlation between bits, before considering channels and rounds. Default 0.0.</p></li>
 <li><p><code>sdcorr</code>: sd of flip-correlation between bits, before considering channels and rounds. Default 0.2.</p></li>
 <li><p><code>round_corr_sd</code>: sd fed into each round's own local correlation draw. Default 0.2.</p></li>
@@ -97,7 +97,7 @@
 <li><p><code>sd_round</code>: For use with bit_org; Prior sd for bit pairs sharing an imaging round (tier 1, widest/most permissive). Default 0.2 (matches the package's prior <code>sdcorr</code> default).</p></li>
 <li><p><code>sd_channel</code>: For use with bit_org; Prior sd for bit pairs sharing a color channel but not a round (tier 2). Default 0.1.</p></li>
 <li><p><code>sd_other</code>: For use with bit_org; Prior sd for all remaining bit pairs (tier 3, pinned near <code>expectedcorr</code>). Default 0.01.</p></li>
-</ul><p>Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when <code>weights$prior</code> or <code>weights$dispersion</code> are non-zero) and to draw the initial parameter point(s) before fitting begins. When <code>bit_org</code> is also supplied, <code>latent_bit_round</code> and <code>latent_bit_channel</code> will be extracted automatically and <code>sdcorr_pairs</code> will be automatically built from these two factors plus the values for <code>sd_round</code>, <code>sd_channel</code>, and <code>sd_other</code> (see <code>build_corr_priors()</code>).</p>
+</ul><p>Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when <code>weights$prior</code> or <code>weights$dispersion</code> are non-zero) and to draw the initial parameter point(s) before fitting begins. Flip rates are on one scale in both uses: the penalty is Gaussian on the rate itself, with mean <code>expected10</code> (<code>expected01</code>) and standard deviation <code>sd10</code> (<code>sd01</code>), and random draws are made as squares of Gaussians parameterized so that the drawn rates have that same mean and standard deviation (a standard deviation above \(\sqrt{2}\) times the mean is drawn as that limit). The default means follow published estimates for MERFISH, in which 1-to-0 flips are about twice as frequent as 0-to-1 flips. When <code>bit_org</code> is also supplied, <code>latent_bit_round</code> and <code>latent_bit_channel</code> will be extracted automatically and <code>sdcorr_pairs</code> will be automatically built from these two factors plus the values for <code>sd_round</code>, <code>sd_channel</code>, and <code>sd_other</code> (see <code>build_corr_priors()</code>).</p>
     </div>
 
     <div class="section level2">

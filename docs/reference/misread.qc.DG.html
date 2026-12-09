@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -81,7 +81,8 @@
 <span>  fliprate_priors <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  seed <span class="op">=</span> <span class="fl">726354819</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  empty_sites <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -168,6 +169,10 @@
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
 <dd><p>Logical; if <code>TRUE</code> (the default), progress reports are printed to the console. Set to <code>FALSE</code> to run silently.</p></dd>
 
+
+<dt id="arg-empty-sites">empty_sites<a class="anchor" aria-label="anchor" href="#arg-empty-sites"></a></dt>
+<dd><p>Logical; whether to model background from empty sites (see the "Background from empty sites" section of <code><a href="misread.qc.html">misread.qc()</a></code>). If <code>TRUE</code> (the default), empty sites are simulated at every step, in the number currently proposed for the run scaled to <code>N_cells</code>, and the true rate of each gene is its observed rate less the rate of background simulated on its barcode. If <code>FALSE</code>, every simulated spot comes from a transcript.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -183,10 +188,10 @@
     <h2 id="flip-rate-priors">Flip-rate priors<a class="anchor" aria-label="anchor" href="#flip-rate-priors"></a></h2>
 
 
-<p><code>fliprate_priors</code> (and, where applicable, <code>stip_fliprate_priors</code>) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ <code>FlipRatePriors</code> struct, plus possibly additional terms to construct <code>sdcorr_pairs</code> from <code>bit_org</code>), with elements:</p><ul><li><p><code>expected10</code>: Expected rate at which 1 bits flip to 0s. Default 0.01.</p></li>
+<p><code>fliprate_priors</code> (and, where applicable, <code>stip_fliprate_priors</code>) is a structured prior list on flip rates and bit-flip correlations (mirrors the C++ <code>FlipRatePriors</code> struct, plus possibly additional terms to construct <code>sdcorr_pairs</code> from <code>bit_org</code>), with elements:</p><ul><li><p><code>expected10</code>: Expected rate at which 1 bits flip to 0s. Default 0.10.</p></li>
 <li><p><code>expected01</code>: Expected rate at which 0 bits flip to 1s. Default 0.05.</p></li>
-<li><p><code>sd10</code>: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.</p></li>
-<li><p><code>sd01</code>: sd of the 0-to-1 flip rate. Default 0.2.</p></li>
+<li><p><code>sd10</code>: Standard deviation (sd) of the 1-to-0 flip rate, on the scale of the rate itself. Default 0.05.</p></li>
+<li><p><code>sd01</code>: sd of the 0-to-1 flip rate, on the scale of the rate itself. Default 0.025.</p></li>
 <li><p><code>expectedcorr</code>: Expected baseline flip-correlation between bits, before considering channels and rounds. Default 0.0.</p></li>
 <li><p><code>sdcorr</code>: sd of flip-correlation between bits, before considering channels and rounds. Default 0.2.</p></li>
 <li><p><code>round_corr_sd</code>: sd fed into each round's own local correlation draw. Default 0.2.</p></li>
@@ -196,7 +201,7 @@
 <li><p><code>sd_round</code>: For use with bit_org; Prior sd for bit pairs sharing an imaging round (tier 1, widest/most permissive). Default 0.2 (matches the package's prior <code>sdcorr</code> default).</p></li>
 <li><p><code>sd_channel</code>: For use with bit_org; Prior sd for bit pairs sharing a color channel but not a round (tier 2). Default 0.1.</p></li>
 <li><p><code>sd_other</code>: For use with bit_org; Prior sd for all remaining bit pairs (tier 3, pinned near <code>expectedcorr</code>). Default 0.01.</p></li>
-</ul><p>Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when <code>weights$prior</code> or <code>weights$dispersion</code> are non-zero) and to draw the initial parameter point(s) before fitting begins. When <code>bit_org</code> is also supplied, <code>latent_bit_round</code> and <code>latent_bit_channel</code> will be extracted automatically and <code>sdcorr_pairs</code> will be automatically built from these two factors plus the values for <code>sd_round</code>, <code>sd_channel</code>, and <code>sd_other</code> (see <code><a href="build_corr_priors.html">build_corr_priors()</a></code>).</p>
+</ul><p>Any element omitted from the supplied list falls back to its default. These values are used as the Gaussian prior-penalty term (when <code>weights$prior</code> or <code>weights$dispersion</code> are non-zero) and to draw the initial parameter point(s) before fitting begins. Flip rates are on one scale in both uses: the penalty is Gaussian on the rate itself, with mean <code>expected10</code> (<code>expected01</code>) and standard deviation <code>sd10</code> (<code>sd01</code>), and random draws are made as squares of Gaussians parameterized so that the drawn rates have that same mean and standard deviation (a standard deviation above \(\sqrt{2}\) times the mean is drawn as that limit). The default means follow published estimates for MERFISH, in which 1-to-0 flips are about twice as frequent as 0-to-1 flips. When <code>bit_org</code> is also supplied, <code>latent_bit_round</code> and <code>latent_bit_channel</code> will be extracted automatically and <code>sdcorr_pairs</code> will be automatically built from these two factors plus the values for <code>sd_round</code>, <code>sd_channel</code>, and <code>sd_other</code> (see <code><a href="build_corr_priors.html">build_corr_priors()</a></code>).</p>
     </div>
 
     <div class="section level2">
@@ -225,19 +230,19 @@
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">dg</span><span class="op">$</span><span class="va">fliprates</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  rate10_bit1  rate10_bit2  rate10_bit3  rate10_bit4  rate10_bit5  rate10_bit6 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.023170677  0.072697307  0.054639294  0.194821013  0.051685222  0.141431265 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.164239511  0.078406295  0.142020640  0.061041219  0.060839199  0.054233498 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  rate01_bit1  rate01_bit2  rate01_bit3  rate01_bit4  rate01_bit5  rate01_bit6 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.094406340  0.175989655  0.084519804  0.036115098  0.139174614  0.102179458 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.030760607  0.017594993  0.031397309  0.013483036  0.072347276  0.069438087 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       corr_1       corr_2       corr_3       corr_4       corr_5       corr_6 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.107018551  0.002269239  0.155887527  0.183489101 -0.260752566 -0.254003493 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.401164710  0.093744544 -0.044523544 -0.150797231 -0.100753629 -0.387534618 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       corr_7       corr_8       corr_9      corr_10      corr_11      corr_12 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.299032031  0.175419513 -0.065719541 -0.097165096 -0.013303157  0.002007052 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.312446100 -0.074094854  0.296884014 -0.238743010 -0.037169861  0.129218318 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      corr_13      corr_14      corr_15      corr_16      corr_17      corr_18 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -0.052069150 -0.298899300 -0.071938468 -0.098899588  0.173350729  0.255837868 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -0.117820382 -0.102584916 -0.292491514 -0.451181927  0.328256493 -0.219457092 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      corr_19      corr_20      corr_21      corr_22      corr_23      corr_24 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -0.263693248 -0.064505363 -0.154518947 -0.338091383  0.010145720  0.013282629 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -0.070896843 -0.039223872 -0.216464211  0.252343714 -0.146494605 -0.016913147 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      corr_25      corr_26      corr_27      corr_28      corr_29      corr_30 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -0.157816041  0.077812714 -0.093919663  0.270660072  0.225637460  0.055529263 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -0.001734727 -0.154334533 -0.126865439  0.078932490 -0.303668682  0.255753948 </span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

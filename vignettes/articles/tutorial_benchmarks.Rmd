@@ -230,7 +230,7 @@ cat(
 )
 ```
 
-The correlations are not recovered. The estimates stay close to zero, where the prior holds them, and bear little relation to the stipulated values. There are $756$ of them and the counts of $819$ barcodes to go on, most of which (the genes) are matched by construction, so this is no surprise. It's the reason the penalties are needed, and the reason a fitted correlation should never be read as a measurement.
+The correlations are not recovered. The estimates stay close to zero, where the prior holds them, with a spread a small fraction of the truth's, and bear only a weak relation to the stipulated values. There are $756$ of them and the counts of $819$ barcodes to go on, most of which (the genes) are matched by construction, so this is no surprise. It's the reason the penalties are needed, and the reason a fitted correlation should never be read as a measurement.
 
 <h3>Empty sites and background</h3>
 
@@ -393,7 +393,7 @@ cat(
 cover_all <- mean(g1$covered); cover_low <- mean(g1$covered[g1$x_blank <= 5]); width_low <- median(g1$width[g1$x_blank <= 5])
 ```
 
-A 95% interval should contain the truth about 95% of the time. Here it does so for `r round(100 * cover_all)`% of genes, and for `r round(100 * cover_low)`% of the low-count ones, with a median width among the latter of `r round(width_low, 2)`. So when the model is right, the intervals are roughly honest about the uncertainty which comes from the counts. They are also wide, which is itself informative: one run's counts leave the precision of a single low-count gene loosely determined. And they cover only that one kind of uncertainty. In the paper's simulations where the model was wrong, the intervals contained the truth less often.
+A 95% interval should contain the truth about 95% of the time. Here it does so for `r round(100 * cover_all)`% of genes, and for `r round(100 * cover_low)`% of the low-count ones. That is not the success it sounds like: the median width of the interval among the low-count genes is `r round(width_low, 2)`, where the whole range of PPV is one. An interval which spans most of what's possible will contain the truth, and says little. So the intervals are safe, in that they don't claim more than the counts support, and for a single low-count gene they are close to uninformative. The point estimates did far better than the intervals let on: among the low-count genes their root-mean-square error was under $0.1$. The intervals also cover only the uncertainty which comes from the counts. In the paper's simulations where the model was wrong, they contained the truth less often.
 
 <h2 id="do-the-penalties-help">Do the penalties help?</h2>
 
@@ -419,7 +419,9 @@ knitr::kable(pen_table, digits = c(0, 4, 3, 2, 3, 3, 0, 0), col.names = c(
 cat("Truly good low-count genes in this run:", sum(g1$x_blank <= 5 & g1$PPV_true >= 0.8), "  truly bad:", sum(g1$x_blank <= 5 & g1$PPV_true < 0.5))
 ```
 
-Without penalties the fit reaches a lower msle, which is no virtue: there are enough free correlations to reproduce the blank counts whatever the truth. The table shows what that freedom costs in this run, and it shows the feasibility check doing its job. A fit whose correlations have run off is flagged by a large gap without any knowledge of the truth.
+Without penalties the fit reaches a lower msle, which is no virtue: there are enough free correlations to reproduce the blank counts whatever the truth. In this run the cost was modest. The unpenalized fit's estimates for the low-count genes were somewhat less accurate, and it kept about the same genes. Data simulated from the model are the kindest case for an unpenalized fit, since there is nothing in them for the free correlations to soak up except noise. With real data the difference was larger: in the five runs of the paper, dropping the penalties raised the estimates by $0.03$ to $0.05$ on average and sent correlations to the limits of their range.
+
+The last column but three is the one to notice. The fitted correlations of the unpenalized fit have spread well beyond those of the penalized one, and the feasibility check registers it, without any knowledge of the truth.
 
 <h2 id="scaled-or-fitted-true-counts">Fitted or scaled true counts?</h2>
 
@@ -461,7 +463,10 @@ tc_side <- data.frame(
               "Absent genes: mean estimated PPV", "Absent genes: share with an estimate below 0.5", "Absent genes: estimates of exactly zero"),
   fitted  = unlist(tc_table[1, -1]), scaled = unlist(tc_table[2, -1])
 )
-knitr::kable(tc_side, digits = 2, row.names = FALSE, col.names = c("Low-count genes, five runs pooled", "Fitted true counts (default)", "Scaled true counts"))
+whole          <- c(3, 4, 7)                                   # the rows which are counts of genes
+tc_side$fitted <- ifelse(seq_len(nrow(tc_side)) %in% whole, format(round(tc_side$fitted)), sprintf("%.2f", tc_side$fitted))
+tc_side$scaled <- ifelse(seq_len(nrow(tc_side)) %in% whole, format(round(tc_side$scaled)), sprintf("%.2f", tc_side$scaled))
+knitr::kable(tc_side, row.names = FALSE, align = "lrr", col.names = c("Low-count genes, five runs pooled", "Fitted true counts (default)", "Scaled true counts"))
 fr_scaled <- sapply(bench_scaled, function(bm) bm$fr__est[1, ])
 cat(
   "Mean 1>0 flip rate:  stipulated", round(mean(fr_stip[is10]), 3), " fitted true counts", round(mean(fr_est[is10, ]), 3), " scaled true counts", round(mean(fr_scaled[is10, ]), 3),
@@ -473,7 +478,7 @@ cat(
 tf <- tc_table[1, ]; ts <- tc_table[2, ]
 ```
 
-For the low-count genes, the estimates made with scaled true counts are `r if (ts$bias > tf$bias) "higher" else "lower"` (a mean error of `r sprintf("%+.2f", ts$bias)`, against `r sprintf("%+.2f", tf$bias)` with fitted true counts), and the absent genes show why: they average `r round(ts$absent_mean, 2)` with scaled true counts and `r round(tf$absent_mean, 2)` with fitted. A scaled true count is the observed count, less expected background, times a constant. For a gene with no transcripts at all, whatever is left after subtracting background is treated as evidence of expression.
+The two kept nearly the same low-count genes at a cutoff of $0.8$. Where they differ is in the values. For the low-count genes, the estimates made with scaled true counts are `r if (ts$bias > tf$bias) "higher" else "lower"` (a mean error of `r sprintf("%+.2f", ts$bias)`, against `r sprintf("%+.2f", tf$bias)` with fitted true counts), and the absent genes show why: they average `r round(ts$absent_mean, 2)` with scaled true counts and `r round(tf$absent_mean, 2)` with fitted. A scaled true count is the observed count, less expected background, times a constant. For a gene with no transcripts at all, whatever is left after subtracting background is treated as evidence of expression.
 
 The mean flip rates are worth a look as well. With scaled true counts the overall level of the rates is fixed before fitting, by the scaling factor, which comes from a single random draw from the prior. Where that draw lands is where the fitted rates end up, whatever the truth.
 
@@ -506,7 +511,7 @@ When data are simulated as the model assumes, with a truth set independently of 
 - **The amount of background is recovered better than the number of empty sites**, which trades against the flip rates.
 - **Estimated PPV separates low-count genes which count cannot.** On genes matched for count, a cutoff of $0.8$ on the estimate does far better than chance, where count cutoffs do no better than chance, and it errs by discarding good genes, not by keeping bad ones.
 - **Absent genes get low estimates**, and many get exactly zero.
-- **The confidence intervals are roughly honest and wide.**
-- **The penalties matter, and fitted true counts do better than scaled ones for the genes at issue.**
+- **The confidence intervals contain the truth, and for low-count genes are too wide to be of use.**
+- **Fitted true counts give more accurate values than scaled ones for low-count genes**, absent ones above all, though at a cutoff of $0.8$ the two kept nearly the same genes here. **Dropping the penalties cost little in this simulation** and more with real data; the feasibility check flags the difference.
 
 When the model is wrong, all of this weakens, in proportion to how wrong it is. The benchmark in this tutorial is the easy case. It's worth running on your own codebook, as a check that the method can work at all there, and it should not be mistaken for evidence that it does work on your data.

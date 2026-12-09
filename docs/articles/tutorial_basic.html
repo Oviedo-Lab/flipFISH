@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 01, 2026 (v1.0)</h4>
+            <h4 data-toc-skip class="date">December 09, 2026 (v1.1)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_basic.Rmd" class="external-link"><code>vignettes/articles/tutorial_basic.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_basic.Rmd</code></div>
@@ -202,9 +202,9 @@ What flipFISH needs
 need the images, the spot table, or the cell-by-gene count matrix. It
 does need the run to have included <em>blank</em> barcodes, i.e.,
 barcodes in the codebook which were assigned to no gene. As no molecule
-can truly have a blank barcode, every spot decoded as a blank is a
-misread, and it’s the pattern of counts across the blanks that carries
-most of the information about bit-flip rates.</p>
+can truly have a blank barcode, every spot decoded as a blank is false,
+and it’s the pattern of counts across the blanks that carries most of
+the information about how false spots arise.</p>
 <h3>
 The codebook
 </h3>
@@ -397,16 +397,47 @@ numerous of them:</p>
 <span>    plot.background  <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span></code></pre></div>
 <p><img src="tutorial_basic_files/figure-html/plot_raw_counts-1.png" class="r-plt" alt="" width="700"></p>
-<p>Not one of these blank spots is real, and yet the most numerous blank
-has a count of 66,270, which is higher than the count of 346 of the 721
-genes. A common form of quality control is to trust a gene’s count only
-if it exceeds that of the most numerous blank. Here that would mean
-discarding 48% of the panel. The question flipFISH is built to answer is
-whether that’s necessary: a gene with a low count might still be decoded
-with high precision, and a gene with a high count might not be.</p>
+<p>Not one of these blank spots is a real transcript of anything, and
+yet the most numerous blank has a count of 66,270, which is higher than
+the count of 346 of the 721 genes. A common form of quality control is
+to trust a gene’s count only if it exceeds that of the most numerous
+blank. Here that would mean discarding 48% of the panel. The question
+flipFISH is built to answer is whether that’s necessary: a gene with a
+low count might still be decoded with high precision, and a gene with a
+high count might not be.</p>
 <h2>
 Estimating PPV
 </h2>
+<h3>
+Where false spots come from
+</h3>
+<p>A spot decoded as a barcode <span class="math inline">b</span> is one
+of three things:</p>
+<ul>
+<li>A <em>hit</em>: a transcript of the gene which <span class="math inline">b</span> encodes, read correctly or corrected back
+to <span class="math inline">b</span>.</li>
+<li>A <em>misread</em>: a transcript of some other gene, with enough bit
+flips to be corrected to <span class="math inline">b</span>.</li>
+<li>
+<em>Background</em>: no transcript of any gene in the panel at all.
+Autofluorescence, unbound probe, or the light of neighboring transcripts
+can lead a decoder to call a barcode where there is none.</li>
+</ul>
+<p>PPV is the share of hits. Every spot on a blank is a misread or
+background, which is what makes the blanks informative. When we decoded
+part of one of these runs again from its raw images, most of its blank
+spots turned out to be background and not misreads of transcripts (the
+paper gives the details), so a method which ignored background would be
+explaining the blanks with the wrong mechanism.</p>
+<p>flipFISH models both with one set of parameters. A site which holds a
+transcript starts from that transcript’s barcode, and each of its bits
+may flip. A site which holds no transcript, an <em>empty site</em>,
+starts from all <span class="math inline">0</span>s, and becomes a
+background spot of <span class="math inline">b</span> if enough of its
+bits flip from <span class="math inline">0</span> to <span class="math inline">1</span> for it to be read as, or corrected to,
+<span class="math inline">b</span>. The only thing background adds to
+the model is one number, the number of empty sites, which is estimated
+along with the flip rates.</p>
 <h3>
 How many flips can the decoder correct?
 </h3>
@@ -445,23 +476,63 @@ your decoder corrects. Larger values are allowed, up to <span class="math inline
 make for much slower fits, as the number of misreads which could be
 corrected to each barcode grows quickly with <span class="code_variable">maxHam</span>. If you know what your decoder
 corrects, set <span class="code_variable">maxHam</span> to match.</p>
+<p>MERlin also filters what it has decoded, discarding the decoded spots
+most likely to be false until the blank counts fall to a target level.
+The counts used here, like the counts most users will have, are of spots
+which passed that filter. flipFISH is applied to counts as they are
+supplied, so the flip rates it estimates describe decoding and filtering
+together.</p>
+<h3 id="adding-what-you-know-about-the-experiment">
+How the bits were imaged
+</h3>
+<p>The bits of a MERFISH barcode need not be imaged one at a time. In
+the runs used here, each round of imaging read up to three bits, one in
+each of three color channels. Bits which share an imaging round, or
+share a color channel, are natural candidates for correlated flips,
+while bits which share neither are not. If this organization is known,
+it can be given to <span class="function">misread.qc</span> through the
+argument <span class="code_variable">bit_org</span>, a data frame with
+one row per bit and columns <span class="code_variable">imagingRound</span> and <span class="code_variable">color</span>. The package ships with this table
+for the demo codebook:</p>
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">file_path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span></span>
+<span>  <span class="st">"extdata"</span>,</span>
+<span>  <span class="st">"bit_organization.csv"</span>,</span>
+<span>  package <span class="op">=</span> <span class="st">"flipFISH"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="va">file_path</span><span class="op">)</span></span>
+<span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="va">bit_org</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">bit_org</span><span class="op">$</span><span class="va">bitNumber</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">bit_org</span>, <span class="fl">7</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">##   bitNumber imagingRound color</span></span>
+<span><span class="co">## 1         1            0   560</span></span>
+<span><span class="co">## 2         2            0   650</span></span>
+<span><span class="co">## 3         3            0   750</span></span>
+<span><span class="co">## 4         4            1   560</span></span>
+<span><span class="co">## 5         5            1   650</span></span>
+<span><span class="co">## 6         6            1   750</span></span>
+<span><span class="co">## 7         7            2   560</span></span></code></pre>
 <h3>
 Fitting the model
 </h3>
-<p>The main function of the package is <span class="function">misread.qc</span>. It searches for the bit-flip rates
-and bit-flip correlations under which the corrected counts expected for
-each barcode best match the corrected counts observed, where “best”
-means least mean squared log error (msle). There are a lot of these
-parameters for the large codebook used in this demo: a <span class="math inline">1\rightarrow 0</span> and a <span class="math inline">0\rightarrow 1</span> flip rate for each of the
+<p>The main function of the package is <span class="function">misread.qc</span>. It searches for the bit-flip rates,
+bit-flip correlations, and number of empty sites under which the
+corrected counts expected for each barcode best match the corrected
+counts observed, where “best” means least mean squared log error (msle).
+There are a lot of these parameters for the large codebook used in this
+demo: a <span class="math inline">1\rightarrow 0</span> and a <span class="math inline">0\rightarrow 1</span> flip rate for each of the
 <span class="math inline">28</span> bits, plus two correlations (one for
-when the first bit of the pair is truly <span class="math inline">1</span>, one for when it’s truly <span class="math inline">0</span>) for each of the <span class="math inline">378</span> pairs of bits, for <span class="math inline">1{,}568</span> in all.</p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+when the first bit of the pair is truly <span class="math inline">1</span>, one for when it’s truly <span class="math inline">0</span>) for each of the <span class="math inline">378</span> pairs of bits, plus the number of empty
+sites, for <span class="math inline">813</span> in all.</p>
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://oviedolab.org/flipFISH/">flipFISH</a></span><span class="op">)</span></span>
-<span><span class="va">qc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
-<span>  STdata   <span class="op">=</span> <span class="va">STdata</span>,</span>
-<span>  codebook <span class="op">=</span> <span class="va">codebook</span>,</span>
-<span>  maxHam   <span class="op">=</span> <span class="va">max_correctable_Hamming_distance</span>,</span>
-<span>  weights  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
+<span><span class="va">time_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
+<span>  <span class="va">qc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
+<span>    STdata   <span class="op">=</span> <span class="va">STdata</span>,</span>
+<span>    codebook <span class="op">=</span> <span class="va">codebook</span>,</span>
+<span>    bit_org  <span class="op">=</span> <span class="va">bit_org</span>,</span>
+<span>    maxHam   <span class="op">=</span> <span class="va">max_correctable_Hamming_distance</span>,</span>
+<span>    weights  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## </span></span>
 <span><span class="co">## Running misread QC with L-BFGS (NLopt)</span></span>
@@ -476,46 +547,77 @@ when the first bit of the pair is truly <span class="math inline">1</span>, one 
 <span><span class="co">## Correction table built with max-correctable Hamming distance 1.</span></span>
 <span><span class="co">## Correction table size: 23751 correctable barcodes.</span></span>
 <span><span class="co">## Correction table inverted.</span></span>
-<span><span class="co">## True counts: scaled (observed counts times one misread-loss scaler)</span></span>
+<span><span class="co">## True counts: fitted (solved at every evaluation)</span></span>
+<span><span class="co">## Background from empty sites: modeled (one more parameter, the number of empty sites)</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1</span></span>
-<span><span class="co">##   eval 1, msle: 3.68294</span></span>
-<span><span class="co">##   eval 10, msle: 0.344907</span></span>
-<span><span class="co">##   eval 20, msle: 0.195793</span></span>
-<span><span class="co">##   eval 40, msle: 0.0863936</span></span>
-<span><span class="co">##   eval 50, msle: 0.0834338</span></span>
-<span><span class="co">##   eval 60, msle: 0.0813751</span></span>
-<span><span class="co">##   eval 70, msle: 0.0813155</span></span>
-<span><span class="co">##   eval 80, msle: 0.0813051</span></span>
-<span><span class="co">##   eval 90, msle: 0.0813048</span></span>
-<span><span class="co">##   L-BFGS finished (result code 3), final msle: 0.0813048</span></span>
+<span><span class="co">##   eval 1, msle: 1.33949</span></span>
+<span><span class="co">##   eval 10, msle: 0.234264</span></span>
+<span><span class="co">##   eval 20, msle: 0.14403</span></span>
+<span><span class="co">##   eval 30, msle: 0.101813</span></span>
+<span><span class="co">##   eval 50, msle: 0.0662644</span></span>
+<span><span class="co">##   eval 60, msle: 0.0601143</span></span>
+<span><span class="co">##   eval 70, msle: 0.0548124</span></span>
+<span><span class="co">##   eval 80, msle: 0.0542991</span></span>
+<span><span class="co">##   eval 90, msle: 0.0542807</span></span>
+<span><span class="co">##   eval 100, msle: 0.0542583</span></span>
+<span><span class="co">##   eval 110, msle: 0.0542421</span></span>
+<span><span class="co">##   eval 120, msle: 0.0542367</span></span>
+<span><span class="co">##   eval 130, msle: 0.0542339</span></span>
+<span><span class="co">##   eval 140, msle: 0.0542323</span></span>
+<span><span class="co">##   eval 150, msle: 0.0542322</span></span>
+<span><span class="co">##   eval 160, msle: 0.0542322</span></span>
+<span><span class="co">##   L-BFGS finished (result code 3), final msle: 0.0542322</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Building summary tables</span></span></code></pre>
+<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (minutes):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_fit</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 2.2</span></span></code></pre>
 <p>The printed report shows what <span class="function">misread.qc</span> did. It checked the codebook, built a
 table of every possible read which the decoder would correct to some
 barcode, and then ran the optimizer, reporting the msle every tenth time
 the optimizer improved it. The run ends either when the optimizer
 converges or when it hits its cap on the number of evaluations (<span class="code_variable">maxeval</span>, by default <span class="math inline">500</span>).</p>
-<p>A few arguments deserve comment:</p>
+<p>This call is the one we recommend, and it’s the configuration which
+was put to the test in the paper’s simulations. Its arguments deserve
+comment, as do three which were left at their defaults:</p>
 <ul>
 <li>
 <span class="code_variable">weights</span> controls the objective
 function. Its element <span class="code_variable">blank</span> sets how
 much more the count of a blank barcode matters to the fit than the count
-of a gene barcode. As blanks are both the cleanest signal of misreads
-and heavily outnumbered by genes, weighting them up is advisable. The
-elements <span class="code_variable">prior</span> and <span class="code_variable">dispersion</span> turn on two penalty terms which
-keep the flip rates and (especially) the bit-flip correlations from
-wandering far from plausible values without good reason. More on these
-<a href="#adding-what-you-know-about-the-experiment">below</a>, and in
-the <a href="tutorial_benchmarks.html">benchmarking tutorial</a>, which
-explains why they’re needed and tests whether they help. All penalties
-are off by default.</li>
+of a gene barcode. As the blanks carry nearly all the information about
+false spots and are heavily outnumbered by genes, weighting them up is
+advisable. The elements <span class="code_variable">prior</span> and
+<span class="code_variable">dispersion</span> turn on two penalty terms
+which keep the flip rates and (especially) the bit-flip correlations
+from wandering far from plausible values without good reason. All three
+are off by default (a blank weight of <span class="math inline">1</span>, and penalty weights of <span class="math inline">0</span>), which is why they are set here. With
+about as many parameters as barcodes, and only <span class="math inline">98</span> blanks, an unpenalized fit will reproduce
+the blank counts exactly, and that shows nothing.</li>
+<li>
+<span class="code_variable">bit_org</span> makes the prior on
+bit-flip correlations <em>tiered</em>. The prior penalizes the fit for
+moving a parameter away from its expected value, in proportion to how
+many standard deviations away it moves. Without <span class="code_variable">bit_org</span>, the correlation for every pair of
+bits has the same prior standard deviation. With it, pairs sharing an
+imaging round get a wide prior (free to move), pairs sharing only a
+color channel get a narrower one, and all other pairs are held close to
+zero. More on this <a href="#the-prior">below</a>.</li>
+<li>
+<span class="code_variable">empty_sites</span> (default <span class="code_variable">TRUE</span>) turns the model of background on.
+With <span class="code_variable">FALSE</span>, every spot on a blank is
+taken to be a misread of a transcript.</li>
+<li>
+<span class="code_variable">fitted_true_counts</span> (default <span class="code_variable">TRUE</span>) sets how the model decides how many
+transcripts of each gene were really there. More on this <a href="#fitting-the-true-counts">below</a>.</li>
 <li>
 <span class="code_variable">n_forks</span> sets how many processes
 the computation is spread over. We left it unspecified, so it defaulted
 to half the cores on the machine. Forking is not available on Windows,
-where this is always <span class="math inline">1</span>.</li>
+where this is always <span class="math inline">1</span>. (On macOS, see
+the <a href="release_notes.html">release notes</a> for a rare crash in
+R’s own forking code, and how to avoid it.)</li>
 <li>
 <span class="code_variable">max_flips</span> caps how many
 simultaneous bit flips the model bothers to consider when working out
@@ -524,37 +626,55 @@ this one; smaller values run faster but ignore more misreads.</li>
 <li>
 <span class="code_variable">verbose</span> can be set to <span class="code_variable">FALSE</span> to silence the report.</li>
 </ul>
+<p>The data matter as much as the arguments. The fit here is to
+corrected counts alone. If <span class="code_variable">STdata</span> has
+a column <span class="code_variable">counts_uncorrected</span> and <span class="code_variable">weights$erc</span> is set above zero, the read
+counts are fit as well. We advise against that for now: in the paper’s
+simulations it made the estimates of PPV worse whenever background did
+not arise exactly as the model assumes, for a reason given <a href="#background">below</a>.</p>
 <h3>
 What comes back
 </h3>
-<p>A list with four elements is returned:</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<p>A list with six elements is returned:</p>
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">qc</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## [1] "STdata"     "fliprates"  "erctc_plus" "msle"</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## [1] "STdata"      "fliprates"   "erctc_plus"  "msle"        "empty_sites" "background"</span></span></code></pre>
 <p>The element of most interest is <span class="code_variable">erctc_plus</span>, a data frame with one row per
 barcode:</p>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">##               erc      ecc      ehc        CR       PPV PPV_lower PPV_upper</span></span>
-<span><span class="co">## Mbp     2439015.3 12444894 12442368 0.1959852 0.9997970 0.9974244         1</span></span>
-<span><span class="co">## Sparcl1 1186624.5  6011747  6006648 0.1973843 0.9991518 0.9917132         1</span></span>
-<span><span class="co">## Ptprs    854255.8  4095978  4080775 0.2085597 0.9962883 0.9776291         1</span></span>
-<span><span class="co">## Dlgap3   574457.0  2817185  2813272 0.2039117 0.9986109 0.9874866         1</span></span>
-<span><span class="co">## Grin1    606465.0  2928979  2919280 0.2070568 0.9966887 0.9681245         1</span></span>
-<span><span class="co">## Cyfip2   572342.9  2769086  2758604 0.2066902 0.9962148 0.9731596         1</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">##             erc      ecc      ehc        CR       PPV PPV_lower PPV_upper</span></span>
+<span><span class="co">## Mbp     7475765 18421649 18416755 0.4058141 0.9997343 0.9978608         1</span></span>
+<span><span class="co">## Sparcl1 3493001  8639008  8632643 0.4043289 0.9992633 0.9945670         1</span></span>
+<span><span class="co">## Ptprs   2050032  4860168  4847515 0.4218027 0.9973965 0.9847895         1</span></span>
+<span><span class="co">## Dlgap3  1535839  3579291  3573672 0.4290902 0.9984300 0.9894002         1</span></span>
+<span><span class="co">## Grin1   1470007  3548851  3537549 0.4142206 0.9968153 0.9746531         1</span></span>
+<span><span class="co">## Cyfip2  1412115  3350801  3333876 0.4214260 0.9949489 0.9730583         1</span></span></code></pre>
 <p>The first three columns are the <em>expected</em> read count (<span class="code_variable">erc</span>), corrected count (<span class="code_variable">ecc</span>), and hit count (<span class="code_variable">ehc</span>) of each barcode implied by the fitted
-flip rates and correlations. The next two are the confidence ratio
-(<span class="code_variable">CR</span>) and positive predictive value
-(<span class="code_variable">PPV</span>) computed from them. The last
-two give a 95% confidence interval for PPV. Note that the rows are not
-in the order of the input. Genes come first and blanks second, each
-sorted by decreasing count rate.</p>
-<p>The other three elements are <span class="code_variable">STdata</span>, a data frame with the summary
-statistics used in the fit (in the same row order as <span class="code_variable">erctc_plus</span>, with the barcode names in a
+parameters. The next two are the confidence ratio (<span class="code_variable">CR</span>) and positive predictive value (<span class="code_variable">PPV</span>) computed from them. The last two give
+a 95% confidence interval for PPV. Note that the rows are not in the
+order of the input. Genes come first and blanks second, each sorted by
+decreasing count rate.</p>
+<p>The other five elements are:</p>
+<ul>
+<li>
+<span class="code_variable">STdata</span>, a data frame with the
+summary statistics used in the fit, in the same row order as <span class="code_variable">erctc_plus</span>, with the barcode names in a
 column called <span class="code_variable">species</span>, and the true
-count the fit assumed for each barcode in a column called <span class="code_variable">count_true</span>, of which more <a href="#fitting-the-true-counts">below</a>); <span class="code_variable">fliprates</span>, a named vector with the fitted
-parameters; and <span class="code_variable">msle</span>, the final value
-of the objective function.</p>
+count the fit arrived at for each barcode in a column called <span class="code_variable">count_true</span>.</li>
+<li>
+<span class="code_variable">fliprates</span>, a named vector with
+the fitted flip rates and correlations.</li>
+<li>
+<span class="code_variable">msle</span>, the final value of the
+objective function.</li>
+<li>
+<span class="code_variable">empty_sites</span>, the fitted number of
+empty sites.</li>
+<li>
+<span class="code_variable">background</span>, a data frame with one
+row per barcode, of which more <a href="#background">below</a>.</li>
+</ul>
 <h2>
 Plotting the results
 </h2>
@@ -569,33 +689,34 @@ corrected count the model expects for each barcode (light points) over
 the corrected count actually observed (dark points), with genes to the
 left of the dashed line and blanks to the right, each sorted by observed
 count:</p>
-<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_counts.html">plot_counts</a></span><span class="op">(</span><span class="va">qc</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span></span>
 <span>    panel.background <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span>,</span>
 <span>    plot.background  <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span></code></pre></div>
 <p><img src="tutorial_basic_files/figure-html/plot_counts-1.png" class="r-plt" alt="" width="700"></p>
-<p>For the genes, expected and observed counts should track each other
-closely, and they do. That part comes nearly for free, as the model
-takes each gene’s true count to be its observed count, scaled up by a
-single factor (the same for every gene) to allow for the spots lost in
-decoding, as the <a href="tutorial_methods.html#expected-counts">next
-tutorial</a> explains. (These are what flipFISH calls <em>scaled</em>
-true counts, and they are the default. The alternative, <em>fitted</em>
-true counts, is taken up <a href="#fitting-the-true-counts">below</a>.)
-(Where a light point sits visibly above its dark one, most often among
-the least numerous genes, the model expects a good share of that
-barcode’s count to be misreads of other genes on top of its own spots.)
-The blanks are the real test. The true count of every blank is zero, so
-the only way for the model to put counts on the blanks is through
-misreads of genes, and the only way for it to put the <em>right</em>
-count on each individual blank is to have the flip rates about right.
-Here the model captures both the overall level of the blank counts and
-much of the variation between blanks (the correlation between expected
-and observed log counts is 0.93 among the blanks alone, and 0.987 over
-all barcodes). A fit in which the light and dark blank points formed two
-separate bands would not be worth interpreting.</p>
+<p>For nearly all the genes the light points have vanished behind the
+dark ones. That part comes for free. With fitted true counts, the true
+count of each gene is whatever makes the count the model expects for
+that gene equal the count observed, so there’s nothing left to compare.
+The exceptions are at the far left end of the gene panel, where some
+light points sit above their dark ones. Those are genes for which the
+model expects misreads and background alone to supply more spots than
+were observed. Such a gene is given a true count of zero. There are 62
+of them among the 721 genes in this run. Every one has an observed count
+below that of the most numerous blank (the largest is 0.54 times that
+count), and their median count is 0.87 times the median count of a
+blank. They are, in other words, genes which look like blanks.</p>
+<p>The blanks are the real test. The true count of every blank is zero,
+so the only way for the model to put counts on the blanks is through
+misreads and background, and the only way for it to put the
+<em>right</em> count on each individual blank is to have the parameters
+about right. Here the model captures both the overall level of the blank
+counts and much of the variation between blanks (the correlation between
+expected and observed log counts among the blanks is 0.89). A fit in
+which the light and dark blank points formed two separate bands would
+not be worth interpreting.</p>
 <h3>
 Flip rates
 </h3>
@@ -603,17 +724,17 @@ Flip rates
 estimated flip rates for each bit, with <span class="math inline">0\rightarrow 1</span> flips in the top panel and
 <span class="math inline">1\rightarrow 0</span> flips in the bottom
 panel:</p>
-<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_fr.html">plot_fr</a></span><span class="op">(</span><span class="va">qc</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span></span>
 <span>    panel.background <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span>,</span>
 <span>    plot.background  <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span></code></pre></div>
 <p><img src="tutorial_basic_files/figure-html/plot_fr-1.png" class="r-plt" alt="" width="700"></p>
-<p>The estimates vary a good deal from bit to bit, which is the reason
-misreads are not spread evenly over the gene panel. They can be pulled
-out of the results by name:</p>
-<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
+<p>The estimates vary a good deal from bit to bit, which is one reason
+false spots are not spread evenly over the gene panel. They can be
+pulled out of the results by name:</p>
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fr</span>     <span class="op">&lt;-</span> <span class="va">qc</span><span class="op">$</span><span class="va">fliprates</span></span>
 <span><span class="va">rate10</span> <span class="op">&lt;-</span> <span class="va">fr</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"rate10"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">fr</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="va">rate01</span> <span class="op">&lt;-</span> <span class="va">fr</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"rate01"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">fr</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
@@ -621,19 +742,74 @@ out of the results by name:</p>
 <span>  <span class="st">"Mean 1&gt;0 flip rate:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">rate10</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
 <span>  <span class="st">"\nMean 0&gt;1 flip rate:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">rate01</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Mean 1&gt;0 flip rate: 0.058 </span></span>
-<span><span class="co">## Mean 0&gt;1 flip rate: 0.126</span></span></code></pre>
-<p>It’s important to understand what these numbers are. They are the
-flip rates which, <em>if bit flips of true transcripts were the only
-source of misreads</em>, would produce blank counts like those observed.
-Blank counts may well have other sources (e.g., autofluorescent debris
-or off-target probe binding which happens to form a valid barcode), in
-which case the fitted flip rates will overstate the true rate at which
-the bits of a real transcript are misread. For the purpose of estimating
-PPV this matters less than one might think, since what PPV depends on is
-how many spots land on each barcode by mistake, however they got there.
-But the flip rates should be read as effective values, not as a direct
-measurement of the imaging chemistry.</p>
+<pre class="scroll-output"><code><span><span class="co">## Mean 1&gt;0 flip rate: 0.088 </span></span>
+<span><span class="co">## Mean 0&gt;1 flip rate: 0.04</span></span></code></pre>
+<p>It’s important to understand what these numbers are, and three
+cautions apply. First, their overall level owes more to the prior than
+to the data. The prior’s default means are <span class="math inline">0.10</span> for <span class="math inline">1\rightarrow 0</span> flips and <span class="math inline">0.05</span> for <span class="math inline">0\rightarrow 1</span> flips, taken from rates which
+<a href="https://doi.org/10.48550/arXiv.2101.11123" class="external-link">D’Alessio et
+al. (2021)</a> estimated from spot intensities, and the fitted means sit
+close to them. What the counts do determine is how the rates differ from
+bit to bit, the <span class="math inline">0\rightarrow 1</span> rates
+especially: every barcode has twenty-four <span class="math inline">0</span>s and four <span class="math inline">1</span>s, so there are six times as many chances to
+see a <span class="math inline">0\rightarrow 1</span> flip. Second, the
+rates describe spots which were decoded, passed the decoder’s filter,
+and fell within segmented cells. They are effective values, not a direct
+measurement of the imaging chemistry. Third, they are the rates under a
+model in which flips are all there is, and real decoders are not so
+simple, as the next section explains.</p>
+<h3 id="background">
+Background
+</h3>
+<p>The fitted number of empty sites is returned as <span class="code_variable">empty_sites</span>, and the background it implies
+for each barcode in <span class="code_variable">background</span>:</p>
+<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Fitted number of empty sites:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Fitted number of empty sites: 68,950,156</span></span></code></pre>
+<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">background</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">##               ebc background_share misread_share</span></span>
+<span><span class="co">## Mbp      494.0422     2.681857e-05  0.0002388522</span></span>
+<span><span class="co">## Sparcl1 1254.5714     1.452217e-04  0.0005915085</span></span>
+<span><span class="co">## Ptprs   4680.4882     9.630301e-04  0.0016404473</span></span>
+<span><span class="co">## Dlgap3  1816.1644     5.074090e-04  0.0010625745</span></span>
+<span><span class="co">## Grin1   2093.4906     5.899066e-04  0.0025947733</span></span>
+<span><span class="co">## Cyfip2  9099.4763     2.715612e-03  0.0023354672</span></span></code></pre>
+<p>For each barcode, <span class="code_variable">ebc</span> is the
+expected background count, <span class="code_variable">background_share</span> the share of the barcode’s
+expected count which is background, and <span class="code_variable">misread_share</span> the share which is misreads
+of other genes. One minus PPV is the sum of the two shares, so this
+table says not only how precise a barcode is but which kind of false
+spot is to blame.</p>
+<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">bg</span>         <span class="op">&lt;-</span> <span class="va">qc</span><span class="op">$</span><span class="va">background</span></span>
+<span><span class="va">is_blank_q</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">bg</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Background as a share of all expected blank spots:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">bg</span><span class="op">$</span><span class="va">ebc</span><span class="op">[</span><span class="va">is_blank_q</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">$</span><span class="va">ecc</span><span class="op">[</span><span class="va">is_blank_q</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nBackground as a share of all expected gene spots: "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">bg</span><span class="op">$</span><span class="va">ebc</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank_q</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">$</span><span class="va">ecc</span><span class="op">[</span><span class="op">!</span><span class="va">is_blank_q</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Background as a share of all expected blank spots: 0.43 </span></span>
+<span><span class="co">## Background as a share of all expected gene spots:  0.02</span></span></code></pre>
+<p>The fit puts 43% of the blank spots down to background and the rest
+to misreads of transcripts. Among gene spots background is a small share
+overall (2%), but it’s concentrated on the genes with the fewest spots,
+which is where it matters.</p>
+<p>Two things about these numbers should be kept in mind. The number of
+empty sites is not a count of anything physical. It’s the number of
+sites which, read through the fitted <span class="math inline">0\rightarrow 1</span> flip rates, produce that much
+background, and it trades against those rates: fewer sites with higher
+rates, or more sites with lower rates, give much the same background.
+What the counts constrain is the background itself.</p>
+<p>And the model of background has a known fault. A pixel-based decoder
+scales the intensities at a site before matching them to barcodes, so a
+patch of background which is decoded at all tends to be decoded as an
+<em>exact</em> read of some barcode. Flips from all <span class="math inline">0</span>s don’t behave that way: three flips are far
+likelier than four, so the model expects background to consist mostly of
+reads with one bit missing. Fit to corrected counts alone, as here, this
+does no harm, since the model is asked only how many background spots
+land on each barcode. Fit to read counts as well, it’s asked to explain
+the exact reads, cannot, and distorts everything else in the attempt.
+That’s the reason for the advice above to leave <span class="code_variable">weights$erc</span> at zero.</p>
 <h3>
 Precision
 </h3>
@@ -641,7 +817,7 @@ Precision
 PPV of each gene barcode, sorted from highest to lowest, with its 95%
 confidence interval. (Blanks are left out, as their PPV is zero by
 definition.)</p>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_PPV.html">plot_PPV</a></span><span class="op">(</span><span class="va">qc</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span></span>
 <span>    panel.background <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span>,</span>
@@ -652,12 +828,14 @@ definition.)</p>
 default <span class="math inline">0.8</span> and adjustable through the
 argument <span class="code_variable">min_PPV</span>. Barcodes are
 colored blue if their entire confidence interval sits above the cutoff.
-In this run, 378 of the 721 genes have an estimated PPV above <span class="math inline">0.8</span>, and 97 have a confidence interval
-entirely above it.</p>
-<p>A word on those intervals, which are wide. They are computed by the
-delta method: the uncertainty in the fitted parameters is approximated
-from the curvature of the objective function at the optimum and then
-propagated through to PPV. With more parameters than barcodes, there are
+In this run, 360 of the 721 genes have an estimated PPV of at least
+<span class="math inline">0.8</span>, and 128 have a confidence interval
+entirely above it. At the right-hand end are the genes with a true count
+of zero, whose PPV is zero.</p>
+<p>A word on those intervals, which are wide (the median width here is
+0.8). They are computed by the delta method: the uncertainty in the
+fitted parameters is approximated from the curvature of the objective
+function at the optimum and then propagated through to PPV. There are
 many combinations of parameters about which the counts say nothing, or
 next to nothing: the parameters can be changed together, in the right
 proportions, with little or no change in the expected count of any
@@ -665,61 +843,62 @@ barcode. These combinations (or “directions” in parameter space) are
 left out of the calculation. For the remaining directions, the ones
 which the counts do constrain, flipFISH errs on the side of caution,
 assuming more uncertainty in the fitted parameters than the textbook
-formula would. (The <a href="tutorial_benchmarks.html#are-the-confidence-intervals-trustworthy">benchmarking
-tutorial</a> explains how.) In <a href="tutorial_benchmarks.html">simulations where the true PPV is
-known</a>, the intervals contain the truth essentially every time and
-are several times wider than they would need to be to do so 95% of the
-time. So they should be read as conservative: a barcode colored blue is
-one whose precision the model is confident about even on pessimistic
-assumptions, while a barcode colored black with a high estimate is not
-thereby a bad one. The point estimates are the better guide to the
-typical case, and the width of an interval a guide to how fragile that
-barcode’s estimate is compared with the others.</p>
+formula would. In the paper’s simulations, the intervals contained the
+true PPV for <span class="math inline">93</span>% to <span class="math inline">99</span>% of genes when the data were simulated
+from the model itself, and less often when they were not. They manage
+that largely by being wide: for most single genes an interval is too
+wide to settle anything, and the point estimates were far more accurate
+than the intervals would suggest. An interval also says nothing about
+error which comes from the model being wrong. A barcode colored blue is
+one whose precision the model is confident about; a barcode colored
+black with a high estimate is not thereby a bad one.</p>
 <h2>
 Using PPV for quality control
 </h2>
 <p>The estimates can be extracted from <span class="code_variable">erctc_plus</span> for use in downstream analysis.
-Here are the ten genes with the lowest estimated PPV, alongside their
-observed counts:</p>
-<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
+Here are the ten genes with the lowest estimated PPV above zero,
+alongside their observed counts:</p>
+<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">results</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  count <span class="op">=</span> <span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_observed</span>,</span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"CR"</span>, <span class="st">"PPV"</span>, <span class="st">"PPV_lower"</span>, <span class="st">"PPV_upper"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">background</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"background_share"</span>, <span class="st">"misread_share"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>,</span>
 <span>  row.names <span class="op">=</span> <span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">species</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">gene_results</span> <span class="op">&lt;-</span> <span class="va">results</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">results</span><span class="op">)</span><span class="op">)</span>, <span class="op">]</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">gene_results</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">gene_results</span><span class="op">$</span><span class="va">PPV</span><span class="op">)</span>, <span class="op">]</span>, <span class="fl">10</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">##         count    CR   PPV PPV_lower PPV_upper</span></span>
-<span><span class="co">## Sulf1    4996 0.079 0.334         0         1</span></span>
-<span><span class="co">## Kcnt2   12029 0.085 0.342         0         1</span></span>
-<span><span class="co">## Atp11c   5661 0.083 0.353         0         1</span></span>
-<span><span class="co">## Olah     7245 0.086 0.385         0         1</span></span>
-<span><span class="co">## Gtf3c2   9481 0.086 0.386         0         1</span></span>
-<span><span class="co">## Chrna9   6229 0.085 0.390         0         1</span></span>
-<span><span class="co">## Igfals  10115 0.090 0.393         0         1</span></span>
-<span><span class="co">## Nps      7625 0.091 0.394         0         1</span></span>
-<span><span class="co">## Kcnk4    5193 0.086 0.395         0         1</span></span>
-<span><span class="co">## Slc17a1 25533 0.095 0.399         0         1</span></span></code></pre>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">gene_results</span><span class="op">[</span><span class="va">gene_results</span><span class="op">$</span><span class="va">PPV</span> <span class="op">&gt;</span> <span class="fl">0</span>, <span class="op">]</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">gene_results</span><span class="op">$</span><span class="va">PPV</span><span class="op">[</span><span class="va">gene_results</span><span class="op">$</span><span class="va">PPV</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">]</span><span class="op">)</span>, <span class="op">]</span>, <span class="fl">10</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">##        count    CR   PPV PPV_lower PPV_upper background_share misread_share</span></span>
+<span><span class="co">## Kcnu1  22691 0.015 0.003         0         1            0.527         0.470</span></span>
+<span><span class="co">## Thsd7a 32619 0.022 0.013         0         1            0.677         0.310</span></span>
+<span><span class="co">## Ptprk  24129 0.019 0.016         0         1            0.582         0.402</span></span>
+<span><span class="co">## Gtf3c2  9481 0.018 0.021         0         1            0.240         0.740</span></span>
+<span><span class="co">## Cdkl3  21014 0.022 0.024         0         1            0.472         0.504</span></span>
+<span><span class="co">## Kcnj1  14026 0.022 0.026         0         1            0.273         0.700</span></span>
+<span><span class="co">## Ptger3 14415 0.025 0.030         0         1            0.414         0.557</span></span>
+<span><span class="co">## Chrnd  19371 0.026 0.035         0         1            0.368         0.597</span></span>
+<span><span class="co">## Gpc6   18070 0.027 0.035         0         1            0.362         0.602</span></span>
+<span><span class="co">## Kcnn4  12732 0.026 0.039         0         1            0.379         0.583</span></span></code></pre>
 <p>How do these estimates compare with the usual quality control by
 count cutoff? Recall that the most numerous blank had a higher count
 than 346 of the genes. Let’s cross-tabulate the two criteria, i.e.,
 whether a gene’s count exceeds that of the most numerous blank and
-whether its estimated PPV exceeds <span class="math inline">0.8</span>:</p>
-<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
+whether its estimated PPV is at least <span class="math inline">0.8</span>:</p>
+<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">max_blank_count</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">results</span><span class="op">$</span><span class="va">count</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">results</span><span class="op">)</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span></span>
 <span>  <span class="st">"Count above max blank"</span> <span class="op">=</span> <span class="va">gene_results</span><span class="op">$</span><span class="va">count</span> <span class="op">&gt;</span> <span class="va">max_blank_count</span>,</span>
-<span>  <span class="st">"PPV above 0.8"</span>         <span class="op">=</span> <span class="va">gene_results</span><span class="op">$</span><span class="va">PPV</span> <span class="op">&gt;</span> <span class="fl">0.8</span></span>
+<span>  <span class="st">"PPV at least 0.8"</span>      <span class="op">=</span> <span class="va">gene_results</span><span class="op">$</span><span class="va">PPV</span> <span class="op">&gt;=</span> <span class="fl">0.8</span></span>
 <span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">##                      PPV above 0.8</span></span>
+<pre class="scroll-output"><code><span><span class="co">##                      PPV at least 0.8</span></span>
 <span><span class="co">## Count above max blank FALSE TRUE</span></span>
-<span><span class="co">##                 FALSE   318   28</span></span>
-<span><span class="co">##                 TRUE     25  350</span></span></code></pre>
+<span><span class="co">##                 FALSE   322   24</span></span>
+<span><span class="co">##                 TRUE     39  336</span></span></code></pre>
 <p>The two criteria disagree in both directions. Of the 346 genes which
-the count cutoff would discard, 28 have an estimated PPV above <span class="math inline">0.8</span>. And of the 375 genes which the count
-cutoff would keep, 25 have an estimated PPV at or below <span class="math inline">0.8</span>. The reason is visible if PPV is plotted
+the count cutoff would discard, 24 have an estimated PPV of at least
+<span class="math inline">0.8</span>. And of the 375 genes which the
+count cutoff would keep, 39 have an estimated PPV below <span class="math inline">0.8</span>. The reason is visible if PPV is plotted
 against count:</p>
-<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">gene_results</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">count</span>, y <span class="op">=</span> <span class="va">PPV</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span>, alpha <span class="op">=</span> <span class="fl">0.6</span>, color <span class="op">=</span> <span class="st">"skyblue4"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_vline</a></span><span class="op">(</span>xintercept <span class="op">=</span> <span class="va">max_blank_count</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
@@ -737,57 +916,61 @@ against count:</p>
 <span>  <span class="op">)</span></span></code></pre></div>
 <p><img src="tutorial_basic_files/figure-html/plot_ppv_vs_count-1.png" class="r-plt" alt="" width="700"></p>
 <p>Precision rises with count, as it must: the more true spots a barcode
-has, the less a given number of misreads landing on it matters. To that
-extent, a count cutoff is a sound idea. But two things are missing from
-it. First, the count of the most numerous blank is not tied to any
+has, the less a given number of false ones landing on it matters. To
+that extent, a count cutoff is a sound idea. But two things are missing
+from it. First, the count of the most numerous blank is not tied to any
 particular level of precision, and where the line falls is an accident
-of which blank happened to attract the most misreads. Here it happens to
-fall near a PPV of <span class="math inline">0.8</span>; in another run
-it might not. Second, at any given count there is a spread of PPV
-values, because how many misreads land on a barcode depends on which
-bits it has set and which other barcodes sit nearby in the codebook. A
-single count cutoff cannot capture that; a per-barcode estimate of PPV
+of which blank happened to attract the most false spots. Second, at any
+given count there is a spread of PPV values, because how many false
+spots land on a barcode depends on which bits it has set and which other
+barcodes sit nearby in the codebook. A single count cutoff cannot tell
+two genes with the same count apart; a per-barcode estimate of PPV
 can.</p>
-<h2 id="adding-what-you-know-about-the-experiment">
-Adding what you know about the experiment
+<p>Whether it tells them apart <em>correctly</em> is another matter, and
+it’s the question the paper’s simulations were built to answer. In
+brief: when data were simulated as the model assumes, a cutoff of <span class="math inline">0.8</span> on estimated PPV separated low-count
+genes which were mostly real from low-count genes which were mostly not,
+where no count cutoff could, and kept none of the bad ones. When
+background was simulated in a way the model doesn’t describe, it still
+did so, though it missed nearly half of the good genes. When the data
+came from a simulated decoder and filter unlike anything in the model,
+it kept nearly as many bad low-count genes as good ones. Which of these
+real data most resemble is not settled. The <a href="tutorial_benchmarks.html">benchmarking tutorial</a> shows how to
+run a test of the first kind on your own codebook, and the <a href="tutorial_markers.html">last tutorial</a> checks the estimates
+against genes whose expression is known. For a gene with a count near
+the level of the blanks, an estimate of PPV, high or low, should be
+treated as provisional.</p>
+<h2>
+Checking the fit’s correlations
 </h2>
-<p>The bits of a MERFISH barcode need not be imaged one at a time. In
-the runs used here, each round of imaging read up to three bits, one in
-each of three color channels. Bits which share an imaging round, or
-share a color channel, are natural candidates for correlated flips,
-while bits which share neither are not. If this organization is known,
-it can be given to <span class="function">misread.qc</span> through the
-argument <span class="code_variable">bit_org</span>, a data frame with
-one row per bit and columns <span class="code_variable">imagingRound</span> and <span class="code_variable">color</span>. The package ships with this table
-for the demo codebook:</p>
-<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">file_path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span></span>
-<span>  <span class="st">"extdata"</span>,</span>
-<span>  <span class="st">"bit_organization.csv"</span>,</span>
-<span>  package <span class="op">=</span> <span class="st">"flipFISH"</span></span>
-<span><span class="op">)</span></span>
-<span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="va">file_path</span><span class="op">)</span></span>
-<span><span class="va">bit_org</span> <span class="op">&lt;-</span> <span class="va">bit_org</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">bit_org</span><span class="op">$</span><span class="va">bitNumber</span><span class="op">)</span>, <span class="op">]</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">bit_org</span>, <span class="fl">7</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">##   bitNumber imagingRound color</span></span>
-<span><span class="co">## 1         1            0   560</span></span>
-<span><span class="co">## 2         2            0   650</span></span>
-<span><span class="co">## 3         3            0   750</span></span>
-<span><span class="co">## 4         4            1   560</span></span>
-<span><span class="co">## 5         5            1   650</span></span>
-<span><span class="co">## 6         6            1   750</span></span>
-<span><span class="co">## 7         7            2   560</span></span></code></pre>
-<p>When <span class="code_variable">bit_org</span> is supplied, the
-prior on bit-flip correlations becomes tiered. Recall that setting <span class="code_variable">weights$prior</span> above zero penalizes the fit
-for moving a parameter away from its expected value, in proportion to
-how many standard deviations away it moves. Without <span class="code_variable">bit_org</span>, the correlation for every pair of
-bits has the same prior standard deviation. With it, pairs sharing an
-imaging round get a wide prior (free to move), pairs sharing only a
-color channel get a narrower one, and all other pairs are held close to
-zero. The function which builds the tiers, <span class="function">build_corr_priors</span>, is called automatically by
-<span class="function">misread.qc</span>, but can also be called
+<p>One check can be made on any fit without knowing the truth. The
+function <span class="function">feasibility.check</span> asks how far
+the fitted bit-flip correlations are from a set which correlated
+Gaussian noise in the bits’ intensities could actually produce (the <a href="tutorial_methods.html">next tutorial</a> explains what that
+means):</p>
+<div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="../reference/feasibility.check.html">feasibility.check</a></span><span class="op">(</span><span class="va">qc</span>, <span class="va">codebook</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## $penalty</span></span>
+<span><span class="co">## [1] 1.056876e-05</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## $rms_gap</span></span>
+<span><span class="co">## [1] 0.003250963</span></span></code></pre>
+<p>The element <span class="code_variable">rms_gap</span> is the typical
+size of the gap, in units of correlation. In the paper’s simulations it
+was under <span class="math inline">0.01</span> wherever the data were
+produced by bit flips, as it is here, and about ten times that where
+they were produced by a mechanism the model doesn’t describe, or where
+the fit was run without penalties. A large value is a sign that the
+correlations are soaking up something the model has no other place for,
+and a reason to distrust the estimates. A small value is not, by itself,
+a reason to trust them.</p>
+<h2 id="the-prior">
+The prior, and whether it matters
+</h2>
+<p>The function which builds the tiered prior on correlations, <span class="function">build_corr_priors</span>, is called automatically by
+<span class="function">misread.qc</span> when <span class="code_variable">bit_org</span> is supplied, but can also be called
 directly to see what it does:</p>
-<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">priors</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/build_corr_priors.html">build_corr_priors</a></span><span class="op">(</span>bit_org <span class="op">=</span> <span class="va">bit_org</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="st">"Prior sd, by bit pair"</span> <span class="op">=</span> <span class="va">priors</span><span class="op">$</span><span class="va">sdcorr_pairs</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## Prior sd, by bit pair</span></span>
@@ -799,146 +982,118 @@ share neither. The standard deviations of the three tiers (<span class="math inl
 and <span class="math inline">0.01</span> by default), along with the
 expected values and standard deviations of the flip rates themselves,
 can be changed through the argument <span class="code_variable">fliprate_priors</span>; see the documentation of
-<span class="function">misread.qc</span> for the full list. Let’s refit
-with the tiered prior:</p>
-<div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">qc_tiered</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
-<span>  STdata   <span class="op">=</span> <span class="va">STdata</span>,</span>
-<span>  codebook <span class="op">=</span> <span class="va">codebook</span>,</span>
-<span>  bit_org  <span class="op">=</span> <span class="va">bit_org</span>,</span>
-<span>  maxHam   <span class="op">=</span> <span class="va">max_correctable_Hamming_distance</span>,</span>
-<span>  weights  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span>
-<span>  verbose  <span class="op">=</span> <span class="cn">FALSE</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<p>How much difference did it make to the estimates of PPV?</p>
-<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">ppv_compare</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  uniform <span class="op">=</span> <span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">$</span><span class="va">PPV</span>,</span>
-<span>  tiered  <span class="op">=</span> <span class="va">qc_tiered</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span>, <span class="st">"PPV"</span><span class="op">]</span></span>
-<span><span class="op">)</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span>, <span class="op">]</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">ppv_compare</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">uniform</span>, y <span class="op">=</span> <span class="va">tiered</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_abline</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="fl">1</span>, intercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span>, alpha <span class="op">=</span> <span class="fl">0.6</span>, color <span class="op">=</span> <span class="st">"skyblue4"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
-<span>    title <span class="op">=</span> <span class="st">"Estimated PPV under two priors on bit-flip correlations"</span>,</span>
-<span>    x     <span class="op">=</span> <span class="st">"PPV, uniform prior"</span>,</span>
-<span>    y     <span class="op">=</span> <span class="st">"PPV, tiered prior (from bit_org)"</span></span>
-<span>  <span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span></span>
-<span>    panel.background <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span>,</span>
-<span>    plot.background  <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span>
-<span>  <span class="op">)</span></span></code></pre></div>
-<p><img src="tutorial_basic_files/figure-html/compare_tiered-1.png" class="r-plt" alt="" width="700"></p>
-<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Correlation between the two sets of estimates:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">ppv_compare</span><span class="op">$</span><span class="va">uniform</span>, <span class="va">ppv_compare</span><span class="op">$</span><span class="va">tiered</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Correlation between the two sets of estimates: 1</span></span></code></pre>
-<p>The two sets of estimates are nearly identical, with a mean absolute
-difference of 0.003. This is typical, and reassuring: estimates of PPV
-are driven mostly by the flip rates, whose pattern across bits the data
-pin down well, and much less by the bit-flip correlations, which they do
-not. The <a href="tutorial_benchmarks.html">benchmarking tutorial</a>
-makes that claim precise, using simulations in which the true values are
-known.</p>
+<span class="function">misread.qc</span> for the full list.</p>
+<p>How much do these choices matter? For the paper, each of the five
+runs was refit with one thing changed at a time:</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>Change from the fit above</th>
+<th>Effect on estimated PPV, across the five runs</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>No tiers (<span class="code_variable">bit_org</span> left out)</td>
+<td>Almost none: a mean absolute change under <span class="math inline">0.01</span>
+</td>
+</tr>
+<tr class="even">
+<td>Blank weight of <span class="math inline">5</span> or <span class="math inline">20</span> in place of <span class="math inline">10</span> (cortical subsets)</td>
+<td>Small: a median change of about <span class="math inline">0.005</span>; <span class="math inline">2</span> to
+<span class="math inline">13</span> genes cross <span class="math inline">0.8</span>
+</td>
+</tr>
+<tr class="odd">
+<td>A different starting point for the optimizer (<span class="code_variable">init_seed</span>)</td>
+<td>None to speak of</td>
+</tr>
+<tr class="even">
+<td>No background (<span class="code_variable">empty_sites =
+FALSE</span>)</td>
+<td>Individual estimates move by <span class="math inline">0.03</span>
+to <span class="math inline">0.06</span> on average; the ranking of
+genes is largely kept</td>
+</tr>
+<tr class="odd">
+<td>No penalties and no blank weight (<span class="code_variable">weights</span> left out)</td>
+<td>Estimates rise by <span class="math inline">0.03</span> to <span class="math inline">0.05</span> on average; the correlations run to the
+limits of their range</td>
+</tr>
+</tbody>
+</table>
+<p>So the tiers matter little, the weight on the blanks a little more,
+and the penalties and the model of background a good deal. The estimates
+of PPV are driven mostly by the flip rates, whose pattern across bits
+the data pin down, and much less by the bit-flip correlations, which
+they do not.</p>
 <h2 id="fitting-the-true-counts">
-Fitting the true counts
+True counts, fitted or scaled
 </h2>
-<p>Everything above rests on an assumption which was mentioned only in
-passing. To work out the count expected for each barcode, the model
-needs to know how many spots of each gene were really there to be
-decoded, i.e., each gene’s <em>true count</em>. That is not something a
-MERFISH run reports. By default, <span class="function">misread.qc</span> takes the true count of every gene to
-be its observed count multiplied by a single factor, the same for every
-gene, which allows for the spots lost in decoding. We call these
-<em>scaled</em> true counts. They are returned with the results:</p>
-<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
+<p>To work out the count expected for each barcode, the model needs to
+know how many transcripts of each gene were really there to be decoded,
+i.e., each gene’s <em>true count</em>. That is not something a MERFISH
+run reports. By default, <span class="function">misread.qc</span> treats
+the true counts as unknowns and solves for them along with everything
+else. Each time the optimizer tries a set of parameters, it finds the
+true count of each gene at which the count the model expects for that
+gene equals the count observed. If the misreads and background expected
+on a gene’s barcode already account for the whole of its observed count,
+its true count is set to zero. We call these <em>fitted</em> true
+counts. (The <a href="tutorial_methods.html#true-counts">next
+tutorial</a> gives the details.) They are returned with the results:</p>
+<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">gene_rows</span> <span class="op">&lt;-</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">species</span><span class="op">)</span></span>
+<span><span class="va">ratio</span>     <span class="op">&lt;-</span> <span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_true</span> <span class="op">/</span> <span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_observed</span><span class="op">)</span><span class="op">[</span><span class="va">gene_rows</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
-<span>  <span class="st">"True count over observed count, genes: "</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_true</span><span class="op">[</span><span class="va">gene_rows</span><span class="op">]</span> <span class="op">/</span> <span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_observed</span><span class="op">[</span><span class="va">gene_rows</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">" to "</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nTrue count, blanks:                    "</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_true</span><span class="op">[</span><span class="op">!</span><span class="va">gene_rows</span><span class="op">]</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">" to "</span><span class="op">)</span></span>
+<span>  <span class="st">"Genes with a true count of zero:                  "</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ratio</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nTrue count over observed count, the other genes:  median"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ratio</span><span class="op">[</span><span class="va">ratio</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>, <span class="st">" range"</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">ratio</span><span class="op">[</span><span class="va">ratio</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">" to "</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nTrue count, blanks:                               "</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_true</span><span class="op">[</span><span class="op">!</span><span class="va">gene_rows</span><span class="op">]</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">" to "</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## True count over observed count, genes:  5.76 to 5.76 </span></span>
-<span><span class="co">## True count, blanks:                     0 to 0</span></span></code></pre>
-<p>Scaling is a fair guess for a gene with plenty of real expression.
-It’s a poor one for a gene which is absent from the tissue, or nearly
-so. Such a gene still has an observed count, made up of misreads of
-other genes, just as a blank does. Scaled true counts take that count as
-evidence of expression, and the gene comes out with a middling PPV where
-the right answer is close to zero. (The <a href="tutorial_markers.html">fourth tutorial</a> shows this happening to
-real genes, which is how the problem came to light.)</p>
-<p>The alternative is to treat the true counts as unknowns, and solve
-for them along with the flip rates. When <span class="code_variable">fitted_true_counts</span> is set to <span class="code_variable">TRUE</span>, then each time the optimizer tries a
-set of flip rates and correlations, <span class="function">misread.qc</span> finds the true count of each gene at
-which the count the model expects for that gene equals the count
-observed. If the misreads expected from other genes already account for
-the whole of a gene’s observed count, its true count is set to zero. We
-call these <em>fitted</em> true counts. (The <a href="tutorial_methods.html#true-counts">next tutorial</a> gives the
-details.) Nothing else about the call changes:</p>
-<div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">time_fitted</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
-<span>  <span class="va">qc_fitted</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
-<span>    STdata             <span class="op">=</span> <span class="va">STdata</span>,</span>
-<span>    codebook           <span class="op">=</span> <span class="va">codebook</span>,</span>
-<span>    maxHam             <span class="op">=</span> <span class="va">max_correctable_Hamming_distance</span>,</span>
-<span>    weights            <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span>
-<span>    fitted_true_counts <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>    verbose            <span class="op">=</span> <span class="cn">FALSE</span></span>
-<span>  <span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (minutes):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_fitted</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 2</span></span></code></pre>
-<p>Fitted true counts cost time. Each evaluation of the objective takes
-about one and a half times as long, and the optimizer tends to need more
-of them, so expect a fit to take from one and a half to three times as
-long as the same fit with scaled true counts.</p>
-<h3>
-What changes
-</h3>
-<p>Start with the plot of expected against observed counts:</p>
-<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_counts.html">plot_counts</a></span><span class="op">(</span><span class="va">qc_fitted</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span></span>
-<span>    panel.background <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span>,</span>
-<span>    plot.background  <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span>
-<span>  <span class="op">)</span></span></code></pre></div>
-<p><img src="tutorial_basic_files/figure-html/plot_counts_fitted-1.png" class="r-plt" alt="" width="700"></p>
-<p>For most genes the light points have vanished behind the dark ones,
-as they must: the true counts were chosen to make the expected counts
-match. The exceptions are at the far left end of the gene panel, where
-some light points sit above their dark ones. Those are the genes given a
-true count of zero, 57 of the 721 in this run. For each of them, the
-model expects misreads from other genes to supply more spots than were
-observed. Every one has an observed count below that of the most
-numerous blank (the largest is 0.62 times that count), and their median
-count is 1.01 times the median count of a blank. They are, in other
-words, genes which look like blanks. The correlation between expected
-and observed log counts among the blanks themselves is 0.93, much as
-before.</p>
-<p>The fitted true counts are no longer a fixed multiple of the observed
-counts. Among the genes with a true count above zero, the ratio of true
-to observed count has a median of 7, and runs from near zero, for genes
-whose counts are almost all misreads, up to 12. These ratios should not
-be leaned on. The counts say a good deal about how misreads are
+<pre class="scroll-output"><code><span><span class="co">## Genes with a true count of zero:                   62 </span></span>
+<span><span class="co">## True count over observed count, the other genes:  median 1.35  range 0 to 1.74 </span></span>
+<span><span class="co">## True count, blanks:                                0 to 0</span></span></code></pre>
+<p>The ratio of true to observed count runs from near zero, for genes
+whose counts are almost all false spots, to well above one, for genes
+which lose more spots to bit flips than they gain. These ratios should
+not be leaned on. The counts say a good deal about how false spots are
 distributed over the barcodes, and much less about the overall rate at
-which spots are lost, so the true counts themselves are rough under
-either option.</p>
-<p>What we’re after is PPV. Here are the two sets of estimates, gene by
-gene:</p>
-<div class="sourceCode" id="cb52"><pre class="downlit sourceCode r">
+which spots are lost, so the true counts themselves are rough.</p>
+<p>The alternative, with which flipFISH began, is to take the true count
+of every gene to be its observed count, less the background expected on
+its barcode, multiplied by a single factor, the same for every gene,
+which allows for the spots lost in decoding. We call these
+<em>scaled</em> true counts. They are selected with <span class="code_variable">fitted_true_counts = FALSE</span>. Nothing else
+about the call changes:</p>
+<div class="sourceCode" id="cb55"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">qc_scaled</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
+<span>  STdata             <span class="op">=</span> <span class="va">STdata</span>,</span>
+<span>  codebook           <span class="op">=</span> <span class="va">codebook</span>,</span>
+<span>  bit_org            <span class="op">=</span> <span class="va">bit_org</span>,</span>
+<span>  maxHam             <span class="op">=</span> <span class="va">max_correctable_Hamming_distance</span>,</span>
+<span>  weights            <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">10</span>, prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span>
+<span>  fitted_true_counts <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  verbose            <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>Here are the two sets of estimates, gene by gene:</p>
+<div class="sourceCode" id="cb56"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ppv_tc</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  scaled <span class="op">=</span> <span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">$</span><span class="va">PPV</span>,</span>
-<span>  fitted <span class="op">=</span> <span class="va">qc_fitted</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span>, <span class="st">"PPV"</span><span class="op">]</span>,</span>
+<span>  fitted <span class="op">=</span> <span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">$</span><span class="va">PPV</span>,</span>
+<span>  scaled <span class="op">=</span> <span class="va">qc_scaled</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span>, <span class="st">"PPV"</span><span class="op">]</span>,</span>
 <span>  count  <span class="op">=</span> <span class="va">qc</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_observed</span></span>
 <span><span class="op">)</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">above_blanks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">count</span> <span class="op">&gt;</span> <span class="va">max_blank_count</span>, <span class="st">"Above most numerous blank"</span>, <span class="st">"At or below most numerous blank"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">ppv_tc</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">scaled</span>, y <span class="op">=</span> <span class="va">fitted</span>, color <span class="op">=</span> <span class="va">above_blanks</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">ppv_tc</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">fitted</span>, y <span class="op">=</span> <span class="va">scaled</span>, color <span class="op">=</span> <span class="va">above_blanks</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_abline</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="fl">1</span>, intercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span>, alpha <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_color_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Above most numerous blank"</span> <span class="op">=</span> <span class="st">"skyblue4"</span>, <span class="st">"At or below most numerous blank"</span> <span class="op">=</span> <span class="st">"orange3"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_equal</a></span><span class="op">(</span>xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
 <span>    title <span class="op">=</span> <span class="st">"Estimated PPV under the two ways of handling true counts"</span>,</span>
-<span>    x     <span class="op">=</span> <span class="st">"PPV, scaled true counts (default)"</span>,</span>
-<span>    y     <span class="op">=</span> <span class="st">"PPV, fitted true counts"</span>,</span>
+<span>    x     <span class="op">=</span> <span class="st">"PPV, fitted true counts (default)"</span>,</span>
+<span>    y     <span class="op">=</span> <span class="st">"PPV, scaled true counts"</span>,</span>
 <span>    color <span class="op">=</span> <span class="st">"Observed count"</span></span>
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
@@ -947,72 +1102,77 @@ gene:</p>
 <span>    panel.background <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span>,</span>
 <span>    plot.background  <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_rect</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, colour <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span></code></pre></div>
-<p><img src="tutorial_basic_files/figure-html/compare_true_counts-1.png" class="r-plt" alt="" width="700"></p>
-<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
+<p><img src="tutorial_basic_files/figure-html/compare_true_counts-1.png" class="r-plt" alt="" width="576"></p>
+<div class="sourceCode" id="cb57"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
 <span>  <span class="st">"Rank correlation between the two sets of estimates:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">scaled</span>, <span class="va">ppv_tc</span><span class="op">$</span><span class="va">fitted</span>, method <span class="op">=</span> <span class="st">"spearman"</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nMean change in PPV, fitted minus scaled:           "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">fitted</span> <span class="op">-</span> <span class="va">ppv_tc</span><span class="op">$</span><span class="va">scaled</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nGenes with PPV above 0.8:  scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">scaled</span> <span class="op">&gt;</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">fitted</span> <span class="op">&gt;</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" both"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">scaled</span> <span class="op">&gt;</span> <span class="fl">0.8</span> <span class="op">&amp;</span> <span class="va">ppv_tc</span><span class="op">$</span><span class="va">fitted</span> <span class="op">&gt;</span> <span class="fl">0.8</span><span class="op">)</span></span>
+<span>  <span class="st">"\nMean difference in PPV, scaled minus fitted:       "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">scaled</span> <span class="op">-</span> <span class="va">ppv_tc</span><span class="op">$</span><span class="va">fitted</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nGenes with PPV of at least 0.8:  fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">fitted</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">scaled</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" both"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_tc</span><span class="op">$</span><span class="va">scaled</span> <span class="op">&gt;=</span> <span class="fl">0.8</span> <span class="op">&amp;</span> <span class="va">ppv_tc</span><span class="op">$</span><span class="va">fitted</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Rank correlation between the two sets of estimates: 0.99 </span></span>
-<span><span class="co">## Mean change in PPV, fitted minus scaled:            -0.113 </span></span>
-<span><span class="co">## Genes with PPV above 0.8:  scaled 378  fitted 365  both 357</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Rank correlation between the two sets of estimates: 0.995 </span></span>
+<span><span class="co">## Mean difference in PPV, scaled minus fitted:        0.067 </span></span>
+<span><span class="co">## Genes with PPV of at least 0.8:  fitted 360  scaled 373  both 357</span></span></code></pre>
 <p>The two options agree almost exactly on the order of the genes (a
-rank correlation of 0.99). They differ on the level. With fitted true
-counts the estimates are lower, by 0.11 on average, and the drop is
-largest among the genes with the fewest spots. Among the genes with a
-count above that of the most numerous blank, mean PPV goes from 0.92 to
-0.91. Among the rest, it goes from 0.61 to 0.39. At a cutoff of <span class="math inline">0.8</span>, 21 genes which passed with scaled true
-counts no longer pass, and 8 which did not now do.</p>
+rank correlation of 0.99). They differ on the level. With scaled true
+counts the estimates are higher, by 0.07 on average, and nearly all of
+the difference is among the genes with the fewest spots. Among the genes
+with a count above that of the most numerous blank, mean PPV is 0.92
+with fitted true counts and 0.92 with scaled. Among the rest, it’s 0.37
+and 0.5. At a cutoff of <span class="math inline">0.8</span>, 16 genes
+which pass with scaled true counts do not pass with fitted, and 3 go the
+other way. Scaled true counts give a true count of zero to 5 genes,
+where fitted true counts gave it to 62.</p>
 <h3>
-Which to use?
+Why fitted is the default
 </h3>
-<p>With real data there is no telling which set of estimates is closer
-to the truth. With simulated data there is, and the <a href="tutorial_benchmarks.html#scaled-or-fitted-true-counts">benchmarking
-tutorial</a> runs the comparison. In short, in simulations fitted true
-counts gave more accurate estimates of PPV, removed an upward bias which
-scaled true counts have, and gave much lower PPV values (often exactly
-zero) to genes which had no true spots at all, where scaled true counts
-gave them about <span class="math inline">0.5</span>.</p>
-<p>There are costs besides time, and they are why scaled true counts
-remain the default:</p>
+<p>Scaling is a fair guess for a gene with plenty of real expression.
+It’s a poor one for a gene which is absent from the tissue, or nearly
+so. Such a gene still has an observed count, made up of misreads and
+background, just as a blank does. Scaled true counts take that count as
+evidence of expression, and the gene comes out with a middling PPV where
+the right answer is close to zero. This is how the problem came to
+light: with scaled true counts, and before the model had background,
+genes known not to be expressed in the brain were given a PPV of about
+one half.</p>
+<p>Scaled true counts have a second weakness. The scaling factor is
+computed once, before fitting, from a single random draw of flip rates
+from the prior, and it fixes in advance the overall proportion of spots
+lost to bit flips. The level of the fitted flip rates is then whatever
+that one draw implies. The mean rates of the scaled fit above are 0.058
+(<span class="math inline">1\rightarrow 0</span>) and 0.059 (<span class="math inline">0\rightarrow 1</span>), against 0.088 and 0.04 with
+fitted true counts.</p>
+<p>Fitted true counts were the default from December 2026, and that
+decision has a history worth knowing. When the option was first written,
+we set criteria in advance, on simulations, for judging it better than
+scaled true counts. It was the more accurate in every simulation, and
+missed two of the three criteria by a hair, so scaled true counts stayed
+the default. We later overrode that outcome, for two reasons: the
+simulations which went on to validate the method were run with fitted
+true counts alone, and the dependence of scaled fits on one draw from
+the prior had by then come to light. The paper records the earlier
+criteria, the miss, and the override.</p>
+<p>Fitted true counts have costs of their own:</p>
 <ul>
 <li>
-<strong>The estimates are noisier.</strong> In simulations, the
-estimate for a given barcode varied one and a half to two times as much
-from one simulated run to the next with fitted true counts as with
-scaled ones. The gain in accuracy survives that, but it is smaller for
-any one run than the removal of the bias alone would suggest.</li>
-<li>
-<strong>Genes with very low counts can be erratic.</strong> With
-fitted true counts, the PPV of a gene whose count is at or below the
-level of the blanks depends on exactly how many misreads the model
-expects for that one barcode. Usually the answer is “at least as many as
-were observed”, and the PPV is zero or close to it. Occasionally the
-model expects very few, and a gene with a handful of spots is handed a
-high PPV. (Scaled true counts are not immune to this either.) A high PPV
-should not be believed for a gene whose count does not clearly exceed
-the blank counts, whichever option is used. A PPV of exactly zero, for
-its part, means only that the observed count can be explained by
-misreads alone. It’s not proof that the gene is absent.</li>
-<li>
-<strong>The blanks carry more of the load.</strong> Gene counts are
-matched exactly by construction, so they no longer pull on the flip
-rates directly. The fit is steered by the blanks and by the genes with a
-true count of zero. That makes the estimates somewhat more sensitive to
-which blanks the codebook happens to include, and makes up-weighting the
+<strong>The blanks carry the load.</strong> Gene counts are matched
+exactly by construction, so they no longer pull on the flip rates
+directly. The fit is steered by the blanks and by the genes with a true
+count of zero. That makes the estimates somewhat more sensitive to which
+blanks the codebook happens to include, and makes up-weighting the
 blanks (<span class="code_variable">weights$blank</span>) more
 important.</li>
 <li>
-<strong>It is the newer option.</strong> Fitted true counts have
-been tested on the one codebook used in these tutorials.</li>
+<strong>Genes with very low counts can still be wrong.</strong> The
+PPV of a gene whose count is at or below the level of the blanks depends
+on exactly how many false spots the model expects for that one barcode.
+In the harder of the paper’s simulations, estimates for such genes ran
+high. A PPV of exactly zero, for its part, means only that the observed
+count can be explained by misreads and background alone. It’s not proof
+that the gene is absent.</li>
+<li>
+<strong>It has been tested on one codebook</strong>, the one used in
+these tutorials.</li>
 </ul>
-<p>A reasonable rule: if you want only to rank genes by how precisely
-they are decoded, either option will do, and the default is quicker. If
-the values themselves matter, e.g., because genes will be kept or
-dropped by a cutoff on PPV, or if the panel includes genes which may not
-be expressed in the tissue at all, fitted true counts are the better
-choice, used together with a floor on count.</p>
 <h2>
 Where to go next
 </h2>
@@ -1020,8 +1180,8 @@ Where to go next
 computes expected counts analytically. The package has a second,
 independent method for estimating the same quantities by stochastic
 simulation, <span class="function">misread.qc.DG</span>. The <a href="tutorial_methods.html">next tutorial</a> explains the mathematics
-of both and compares them. The <a href="tutorial_benchmarks.html">tutorial after that</a> tests <span class="function">misread.qc</span> against simulated data with known
-flip rates. The <a href="tutorial_markers.html">last</a> checks its
+of both and compares them. The <a href="tutorial_benchmarks.html">tutorial after that</a> tests <span class="function">misread.qc</span> against simulated data in which the
+truth is known. The <a href="tutorial_markers.html">last</a> checks its
 estimates against what is known about where genes are expressed in the
 brain.</p>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
