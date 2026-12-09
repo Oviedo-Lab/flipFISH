@@ -4425,6 +4425,9 @@ List mQC_DG(
     bool   ctl_noise_temp    = control.containsElementNamed("noise_temperature")  ? as<bool>(control["noise_temperature"])    : false; // temperatures as multiples of the measured simulation noise
     double ctl_temp_start    = control.containsElementNamed("temp_start_mult")    ? as<double>(control["temp_start_mult"])    : 5.0;
     double ctl_temp_end      = control.containsElementNamed("temp_end_mult")      ? as<double>(control["temp_end_mult"])      : 0.5;
+    double ctl_burnin_T_end  = control.containsElementNamed("burnin_temp_end")    ? as<double>(control["burnin_temp_end"])    : NA_REAL; // absolute temperature at the end of burn-in (in place of temp_end_mult times the noise)
+    bool   ctl_resample_prior= control.containsElementNamed("resample_temp_prior")? as<bool>(control["resample_temp_prior"])  : false;   // resampling held at 2 * prior weight / number of parameters
+    bool   ctl_log_ramp      = control.containsElementNamed("temp_log_ramp")      ? as<bool>(control["temp_log_ramp"])        : false;   // temperatures fall geometrically within a phase, not linearly
     int    ctl_n_noise       = control.containsElementNamed("n_noise_sims")       ? as<int>(control["n_noise_sims"])          : 10;
     bool   ctl_adapt_temp    = control.containsElementNamed("adapt_temperature")  ? as<bool>(control["adapt_temperature"])    : true;  // false: the acceptance-rate check changes step sizes only
     bool   ctl_burnin_search = control.containsElementNamed("burnin_from_search") ? as<bool>(control["burnin_from_search"])   : false; // burn-in starts from the search's end point (correlations zeroed), not a fresh prior draw
@@ -4540,15 +4543,30 @@ List mQC_DG(
       double ss = 0.0; for (double x : v) {ss += (x - m) * (x - m);}
       return std::sqrt(ss / std::max(1.0, static_cast<double>(v.size()) - 1.0));
     };
-    auto set_phase_temperatures = [&](int from, int ramp_len, int hold_len, double sd) {
-      Vdbl ramp = lin_seq(ctl_temp_start * sd, ctl_temp_end * sd, ramp_len);
-      for (int i = 0; i < ramp_len; ++i) {temperature_schedule[from + i] = ramp[i];}
-      for (int i = 0; i < hold_len; ++i) {temperature_schedule[from + ramp_len + i] = ctl_temp_end * sd;}
+    // Why two temperatures after the search (control$burnin_temp_end, control$resample_temp_prior): a walk held
+    // at temperature T over n parameters does not sit at the minimum of the penalized objective but above it, by
+    // about T/2 for every direction the objective curves in. The prior penalty is prior_weight * mean(z^2) over
+    // the n parameters (z the distance from the prior mean in prior sds), so a parameter the data say nothing
+    // about is spread by the walk to a variance of n*T / (2*prior_weight) in z. Burn-in therefore cools to a
+    // temperature small enough for the walk to end near the minimum (a point estimate, as in misread.qc()), and
+    // resampling is held at T = 2*prior_weight/n, the one temperature at which that spread equals the prior's own
+    // (variance 1 in z), so that the spread of the resamples is the prior where the data are silent and narrower
+    // where they are not.
+    auto set_phase_temperatures = [&](int from, int ramp_len, int hold_len, double sd, bool after_search) {
+      double T0 = ctl_temp_start * sd, T1 = ctl_temp_end * sd;
+      if (after_search && !std::isnan(ctl_burnin_T_end) && ctl_burnin_T_end > 0.0) {T1 = ctl_burnin_T_end;}
+      double T_hold = T1;
+      if (after_search && ctl_resample_prior && w.prior > 0.0) {T_hold = 2.0 * w.prior / static_cast<double>(2*N_bits + 2*corr_free);}
+      for (int i = 0; i < ramp_len; ++i) {
+        double f = ramp_len > 1 ? static_cast<double>(i) / static_cast<double>(ramp_len - 1) : 1.0;
+        temperature_schedule[from + i] = ctl_log_ramp ? T0 * std::pow(T1 / T0, f) : T0 + (T1 - T0) * f;
+      }
+      for (int i = 0; i < hold_len; ++i) {temperature_schedule[from + ramp_len + i] = T_hold;}
     };
     if (ctl_noise_temp && ctl_n_noise > 1) {
       double sd = measure_noise(fr_current, x_bg_current, false, w.max_blank);
       noise_sd_out[0] = sd;
-      if (FR_search > 0) {set_phase_temperatures(0, FR_search, 0, sd);}
+      if (FR_search > 0) {set_phase_temperatures(0, FR_search, 0, sd, false);}
       ff_out() << "Simulation noise of the data term (search phase): sd " << sd << "; temperature from " << ctl_temp_start * sd << " to " << ctl_temp_end * sd << std::endl;
     }
    
@@ -4737,7 +4755,7 @@ List mQC_DG(
           if (ctl_noise_temp && ctl_n_noise > 1) {
             double sd = measure_noise(fr_current, x_bg_current, true, w.max_blank);
             noise_sd_out[1] = sd;
-            set_phase_temperatures(FR_search, burnin, resamples, sd);
+            set_phase_temperatures(FR_search, burnin, resamples, sd, true);
             ff_out() << "Simulation noise of the data term (burn-in): sd " << sd << "; temperature from " << ctl_temp_start * sd << " to " << ctl_temp_end * sd << std::endl;
           }
         }

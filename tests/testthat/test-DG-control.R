@@ -64,3 +64,18 @@ test_that("the search switches run, and temperatures follow the measured noise w
   expect_true(all(is.finite(res$msle_data)))
   expect_true(all(is.finite(res$erctc_plus$PPV[1:9])))
 })
+
+test_that("burn-in can cool to a set temperature and resampling be held at the prior's temperature", {
+  res <- misread.qc.DG(
+    as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 4, burnin = 6, resamples = 4,
+    n_tracker_updates = 3, max_step_size = 0.01, min_step_size_divider = 5, max_calls_per_step = 5, verbose = FALSE,
+    weights = list(prior = 0.5, dispersion = 0.5, max_blank = 10, min_blank = 10),
+    control = list(fitted_true_counts = TRUE, n_true_count_iter = 1, cp_objective = TRUE, shared_seed = TRUE, noise_temperature = TRUE,
+                   n_noise_sims = 4, adapt_temperature = FALSE, burnin_from_search = TRUE, bg_step_factor = 1,
+                   temp_log_ramp = TRUE, burnin_temp_end = 1e-5, resample_temp_prior = TRUE)
+  )
+  tt <- res$temperature_by_step; n_par <- 2 * 8 + 2 * choose(8, 2)
+  expect_equal(tt[5], 5 * res$noise_sd[2]); expect_equal(tt[10], 1e-5)
+  expect_equal(diff(log(tt[5:10])), rep(log(1e-5 / tt[5]) / 5, 5))   # geometric
+  expect_equal(tt[11:14], rep(2 * 0.5 / n_par, 4))
+})
