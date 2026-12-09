@@ -41,9 +41,9 @@ $$\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}$$
 
 for $k_c(b)$ the corrected count of $b$ and $k_h(b)$ its hit count.
 
-flipFISH estimates PPV directly, for every barcode, from nothing more than the codebook and three summary statistics per barcode: its total count, its mean count per cell, and the variance of its count across cells. It does so by estimating the bit-flip rates and bit-flip correlations which best explain the observed counts, the blank counts especially, and then working out what those flip rates imply about where the spots decoded as each barcode came from. Two mathematically independent methods are provided:
+flipFISH estimates PPV directly, for every barcode, from nothing more than the codebook and three summary statistics per barcode: its total count, its mean count per cell, and the variance of its count across cells. It does so by estimating the bit-flip rates and bit-flip correlations which best explain the observed counts, the blank counts especially, and then working out what those flip rates imply about where the spots decoded as each barcode came from. A decoded spot need not come from a molecule at all: background fluorescence is sometimes decoded as a barcode. flipFISH models such _background_ with the same parameters, as bit flips at sites which hold no molecule, and reports for each barcode what share of its count is expected to be background and what share misreads of other genes. Two mathematically independent methods are provided:
 
-1. <span class = "function">misread.qc</span> uses an analytical conditional probability model, which computes the expected read, corrected, and hit count of every barcode as an explicit function of the flip rates and correlations, fit by gradient descent (L-BFGS). This is the faster method and the one recommended for routine use. By default it takes the true abundance of each gene to be proportional to its observed count (_scaled_ true counts). It can instead solve for true abundances as part of the fit (_fitted_ true counts, <span class = "code_variable">fitted_true_counts = TRUE</span>), which takes longer but gives better estimates for genes with little or no real expression.
+1. <span class = "function">misread.qc</span> uses an analytical conditional probability model, which computes the expected read, corrected, and hit count of every barcode as an explicit function of the flip rates and correlations, fit by gradient descent (L-BFGS). This is the faster method and the one recommended for routine use. By default it solves for the true abundance of each gene as part of the fit (_fitted_ true counts), so that a gene whose count can be explained by misreads and background alone is given a true abundance, and a PPV, of zero. It can instead take true abundances to be proportional to observed counts (_scaled_ true counts, <span class = "code_variable">fitted_true_counts = FALSE</span>), the option with which the package began.
 2. <span class = "function">misread.qc.DG</span> uses a stochastic simulation of spot decoding, in which the luminance of each bit of each spot is drawn from a correlated Gaussian distribution and thresholded ("dichotomized") into a 1 or a 0, fit by Markov chain Monte Carlo simulated annealing.
 
 A third function, <span class = "function">sim.benchmark</span>, checks how well the first method recovers known flip rates and PPV values, for a given data set and codebook, by simulating data from stipulated values and fitting it.
@@ -73,15 +73,23 @@ STdata <- summary_stats[summary_stats$mouse == 1, ]
 rownames(STdata) <- STdata$gene
 STdata <- STdata[, c("rates", "variance", "counts")]
 
-# Estimate flip rates and PPV
+# Load the imaging round and color channel of each bit (optional, but recommended if known)
+bit_org <- read.csv(system.file("extdata", "bit_organization.csv", package = "flipFISH"))
+bit_org <- bit_org[order(bit_org$bitNumber), ]
+
+# Estimate flip rates, background, and PPV
 qc <- misread.qc(
   STdata, codebook,
+  bit_org = bit_org,
   maxHam  = 1, # these runs were decoded with single-bit error correction
   weights = list(blank = 10, prior = 0.5, dispersion = 0.5)
 )
 
 # View estimated counts, confidence ratio, and PPV for each barcode
 View(qc$erctc_plus)
+
+# View the expected background count of each barcode, and its background and misread shares
+View(qc$background)
 
 # Plot results
 plot_counts(qc) # how well does the fitted model reproduce the observed counts?
@@ -96,12 +104,14 @@ The only requirements on the input are that the row names of the summary statist
   <p class="caption">Estimated PPV against observed count for each of the 721 gene barcodes in the demo run. A common form of quality control keeps only the genes whose count exceeds that of the most numerous blank (vertical dashed line). Precision rises with count, but the count cutoff is not tied to any particular level of precision (horizontal dashed line, 0.8), and genes with similar counts can differ considerably in how precisely they are decoded.</p>
 </div>
 
+How far these estimates can be trusted has been tested in simulations with known truth, with pass marks fixed in advance. In brief: a cutoff on estimated PPV separated low-count genes of high and low precision, which no cutoff on count can do, when data were simulated as the model assumes, and still did so when background was simulated in a way the model doesn't describe; it did poorly when a whole decoder and filter unlike the model's were simulated. Which of these a given run resembles is not settled, so estimates for genes with counts near the level of the blanks should be treated as provisional. The accompanying paper and the tutorials give the details.
+
 The tutorials provide more detailed walkthroughs of the package and its options:
 
 1. [*Basic demo:*](https://oviedolab.org/flipFISH/articles/tutorial_basic.html) Introduction to the problem of barcode misreads, and a walkthrough of estimating PPV from a real MERFISH run with <span class = "function">misread.qc</span>, including how to prepare the input and how to make and interpret the package's plots.
 2. [*Simulation versus conditional probabilities:*](https://oviedolab.org/flipFISH/articles/tutorial_methods.html) The mathematics behind the two methods, with code showing each piece at work, numerical checks of where the two agree and where they come apart, and benchmarks of their run time and memory use.
-3. [*Benchmarking against ground truth:*](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html) Using <span class = "function">sim.benchmark</span> to test how well <span class = "function">misread.qc</span> recovers stipulated flip rates, correlations, and PPV values, and what the data can and cannot tell you.
-4. [*Checking PPV against biology:*](https://oviedolab.org/flipFISH/articles/tutorial_markers.html) A test of the estimates against real data, using genes with known patterns of expression in the cortex, and an account of how its result led to the option of fitted true counts.
+3. [*Benchmarking against ground truth:*](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html) Using <span class = "function">sim.benchmark</span>, with a truth set independently of the observed counts, to test whether estimated PPV separates low-count genes which count cannot, how well flip rates, correlations, and background are recovered, and what happens when the model is wrong.
+4. [*Checking PPV against biology:*](https://oviedolab.org/flipFISH/articles/tutorial_markers.html) A check of the estimates against real data, using genes which should be absent from the tissue and genes confined to certain layers of the cortex, read by a rule fixed in advance.
 
 For installation instructions, see [here](https://oviedolab.org/flipFISH/articles/install.html).
 

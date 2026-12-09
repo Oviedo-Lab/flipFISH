@@ -4,7 +4,7 @@ author: "Michael Barkasi (drafted by Claude)"
 date: "`r flipFISH:::.flipFISH_build_stamp('release_notes')`"
 ---
 
-## Changes of December 2026
+## Version 1.1 (December 9, 2026)
 
 These changes were made after the first release, in the course of validating the method against simulations with background (see the accompanying paper). They change the results of a default call to <span class = "function">misread.qc</span>, <span class = "function">misread.qc.DG</span>, and <span class = "function">sim.benchmark</span>.
 

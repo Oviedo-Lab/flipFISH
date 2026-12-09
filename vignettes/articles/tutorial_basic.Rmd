@@ -59,7 +59,7 @@ That is, CR tells us the proportion of spots decoded as $b$ which needed no corr
 
 <h2>What flipFISH needs</h2>
 
-flipFISH needs two things from a MERFISH run: (1) the codebook, and (2) summary statistics (three total) for each barcode in it. It does not need the images, the spot table, or the cell-by-gene count matrix. It does need the run to have included _blank_ barcodes, i.e., barcodes in the codebook which were assigned to no gene. As no molecule can truly have a blank barcode, every spot decoded as a blank is a misread, and it's the pattern of counts across the blanks that carries most of the information about bit-flip rates.
+flipFISH needs two things from a MERFISH run: (1) the codebook, and (2) summary statistics (three total) for each barcode in it. It does not need the images, the spot table, or the cell-by-gene count matrix. It does need the run to have included _blank_ barcodes, i.e., barcodes in the codebook which were assigned to no gene. As no molecule can truly have a blank barcode, every spot decoded as a blank is false, and it's the pattern of counts across the blanks that carries most of the information about how false spots arise.
 
 <h3>The codebook</h3>
 
@@ -204,9 +204,21 @@ max_blank     <- max(STdata$counts[is_blank])
 n_below_max   <- sum(STdata$counts[!is_blank] <= max_blank)
 ```
 
-Not one of these blank spots is real, and yet the most numerous blank has a count of `r format(max_blank, big.mark = ",")`, which is higher than the count of `r n_below_max` of the `r sum(!is_blank)` genes. A common form of quality control is to trust a gene's count only if it exceeds that of the most numerous blank. Here that would mean discarding `r round(100 * n_below_max / sum(!is_blank))`% of the panel. The question flipFISH is built to answer is whether that's necessary: a gene with a low count might still be decoded with high precision, and a gene with a high count might not be.
+Not one of these blank spots is a real transcript of anything, and yet the most numerous blank has a count of `r format(max_blank, big.mark = ",")`, which is higher than the count of `r n_below_max` of the `r sum(!is_blank)` genes. A common form of quality control is to trust a gene's count only if it exceeds that of the most numerous blank. Here that would mean discarding `r round(100 * n_below_max / sum(!is_blank))`% of the panel. The question flipFISH is built to answer is whether that's necessary: a gene with a low count might still be decoded with high precision, and a gene with a high count might not be.
 
 <h2>Estimating PPV</h2>
+
+<h3>Where false spots come from</h3>
+
+A spot decoded as a barcode $b$ is one of three things:
+
+- A _hit_: a transcript of the gene which $b$ encodes, read correctly or corrected back to $b$.
+- A _misread_: a transcript of some other gene, with enough bit flips to be corrected to $b$.
+- _Background_: no transcript of any gene in the panel at all. Autofluorescence, unbound probe, or the light of neighboring transcripts can lead a decoder to call a barcode where there is none.
+
+PPV is the share of hits. Every spot on a blank is a misread or background, which is what makes the blanks informative. When we decoded part of one of these runs again from its raw images, most of its blank spots turned out to be background and not misreads of transcripts (the paper gives the details), so a method which ignored background would be explaining the blanks with the wrong mechanism.
+
+flipFISH models both with one set of parameters. A site which holds a transcript starts from that transcript's barcode, and each of its bits may flip. A site which holds no transcript, an _empty site_, starts from all $0$s, and becomes a background spot of $b$ if enough of its bits flip from $0$ to $1$ for it to be read as, or corrected to, $b$. The only thing background adds to the model is one number, the number of empty sites, which is estimated along with the flip rates.
 
 <h3>How many flips can the decoder correct?</h3>
 
@@ -220,32 +232,58 @@ max_correctable_Hamming_distance <- 1
 
 If <span class = "code_variable">maxHam</span> is left unspecified, flipFISH defaults to the largest value at which no read can be within <span class = "code_variable">maxHam</span> flips of two barcodes: $\lfloor (d_{\mathrm{min}}-1)/2 \rfloor$, for $d_{\mathrm{min}}$ the smallest Hamming distance between any two barcodes in the codebook. For this codebook $d_{\mathrm{min}}=4$, so the default is one, which happens to match the decoder which produced the counts used here. That need not be so for your data: the default is a guess at what your decoder corrects. Larger values are allowed, up to $d_{\mathrm{min}}-1$ (here, three), but they make for much slower fits, as the number of misreads which could be corrected to each barcode grows quickly with <span class = "code_variable">maxHam</span>. If you know what your decoder corrects, set <span class = "code_variable">maxHam</span> to match.
 
+MERlin also filters what it has decoded, discarding the decoded spots most likely to be false until the blank counts fall to a target level. The counts used here, like the counts most users will have, are of spots which passed that filter. flipFISH is applied to counts as they are supplied, so the flip rates it estimates describe decoding and filtering together.
+
+<h3 id="adding-what-you-know-about-the-experiment">How the bits were imaged</h3>
+
+The bits of a MERFISH barcode need not be imaged one at a time. In the runs used here, each round of imaging read up to three bits, one in each of three color channels. Bits which share an imaging round, or share a color channel, are natural candidates for correlated flips, while bits which share neither are not. If this organization is known, it can be given to <span class = "function">misread.qc</span> through the argument <span class = "code_variable">bit_org</span>, a data frame with one row per bit and columns <span class = "code_variable">imagingRound</span> and <span class = "code_variable">color</span>. The package ships with this table for the demo codebook:
+
+```{r get_bit_org}
+file_path <- system.file(
+  "extdata",
+  "bit_organization.csv",
+  package = "flipFISH"
+)
+bit_org <- read.csv(file_path)
+bit_org <- bit_org[order(bit_org$bitNumber), ]
+print(head(bit_org, 7))
+```
+
 <h3>Fitting the model</h3>
 
-The main function of the package is <span class = "function">misread.qc</span>. It searches for the bit-flip rates and bit-flip correlations under which the corrected counts expected for each barcode best match the corrected counts observed, where "best" means least mean squared log error (msle). There are a lot of these parameters for the large codebook used in this demo: a $1\rightarrow 0$ and a $0\rightarrow 1$ flip rate for each of the $28$ bits, plus two correlations (one for when the first bit of the pair is truly $1$, one for when it's truly $0$) for each of the $378$ pairs of bits, for $1{,}568$ in all.
+The main function of the package is <span class = "function">misread.qc</span>. It searches for the bit-flip rates, bit-flip correlations, and number of empty sites under which the corrected counts expected for each barcode best match the corrected counts observed, where "best" means least mean squared log error (msle). There are a lot of these parameters for the large codebook used in this demo: a $1\rightarrow 0$ and a $0\rightarrow 1$ flip rate for each of the $28$ bits, plus two correlations (one for when the first bit of the pair is truly $1$, one for when it's truly $0$) for each of the $378$ pairs of bits, plus the number of empty sites, for $813$ in all.
 
 ```{r fit_model}
 library(flipFISH)
-qc <- misread.qc(
-  STdata   = STdata,
-  codebook = codebook,
-  maxHam   = max_correctable_Hamming_distance,
-  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5)
+time_fit <- system.time(
+  qc <- misread.qc(
+    STdata   = STdata,
+    codebook = codebook,
+    bit_org  = bit_org,
+    maxHam   = max_correctable_Hamming_distance,
+    weights  = list(blank = 10, prior = 0.5, dispersion = 0.5)
+  )
 )
+cat("Elapsed time (minutes):", round(time_fit[["elapsed"]] / 60, 1))
 ```
 
 The printed report shows what <span class = "function">misread.qc</span> did. It checked the codebook, built a table of every possible read which the decoder would correct to some barcode, and then ran the optimizer, reporting the msle every tenth time the optimizer improved it. The run ends either when the optimizer converges or when it hits its cap on the number of evaluations (<span class = "code_variable">maxeval</span>, by default $500$).
 
-A few arguments deserve comment:
+This call is the one we recommend, and it's the configuration which was put to the test in the paper's simulations. Its arguments deserve comment, as do three which were left at their defaults:
 
-- <span class = "code_variable">weights</span> controls the objective function. Its element <span class = "code_variable">blank</span> sets how much more the count of a blank barcode matters to the fit than the count of a gene barcode. As blanks are both the cleanest signal of misreads and heavily outnumbered by genes, weighting them up is advisable. The elements <span class = "code_variable">prior</span> and <span class = "code_variable">dispersion</span> turn on two penalty terms which keep the flip rates and (especially) the bit-flip correlations from wandering far from plausible values without good reason. More on these [below](#adding-what-you-know-about-the-experiment), and in the [benchmarking tutorial](tutorial_benchmarks.html), which explains why they're needed and tests whether they help. All penalties are off by default.
-- <span class = "code_variable">n_forks</span> sets how many processes the computation is spread over. We left it unspecified, so it defaulted to half the cores on the machine. Forking is not available on Windows, where this is always $1$.
+- <span class = "code_variable">weights</span> controls the objective function. Its element <span class = "code_variable">blank</span> sets how much more the count of a blank barcode matters to the fit than the count of a gene barcode. As the blanks carry nearly all the information about false spots and are heavily outnumbered by genes, weighting them up is advisable. The elements <span class = "code_variable">prior</span> and <span class = "code_variable">dispersion</span> turn on two penalty terms which keep the flip rates and (especially) the bit-flip correlations from wandering far from plausible values without good reason. All three are off by default (a blank weight of $1$, and penalty weights of $0$), which is why they are set here. With about as many parameters as barcodes, and only $98$ blanks, an unpenalized fit will reproduce the blank counts exactly, and that shows nothing.
+- <span class = "code_variable">bit_org</span> makes the prior on bit-flip correlations _tiered_. The prior penalizes the fit for moving a parameter away from its expected value, in proportion to how many standard deviations away it moves. Without <span class = "code_variable">bit_org</span>, the correlation for every pair of bits has the same prior standard deviation. With it, pairs sharing an imaging round get a wide prior (free to move), pairs sharing only a color channel get a narrower one, and all other pairs are held close to zero. More on this [below](#the-prior).
+- <span class = "code_variable">empty_sites</span> (default <span class = "code_variable">TRUE</span>) turns the model of background on. With <span class = "code_variable">FALSE</span>, every spot on a blank is taken to be a misread of a transcript.
+- <span class = "code_variable">fitted_true_counts</span> (default <span class = "code_variable">TRUE</span>) sets how the model decides how many transcripts of each gene were really there. More on this [below](#fitting-the-true-counts).
+- <span class = "code_variable">n_forks</span> sets how many processes the computation is spread over. We left it unspecified, so it defaulted to half the cores on the machine. Forking is not available on Windows, where this is always $1$. (On macOS, see the [release notes](release_notes.html) for a rare crash in R's own forking code, and how to avoid it.)
 - <span class = "code_variable">max_flips</span> caps how many simultaneous bit flips the model bothers to consider when working out where the spots decoded as a barcode came from. The default of $6$ is a good trade-off for a codebook like this one; smaller values run faster but ignore more misreads.
 - <span class = "code_variable">verbose</span> can be set to <span class = "code_variable">FALSE</span> to silence the report.
 
+The data matter as much as the arguments. The fit here is to corrected counts alone. If <span class = "code_variable">STdata</span> has a column <span class = "code_variable">counts_uncorrected</span> and <span class = "code_variable">weights\$erc</span> is set above zero, the read counts are fit as well. We advise against that for now: in the paper's simulations it made the estimates of PPV worse whenever background did not arise exactly as the model assumes, for a reason given [below](#background).
+
 <h3>What comes back</h3>
 
-A list with four elements is returned:
+A list with six elements is returned:
 
 ```{r results_names}
 print(names(qc))
@@ -257,9 +295,15 @@ The element of most interest is <span class = "code_variable">erctc_plus</span>,
 print(head(qc$erctc_plus))
 ```
 
-The first three columns are the _expected_ read count (<span class = "code_variable">erc</span>), corrected count (<span class = "code_variable">ecc</span>), and hit count (<span class = "code_variable">ehc</span>) of each barcode implied by the fitted flip rates and correlations. The next two are the confidence ratio (<span class = "code_variable">CR</span>) and positive predictive value (<span class = "code_variable">PPV</span>) computed from them. The last two give a 95% confidence interval for PPV. Note that the rows are not in the order of the input. Genes come first and blanks second, each sorted by decreasing count rate.
+The first three columns are the _expected_ read count (<span class = "code_variable">erc</span>), corrected count (<span class = "code_variable">ecc</span>), and hit count (<span class = "code_variable">ehc</span>) of each barcode implied by the fitted parameters. The next two are the confidence ratio (<span class = "code_variable">CR</span>) and positive predictive value (<span class = "code_variable">PPV</span>) computed from them. The last two give a 95% confidence interval for PPV. Note that the rows are not in the order of the input. Genes come first and blanks second, each sorted by decreasing count rate.
 
-The other three elements are <span class = "code_variable">STdata</span>, a data frame with the summary statistics used in the fit (in the same row order as <span class = "code_variable">erctc_plus</span>, with the barcode names in a column called <span class = "code_variable">species</span>, and the true count the fit assumed for each barcode in a column called <span class = "code_variable">count_true</span>, of which more [below](#fitting-the-true-counts)); <span class = "code_variable">fliprates</span>, a named vector with the fitted parameters; and <span class = "code_variable">msle</span>, the final value of the objective function.
+The other five elements are:
+
+- <span class = "code_variable">STdata</span>, a data frame with the summary statistics used in the fit, in the same row order as <span class = "code_variable">erctc_plus</span>, with the barcode names in a column called <span class = "code_variable">species</span>, and the true count the fit arrived at for each barcode in a column called <span class = "code_variable">count_true</span>.
+- <span class = "code_variable">fliprates</span>, a named vector with the fitted flip rates and correlations.
+- <span class = "code_variable">msle</span>, the final value of the objective function.
+- <span class = "code_variable">empty_sites</span>, the fitted number of empty sites.
+- <span class = "code_variable">background</span>, a data frame with one row per barcode, of which more [below](#background).
 
 <h2>Plotting the results</h2>
 
@@ -279,11 +323,18 @@ plot_counts(qc) +
 
 ```{r fit_quality, echo = FALSE}
 blank_rows  <- grepl("Blank", qc$STdata$species)
-cor_all     <- cor(log10(qc$STdata$count_observed + 1), log10(qc$erctc_plus$ecc + 1))
 cor_blanks  <- cor(log10(qc$STdata$count_observed[blank_rows] + 1), log10(qc$erctc_plus$ecc[blank_rows] + 1))
+zero_rows   <- !blank_rows & qc$STdata$count_true == 0
+n_zero      <- sum(zero_rows)
+max_blank_q <- max(qc$STdata$count_observed[blank_rows])
+med_blank_q <- median(qc$STdata$count_observed[blank_rows])
+zero_max    <- max(qc$STdata$count_observed[zero_rows]) / max_blank_q
+zero_med    <- median(qc$STdata$count_observed[zero_rows]) / med_blank_q
 ```
 
-For the genes, expected and observed counts should track each other closely, and they do. That part comes nearly for free, as the model takes each gene's true count to be its observed count, scaled up by a single factor (the same for every gene) to allow for the spots lost in decoding, as the [next tutorial](tutorial_methods.html#expected-counts) explains. (These are what flipFISH calls _scaled_ true counts, and they are the default. The alternative, _fitted_ true counts, is taken up [below](#fitting-the-true-counts).) (Where a light point sits visibly above its dark one, most often among the least numerous genes, the model expects a good share of that barcode's count to be misreads of other genes on top of its own spots.) The blanks are the real test. The true count of every blank is zero, so the only way for the model to put counts on the blanks is through misreads of genes, and the only way for it to put the _right_ count on each individual blank is to have the flip rates about right. Here the model captures both the overall level of the blank counts and much of the variation between blanks (the correlation between expected and observed log counts is `r round(cor_blanks, 2)` among the blanks alone, and `r round(cor_all, 3)` over all barcodes). A fit in which the light and dark blank points formed two separate bands would not be worth interpreting. 
+For nearly all the genes the light points have vanished behind the dark ones. That part comes for free. With fitted true counts, the true count of each gene is whatever makes the count the model expects for that gene equal the count observed, so there's nothing left to compare. The exceptions are at the far left end of the gene panel, where some light points sit above their dark ones. Those are genes for which the model expects misreads and background alone to supply more spots than were observed. Such a gene is given a true count of zero. There are `r n_zero` of them among the `r sum(!blank_rows)` genes in this run. Every one has an observed count below that of the most numerous blank (the largest is `r round(zero_max, 2)` times that count), and their median count is `r round(zero_med, 2)` times the median count of a blank. They are, in other words, genes which look like blanks.
+
+The blanks are the real test. The true count of every blank is zero, so the only way for the model to put counts on the blanks is through misreads and background, and the only way for it to put the _right_ count on each individual blank is to have the parameters about right. Here the model captures both the overall level of the blank counts and much of the variation between blanks (the correlation between expected and observed log counts among the blanks is `r round(cor_blanks, 2)`). A fit in which the light and dark blank points formed two separate bands would not be worth interpreting.
 
 <h3>Flip rates</h3>
 
@@ -297,13 +348,7 @@ plot_fr(qc) +
   )
 ```
 
-```{r fr_numbers, echo = FALSE}
-fr     <- qc$fliprates
-rate10 <- fr[grepl("rate10", names(fr))]
-rate01 <- fr[grepl("rate01", names(fr))]
-```
-
-The estimates vary a good deal from bit to bit, which is the reason misreads are not spread evenly over the gene panel. They can be pulled out of the results by name:
+The estimates vary a good deal from bit to bit, which is one reason false spots are not spread evenly over the gene panel. They can be pulled out of the results by name:
 
 ```{r extract_fr}
 fr     <- qc$fliprates
@@ -315,7 +360,38 @@ cat(
 )
 ```
 
-It's important to understand what these numbers are. They are the flip rates which, _if bit flips of true transcripts were the only source of misreads_, would produce blank counts like those observed. Blank counts may well have other sources (e.g., autofluorescent debris or off-target probe binding which happens to form a valid barcode), in which case the fitted flip rates will overstate the true rate at which the bits of a real transcript are misread. For the purpose of estimating PPV this matters less than one might think, since what PPV depends on is how many spots land on each barcode by mistake, however they got there. But the flip rates should be read as effective values, not as a direct measurement of the imaging chemistry.
+It's important to understand what these numbers are, and three cautions apply. First, their overall level owes more to the prior than to the data. The prior's default means are $0.10$ for $1\rightarrow 0$ flips and $0.05$ for $0\rightarrow 1$ flips, taken from rates which [D'Alessio et al. (2021)](https://doi.org/10.48550/arXiv.2101.11123) estimated from spot intensities, and the fitted means sit close to them. What the counts do determine is how the rates differ from bit to bit, the $0\rightarrow 1$ rates especially: every barcode has twenty-four $0$s and four $1$s, so there are six times as many chances to see a $0\rightarrow 1$ flip. Second, the rates describe spots which were decoded, passed the decoder's filter, and fell within segmented cells. They are effective values, not a direct measurement of the imaging chemistry. Third, they are the rates under a model in which flips are all there is, and real decoders are not so simple, as the next section explains.
+
+<h3 id="background">Background</h3>
+
+The fitted number of empty sites is returned as <span class = "code_variable">empty_sites</span>, and the background it implies for each barcode in <span class = "code_variable">background</span>:
+
+```{r background_table}
+cat("Fitted number of empty sites:", format(round(qc$empty_sites), big.mark = ","), "\n")
+print(head(qc$background))
+```
+
+For each barcode, <span class = "code_variable">ebc</span> is the expected background count, <span class = "code_variable">background_share</span> the share of the barcode's expected count which is background, and <span class = "code_variable">misread_share</span> the share which is misreads of other genes. One minus PPV is the sum of the two shares, so this table says not only how precise a barcode is but which kind of false spot is to blame.
+
+```{r background_numbers}
+bg         <- qc$background
+is_blank_q <- grepl("Blank", rownames(bg))
+cat(
+  "Background as a share of all expected blank spots:", round(sum(bg$ebc[is_blank_q]) / sum(qc$erctc_plus$ecc[is_blank_q]), 2),
+  "\nBackground as a share of all expected gene spots: ", round(sum(bg$ebc[!is_blank_q]) / sum(qc$erctc_plus$ecc[!is_blank_q]), 3)
+)
+```
+
+```{r background_numbers_text, echo = FALSE}
+bg_blank <- sum(bg$ebc[is_blank_q]) / sum(qc$erctc_plus$ecc[is_blank_q])
+bg_gene  <- sum(bg$ebc[!is_blank_q]) / sum(qc$erctc_plus$ecc[!is_blank_q])
+```
+
+The fit puts `r round(100 * bg_blank)`% of the blank spots down to background and the rest to misreads of transcripts. Among gene spots background is a small share overall (`r round(100 * bg_gene, 1)`%), but it's concentrated on the genes with the fewest spots, which is where it matters.
+
+Two things about these numbers should be kept in mind. The number of empty sites is not a count of anything physical. It's the number of sites which, read through the fitted $0\rightarrow 1$ flip rates, produce that much background, and it trades against those rates: fewer sites with higher rates, or more sites with lower rates, give much the same background. What the counts constrain is the background itself.
+
+And the model of background has a known fault. A pixel-based decoder scales the intensities at a site before matching them to barcodes, so a patch of background which is decoded at all tends to be decoded as an _exact_ read of some barcode. Flips from all $0$s don't behave that way: three flips are far likelier than four, so the model expects background to consist mostly of reads with one bit missing. Fit to corrected counts alone, as here, this does no harm, since the model is asked only how many background spots land on each barcode. Fit to read counts as well, it's asked to explain the exact reads, cannot, and distorts everything else in the attempt. That's the reason for the advice above to leave <span class = "code_variable">weights\$erc</span> at zero.
 
 <h3>Precision</h3>
 
@@ -332,48 +408,49 @@ plot_PPV(qc) +
 ```{r ppv_numbers, echo = FALSE}
 ppv_tab   <- qc$erctc_plus[!grepl("Blank", rownames(qc$erctc_plus)), ]
 n_genes   <- nrow(ppv_tab)
-n_above   <- sum(ppv_tab$PPV > 0.8)
+n_above   <- sum(ppv_tab$PPV >= 0.8)
 n_good    <- sum(ppv_tab$PPV_lower > 0.8)
 ci_width  <- median(ppv_tab$PPV_upper - ppv_tab$PPV_lower)
 ```
 
-The dashed red line marks a cutoff for acceptable precision, by default $0.8$ and adjustable through the argument <span class = "code_variable">min_PPV</span>. Barcodes are colored blue if their entire confidence interval sits above the cutoff. In this run, `r n_above` of the `r n_genes` genes have an estimated PPV above $0.8$, and `r n_good` have a confidence interval entirely above it.
+The dashed red line marks a cutoff for acceptable precision, by default $0.8$ and adjustable through the argument <span class = "code_variable">min_PPV</span>. Barcodes are colored blue if their entire confidence interval sits above the cutoff. In this run, `r n_above` of the `r n_genes` genes have an estimated PPV of at least $0.8$, and `r n_good` have a confidence interval entirely above it. At the right-hand end are the genes with a true count of zero, whose PPV is zero.
 
-A word on those intervals, which are wide. They are computed by the delta method: the uncertainty in the fitted parameters is approximated from the curvature of the objective function at the optimum and then propagated through to PPV. With more parameters than barcodes, there are many combinations of parameters about which the counts say nothing, or next to nothing: the parameters can be changed together, in the right proportions, with little or no change in the expected count of any barcode. These combinations (or "directions" in parameter space) are left out of the calculation. For the remaining directions, the ones which the counts do constrain, flipFISH errs on the side of caution, assuming more uncertainty in the fitted parameters than the textbook formula would. (The [benchmarking tutorial](tutorial_benchmarks.html#are-the-confidence-intervals-trustworthy) explains how.) In [simulations where the true PPV is known](tutorial_benchmarks.html), the intervals contain the truth essentially every time and are several times wider than they would need to be to do so 95% of the time. So they should be read as conservative: a barcode colored blue is one whose precision the model is confident about even on pessimistic assumptions, while a barcode colored black with a high estimate is not thereby a bad one. The point estimates are the better guide to the typical case, and the width of an interval a guide to how fragile that barcode's estimate is compared with the others. 
+A word on those intervals, which are wide (the median width here is `r round(ci_width, 2)`). They are computed by the delta method: the uncertainty in the fitted parameters is approximated from the curvature of the objective function at the optimum and then propagated through to PPV. There are many combinations of parameters about which the counts say nothing, or next to nothing: the parameters can be changed together, in the right proportions, with little or no change in the expected count of any barcode. These combinations (or "directions" in parameter space) are left out of the calculation. For the remaining directions, the ones which the counts do constrain, flipFISH errs on the side of caution, assuming more uncertainty in the fitted parameters than the textbook formula would. In the paper's simulations, the intervals contained the true PPV at close to the stated rate when the data were simulated from the model itself ($93$% to $99$% of genes), and less often when they were not. So an interval is a fair guide to how firmly one run's counts pin an estimate down _if the model is right_. It says nothing about error which comes from the model being wrong, and for most single genes it's too wide to settle anything. A barcode colored blue is one whose precision the model is confident about; a barcode colored black with a high estimate is not thereby a bad one.
 
 <h2>Using PPV for quality control</h2>
 
-The estimates can be extracted from <span class = "code_variable">erctc_plus</span> for use in downstream analysis. Here are the ten genes with the lowest estimated PPV, alongside their observed counts:
+The estimates can be extracted from <span class = "code_variable">erctc_plus</span> for use in downstream analysis. Here are the ten genes with the lowest estimated PPV above zero, alongside their observed counts:
 
 ```{r lowest_ppv}
 results <- data.frame(
   count = qc$STdata$count_observed,
   round(qc$erctc_plus[, c("CR", "PPV", "PPV_lower", "PPV_upper")], 3),
+  round(qc$background[rownames(qc$erctc_plus), c("background_share", "misread_share")], 3),
   row.names = qc$STdata$species
 )
 gene_results <- results[!grepl("Blank", rownames(results)), ]
-print(head(gene_results[order(gene_results$PPV), ], 10))
+print(head(gene_results[gene_results$PPV > 0, ][order(gene_results$PPV[gene_results$PPV > 0]), ], 10))
 ```
 
-How do these estimates compare with the usual quality control by count cutoff? Recall that the most numerous blank had a higher count than `r n_below_max` of the genes. Let's cross-tabulate the two criteria, i.e., whether a gene's count exceeds that of the most numerous blank and whether its estimated PPV exceeds $0.8$:
+How do these estimates compare with the usual quality control by count cutoff? Recall that the most numerous blank had a higher count than `r n_below_max` of the genes. Let's cross-tabulate the two criteria, i.e., whether a gene's count exceeds that of the most numerous blank and whether its estimated PPV is at least $0.8$:
 
 ```{r compare_cutoffs}
 max_blank_count <- max(results$count[grepl("Blank", rownames(results))])
 print(table(
   "Count above max blank" = gene_results$count > max_blank_count,
-  "PPV above 0.8"         = gene_results$PPV > 0.8
+  "PPV at least 0.8"      = gene_results$PPV >= 0.8
 ))
 ```
 
 ```{r compare_cutoffs_numbers, echo = FALSE}
-ct         <- table(gene_results$count > max_blank_count, gene_results$PPV > 0.8)
+ct         <- table(gene_results$count > max_blank_count, gene_results$PPV >= 0.8)
 n_rescued  <- ct["FALSE", "TRUE"]
 n_fail_cut <- sum(ct["FALSE", ])
 n_caught   <- ct["TRUE", "FALSE"]
 n_pass_cut <- sum(ct["TRUE", ])
 ```
 
-The two criteria disagree in both directions. Of the `r n_fail_cut` genes which the count cutoff would discard, `r n_rescued` have an estimated PPV above $0.8$. And of the `r n_pass_cut` genes which the count cutoff would keep, `r n_caught` have an estimated PPV at or below $0.8$. The reason is visible if PPV is plotted against count:
+The two criteria disagree in both directions. Of the `r n_fail_cut` genes which the count cutoff would discard, `r n_rescued` have an estimated PPV of at least $0.8$. And of the `r n_pass_cut` genes which the count cutoff would keep, `r n_caught` have an estimated PPV below $0.8$. The reason is visible if PPV is plotted against count:
 
 ```{r plot_ppv_vs_count}
 ggplot(gene_results, aes(x = count, y = PPV)) +
@@ -393,24 +470,23 @@ ggplot(gene_results, aes(x = count, y = PPV)) +
   )
 ```
 
-Precision rises with count, as it must: the more true spots a barcode has, the less a given number of misreads landing on it matters. To that extent, a count cutoff is a sound idea. But two things are missing from it. First, the count of the most numerous blank is not tied to any particular level of precision, and where the line falls is an accident of which blank happened to attract the most misreads. Here it happens to fall near a PPV of $0.8$; in another run it might not. Second, at any given count there is a spread of PPV values, because how many misreads land on a barcode depends on which bits it has set and which other barcodes sit nearby in the codebook. A single count cutoff cannot capture that; a per-barcode estimate of PPV can. 
+Precision rises with count, as it must: the more true spots a barcode has, the less a given number of false ones landing on it matters. To that extent, a count cutoff is a sound idea. But two things are missing from it. First, the count of the most numerous blank is not tied to any particular level of precision, and where the line falls is an accident of which blank happened to attract the most false spots. Second, at any given count there is a spread of PPV values, because how many false spots land on a barcode depends on which bits it has set and which other barcodes sit nearby in the codebook. A single count cutoff cannot tell two genes with the same count apart; a per-barcode estimate of PPV can.
 
-<h2 id="adding-what-you-know-about-the-experiment">Adding what you know about the experiment</h2>
+Whether it tells them apart _correctly_ is another matter, and it's the question the paper's simulations were built to answer. In brief: when data were simulated as the model assumes, a cutoff of $0.8$ on estimated PPV separated low-count genes which were mostly real from low-count genes which were mostly not, where no count cutoff could, and kept none of the bad ones. When background was simulated in a way the model doesn't describe, it still did so, though it missed nearly half of the good genes. When the data came from a simulated decoder and filter unlike anything in the model, it kept nearly as many bad low-count genes as good ones. Which of these real data most resemble is not settled. The [benchmarking tutorial](tutorial_benchmarks.html) shows how to run a test of the first kind on your own codebook, and the [last tutorial](tutorial_markers.html) checks the estimates against genes whose expression is known. For a gene with a count near the level of the blanks, an estimate of PPV, high or low, should be treated as provisional.
 
-The bits of a MERFISH barcode need not be imaged one at a time. In the runs used here, each round of imaging read up to three bits, one in each of three color channels. Bits which share an imaging round, or share a color channel, are natural candidates for correlated flips, while bits which share neither are not. If this organization is known, it can be given to <span class = "function">misread.qc</span> through the argument <span class = "code_variable">bit_org</span>, a data frame with one row per bit and columns <span class = "code_variable">imagingRound</span> and <span class = "code_variable">color</span>. The package ships with this table for the demo codebook:
+<h2>Checking the fit's correlations</h2>
 
-```{r get_bit_org}
-file_path <- system.file(
-  "extdata",
-  "bit_organization.csv",
-  package = "flipFISH"
-)
-bit_org <- read.csv(file_path)
-bit_org <- bit_org[order(bit_org$bitNumber), ]
-print(head(bit_org, 7))
+One check can be made on any fit without knowing the truth. The function <span class = "function">feasibility.check</span> asks how far the fitted bit-flip correlations are from a set which correlated Gaussian noise in the bits' intensities could actually produce (the [next tutorial](tutorial_methods.html) explains what that means):
+
+```{r feasibility}
+print(feasibility.check(qc, codebook))
 ```
 
-When <span class = "code_variable">bit_org</span> is supplied, the prior on bit-flip correlations becomes tiered. Recall that setting <span class = "code_variable">weights\$prior</span> above zero penalizes the fit for moving a parameter away from its expected value, in proportion to how many standard deviations away it moves. Without <span class = "code_variable">bit_org</span>, the correlation for every pair of bits has the same prior standard deviation. With it, pairs sharing an imaging round get a wide prior (free to move), pairs sharing only a color channel get a narrower one, and all other pairs are held close to zero. The function which builds the tiers, <span class = "function">build_corr_priors</span>, is called automatically by <span class = "function">misread.qc</span>, but can also be called directly to see what it does:
+The element <span class = "code_variable">rms_gap</span> is the typical size of the gap, in units of correlation. In the paper's simulations it was under $0.01$ wherever the data were produced by bit flips, as it is here, and about ten times that where they were produced by a mechanism the model doesn't describe, or where the fit was run without penalties. A large value is a sign that the correlations are soaking up something the model has no other place for, and a reason to distrust the estimates. A small value is not, by itself, a reason to trust them.
+
+<h2 id="the-prior">The prior, and whether it matters</h2>
+
+The function which builds the tiered prior on correlations, <span class = "function">build_corr_priors</span>, is called automatically by <span class = "function">misread.qc</span> when <span class = "code_variable">bit_org</span> is supplied, but can also be called directly to see what it does:
 
 ```{r build_priors}
 priors <- build_corr_priors(bit_org = bit_org)
@@ -421,128 +497,68 @@ print(table("Prior sd, by bit pair" = priors$sdcorr_pairs))
 tiers <- table(priors$sdcorr_pairs)
 ```
 
-Of the $378$ pairs of bits, `r tiers[["0.2"]]` share an imaging round, `r tiers[["0.1"]]` share a color channel only, and the remaining `r tiers[["0.01"]]` share neither. The standard deviations of the three tiers ($0.2$, $0.1$, and $0.01$ by default), along with the expected values and standard deviations of the flip rates themselves, can be changed through the argument <span class = "code_variable">fliprate_priors</span>; see the documentation of <span class = "function">misread.qc</span> for the full list. Let's refit with the tiered prior:
+Of the $378$ pairs of bits, `r tiers[["0.2"]]` share an imaging round, `r tiers[["0.1"]]` share a color channel only, and the remaining `r tiers[["0.01"]]` share neither. The standard deviations of the three tiers ($0.2$, $0.1$, and $0.01$ by default), along with the expected values and standard deviations of the flip rates themselves, can be changed through the argument <span class = "code_variable">fliprate_priors</span>; see the documentation of <span class = "function">misread.qc</span> for the full list.
 
-```{r fit_model_tiered}
-qc_tiered <- misread.qc(
-  STdata   = STdata,
-  codebook = codebook,
-  bit_org  = bit_org,
-  maxHam   = max_correctable_Hamming_distance,
-  weights  = list(blank = 10, prior = 0.5, dispersion = 0.5),
-  verbose  = FALSE
-)
-```
+How much do these choices matter? For the paper, each of the five runs was refit with one thing changed at a time:
 
-How much difference did it make to the estimates of PPV?
+| Change from the fit above | Effect on estimated PPV, across the five runs |
+|---|---|
+| No tiers (<span class = "code_variable">bit_org</span> left out) | Almost none: a mean absolute change under $0.01$ |
+| Blank weight of $5$ or $20$ in place of $10$ (cortical subsets) | Small: a median change of about $0.005$; $2$ to $13$ genes cross $0.8$ |
+| A different starting point for the optimizer (<span class = "code_variable">init_seed</span>) | None to speak of |
+| No background (<span class = "code_variable">empty_sites = FALSE</span>) | Individual estimates move by $0.03$ to $0.06$ on average; the ranking of genes is largely kept |
+| No penalties and no blank weight (<span class = "code_variable">weights</span> left out) | Estimates rise by $0.03$ to $0.05$ on average; the correlations run to the limits of their range |
 
-```{r compare_tiered}
-ppv_compare <- data.frame(
-  uniform = qc$erctc_plus$PPV,
-  tiered  = qc_tiered$erctc_plus[rownames(qc$erctc_plus), "PPV"]
-)[!grepl("Blank", rownames(qc$erctc_plus)), ]
-ggplot(ppv_compare, aes(x = uniform, y = tiered)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  geom_point(size = 1, alpha = 0.6, color = "skyblue4") +
-  labs(
-    title = "Estimated PPV under two priors on bit-flip correlations",
-    x     = "PPV, uniform prior",
-    y     = "PPV, tiered prior (from bit_org)"
-  ) +
-  theme_minimal() +
-  theme(
-    panel.background = element_rect(fill = "white", colour = NA),
-    plot.background  = element_rect(fill = "white", colour = NA)
-  )
-cat("Correlation between the two sets of estimates:", round(cor(ppv_compare$uniform, ppv_compare$tiered), 3))
-```
+So the tiers matter little, the weight on the blanks a little more, and the penalties and the model of background a good deal. The estimates of PPV are driven mostly by the flip rates, whose pattern across bits the data pin down, and much less by the bit-flip correlations, which they do not.
 
-```{r compare_tiered_numbers, echo = FALSE}
-cor_tiered <- cor(ppv_compare$uniform, ppv_compare$tiered)
-mad_tiered <- mean(abs(ppv_compare$uniform - ppv_compare$tiered))
-```
+<h2 id="fitting-the-true-counts">True counts, fitted or scaled</h2>
 
-The two sets of estimates are nearly identical, with a mean absolute difference of `r round(mad_tiered, 3)`. This is typical, and reassuring: estimates of PPV are driven mostly by the flip rates, whose pattern across bits the data pin down well, and much less by the bit-flip correlations, which they do not. The [benchmarking tutorial](tutorial_benchmarks.html) makes that claim precise, using simulations in which the true values are known.
+To work out the count expected for each barcode, the model needs to know how many transcripts of each gene were really there to be decoded, i.e., each gene's _true count_. That is not something a MERFISH run reports. By default, <span class = "function">misread.qc</span> treats the true counts as unknowns and solves for them along with everything else. Each time the optimizer tries a set of parameters, it finds the true count of each gene at which the count the model expects for that gene equals the count observed. If the misreads and background expected on a gene's barcode already account for the whole of its observed count, its true count is set to zero. We call these _fitted_ true counts. (The [next tutorial](tutorial_methods.html#true-counts) gives the details.) They are returned with the results:
 
-<h2 id="fitting-the-true-counts">Fitting the true counts</h2>
-
-Everything above rests on an assumption which was mentioned only in passing. To work out the count expected for each barcode, the model needs to know how many spots of each gene were really there to be decoded, i.e., each gene's _true count_. That is not something a MERFISH run reports. By default, <span class = "function">misread.qc</span> takes the true count of every gene to be its observed count multiplied by a single factor, the same for every gene, which allows for the spots lost in decoding. We call these _scaled_ true counts. They are returned with the results:
-
-```{r scaled_true_counts}
+```{r fitted_true_counts}
 gene_rows <- !grepl("Blank", qc$STdata$species)
+ratio     <- (qc$STdata$count_true / qc$STdata$count_observed)[gene_rows]
 cat(
-  "True count over observed count, genes: ", paste(round(range(qc$STdata$count_true[gene_rows] / qc$STdata$count_observed[gene_rows]), 2), collapse = " to "),
-  "\nTrue count, blanks:                    ", paste(range(qc$STdata$count_true[!gene_rows]), collapse = " to ")
+  "Genes with a true count of zero:                  ", sum(ratio == 0),
+  "\nTrue count over observed count, the other genes:  median", round(median(ratio[ratio > 0]), 2), " range", paste(round(range(ratio[ratio > 0]), 2), collapse = " to "),
+  "\nTrue count, blanks:                               ", paste(range(qc$STdata$count_true[!gene_rows]), collapse = " to ")
 )
 ```
 
-Scaling is a fair guess for a gene with plenty of real expression. It's a poor one for a gene which is absent from the tissue, or nearly so. Such a gene still has an observed count, made up of misreads of other genes, just as a blank does. Scaled true counts take that count as evidence of expression, and the gene comes out with a middling PPV where the right answer is close to zero. (The [fourth tutorial](tutorial_markers.html) shows this happening to real genes, which is how the problem came to light.)
+The ratio of true to observed count runs from near zero, for genes whose counts are almost all false spots, to well above one, for genes which lose more spots to bit flips than they gain. These ratios should not be leaned on. The counts say a good deal about how false spots are distributed over the barcodes, and much less about the overall rate at which spots are lost, so the true counts themselves are rough.
 
-The alternative is to treat the true counts as unknowns, and solve for them along with the flip rates. When <span class = "code_variable">fitted_true_counts</span> is set to <span class = "code_variable">TRUE</span>, then each time the optimizer tries a set of flip rates and correlations, <span class = "function">misread.qc</span> finds the true count of each gene at which the count the model expects for that gene equals the count observed. If the misreads expected from other genes already account for the whole of a gene's observed count, its true count is set to zero. We call these _fitted_ true counts. (The [next tutorial](tutorial_methods.html#true-counts) gives the details.) Nothing else about the call changes:
+The alternative, with which flipFISH began, is to take the true count of every gene to be its observed count, less the background expected on its barcode, multiplied by a single factor, the same for every gene, which allows for the spots lost in decoding. We call these _scaled_ true counts. They are selected with <span class = "code_variable">fitted_true_counts = FALSE</span>. Nothing else about the call changes:
 
-```{r fit_model_fitted}
-time_fitted <- system.time(
-  qc_fitted <- misread.qc(
-    STdata             = STdata,
-    codebook           = codebook,
-    maxHam             = max_correctable_Hamming_distance,
-    weights            = list(blank = 10, prior = 0.5, dispersion = 0.5),
-    fitted_true_counts = TRUE,
-    verbose            = FALSE
-  )
+```{r fit_model_scaled}
+qc_scaled <- misread.qc(
+  STdata             = STdata,
+  codebook           = codebook,
+  bit_org            = bit_org,
+  maxHam             = max_correctable_Hamming_distance,
+  weights            = list(blank = 10, prior = 0.5, dispersion = 0.5),
+  fitted_true_counts = FALSE,
+  verbose            = FALSE
 )
-cat("Elapsed time (minutes):", round(time_fitted[["elapsed"]] / 60, 1))
 ```
 
-Fitted true counts cost time. Each evaluation of the objective takes about one and a half times as long, and the optimizer tends to need more of them, so expect a fit to take from one and a half to three times as long as the same fit with scaled true counts.
+Here are the two sets of estimates, gene by gene:
 
-<h3>What changes</h3>
-
-Start with the plot of expected against observed counts:
-
-```{r plot_counts_fitted}
-plot_counts(qc_fitted) +
-  theme(
-    panel.background = element_rect(fill = "white", colour = NA),
-    plot.background  = element_rect(fill = "white", colour = NA)
-  )
-```
-
-```{r fitted_numbers, echo = FALSE}
-s_fit            <- qc_fitted$STdata
-e_fit            <- qc_fitted$erctc_plus
-gene_fit         <- !grepl("Blank", s_fit$species)
-zero_fit         <- gene_fit & s_fit$count_true == 0
-n_zero           <- sum(zero_fit)
-max_blank_fit    <- max(s_fit$count_observed[!gene_fit])
-median_blank_fit <- median(s_fit$count_observed[!gene_fit])
-zero_max_ratio   <- max(s_fit$count_observed[zero_fit]) / max_blank_fit
-zero_med_ratio   <- median(s_fit$count_observed[zero_fit]) / median_blank_fit
-cor_blanks_fit   <- cor(log10(s_fit$count_observed[!gene_fit] + 1), log10(e_fit$ecc[!gene_fit] + 1))
-ratio_fit        <- (s_fit$count_true / s_fit$count_observed)[gene_fit & !zero_fit]
-```
-
-For most genes the light points have vanished behind the dark ones, as they must: the true counts were chosen to make the expected counts match. The exceptions are at the far left end of the gene panel, where some light points sit above their dark ones. Those are the genes given a true count of zero, `r n_zero` of the `r sum(gene_fit)` in this run. For each of them, the model expects misreads from other genes to supply more spots than were observed. Every one has an observed count below that of the most numerous blank (the largest is `r round(zero_max_ratio, 2)` times that count), and their median count is `r round(zero_med_ratio, 2)` times the median count of a blank. They are, in other words, genes which look like blanks. The correlation between expected and observed log counts among the blanks themselves is `r round(cor_blanks_fit, 2)`, much as before.
-
-The fitted true counts are no longer a fixed multiple of the observed counts. Among the genes with a true count above zero, the ratio of true to observed count has a median of `r round(median(ratio_fit), 1)`, and runs from near zero, for genes whose counts are almost all misreads, up to `r round(max(ratio_fit), 1)`. These ratios should not be leaned on. The counts say a good deal about how misreads are distributed over the barcodes, and much less about the overall rate at which spots are lost, so the true counts themselves are rough under either option.
-
-What we're after is PPV. Here are the two sets of estimates, gene by gene:
-
-```{r compare_true_counts}
+```{r compare_true_counts, fig.width = 6, fig.height = 6.5}
 ppv_tc <- data.frame(
-  scaled = qc$erctc_plus$PPV,
-  fitted = qc_fitted$erctc_plus[rownames(qc$erctc_plus), "PPV"],
+  fitted = qc$erctc_plus$PPV,
+  scaled = qc_scaled$erctc_plus[rownames(qc$erctc_plus), "PPV"],
   count  = qc$STdata$count_observed
 )[!grepl("Blank", rownames(qc$erctc_plus)), ]
 ppv_tc$above_blanks <- ifelse(ppv_tc$count > max_blank_count, "Above most numerous blank", "At or below most numerous blank")
-ggplot(ppv_tc, aes(x = scaled, y = fitted, color = above_blanks)) +
+ggplot(ppv_tc, aes(x = fitted, y = scaled, color = above_blanks)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   geom_point(size = 1, alpha = 0.6) +
   scale_color_manual(values = c("Above most numerous blank" = "skyblue4", "At or below most numerous blank" = "orange3")) +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
   labs(
     title = "Estimated PPV under the two ways of handling true counts",
-    x     = "PPV, scaled true counts (default)",
-    y     = "PPV, fitted true counts",
+    x     = "PPV, fitted true counts (default)",
+    y     = "PPV, scaled true counts",
     color = "Observed count"
   ) +
   theme_minimal() +
@@ -553,38 +569,42 @@ ggplot(ppv_tc, aes(x = scaled, y = fitted, color = above_blanks)) +
   )
 cat(
   "Rank correlation between the two sets of estimates:", round(cor(ppv_tc$scaled, ppv_tc$fitted, method = "spearman"), 3),
-  "\nMean change in PPV, fitted minus scaled:           ", round(mean(ppv_tc$fitted - ppv_tc$scaled), 3),
-  "\nGenes with PPV above 0.8:  scaled", sum(ppv_tc$scaled > 0.8), " fitted", sum(ppv_tc$fitted > 0.8), " both", sum(ppv_tc$scaled > 0.8 & ppv_tc$fitted > 0.8)
+  "\nMean difference in PPV, scaled minus fitted:       ", round(mean(ppv_tc$scaled - ppv_tc$fitted), 3),
+  "\nGenes with PPV of at least 0.8:  fitted", sum(ppv_tc$fitted >= 0.8), " scaled", sum(ppv_tc$scaled >= 0.8), " both", sum(ppv_tc$scaled >= 0.8 & ppv_tc$fitted >= 0.8)
 )
 ```
 
 ```{r compare_true_counts_numbers, echo = FALSE}
 tc_rho      <- cor(ppv_tc$scaled, ppv_tc$fitted, method = "spearman")
-tc_shift    <- mean(ppv_tc$fitted - ppv_tc$scaled)
+tc_shift    <- mean(ppv_tc$scaled - ppv_tc$fitted)
 low_tc      <- ppv_tc$count <= max_blank_count
 tc_low_s    <- mean(ppv_tc$scaled[low_tc])
 tc_low_f    <- mean(ppv_tc$fitted[low_tc])
 tc_high_s   <- mean(ppv_tc$scaled[!low_tc])
 tc_high_f   <- mean(ppv_tc$fitted[!low_tc])
-tc_lost     <- sum(ppv_tc$scaled > 0.8 & ppv_tc$fitted <= 0.8)
-tc_gained   <- sum(ppv_tc$scaled <= 0.8 & ppv_tc$fitted > 0.8)
+tc_more     <- sum(ppv_tc$scaled >= 0.8 & ppv_tc$fitted < 0.8)
+tc_fewer    <- sum(ppv_tc$scaled < 0.8 & ppv_tc$fitted >= 0.8)
+zero_scaled <- sum(qc_scaled$STdata$count_true[!grepl("Blank", qc_scaled$STdata$species)] == 0)
+s10         <- mean(qc_scaled$fliprates[grepl("rate10", names(qc_scaled$fliprates))])
+s01         <- mean(qc_scaled$fliprates[grepl("rate01", names(qc_scaled$fliprates))])
 ```
 
-The two options agree almost exactly on the order of the genes (a rank correlation of `r round(tc_rho, 2)`). They differ on the level. With fitted true counts the estimates are lower, by `r round(abs(tc_shift), 2)` on average, and the drop is largest among the genes with the fewest spots. Among the genes with a count above that of the most numerous blank, mean PPV goes from `r round(tc_high_s, 2)` to `r round(tc_high_f, 2)`. Among the rest, it goes from `r round(tc_low_s, 2)` to `r round(tc_low_f, 2)`. At a cutoff of $0.8$, `r tc_lost` genes which passed with scaled true counts no longer pass, and `r tc_gained` which did not now do.
+The two options agree almost exactly on the order of the genes (a rank correlation of `r round(tc_rho, 2)`). They differ on the level. With scaled true counts the estimates are higher, by `r round(tc_shift, 2)` on average, and nearly all of the difference is among the genes with the fewest spots. Among the genes with a count above that of the most numerous blank, mean PPV is `r round(tc_high_f, 2)` with fitted true counts and `r round(tc_high_s, 2)` with scaled. Among the rest, it's `r round(tc_low_f, 2)` and `r round(tc_low_s, 2)`. At a cutoff of $0.8$, `r tc_more` genes which pass with scaled true counts do not pass with fitted, and `r tc_fewer` go the other way. Scaled true counts give a true count of zero to `r zero_scaled` genes, where fitted true counts gave it to `r n_zero`.
 
-<h3>Which to use?</h3>
+<h3>Why fitted is the default</h3>
 
-With real data there is no telling which set of estimates is closer to the truth. With simulated data there is, and the [benchmarking tutorial](tutorial_benchmarks.html#scaled-or-fitted-true-counts) runs the comparison. In short, in simulations fitted true counts gave more accurate estimates of PPV, removed an upward bias which scaled true counts have, and gave much lower PPV values (often exactly zero) to genes which had no true spots at all, where scaled true counts gave them about $0.5$.
+Scaling is a fair guess for a gene with plenty of real expression. It's a poor one for a gene which is absent from the tissue, or nearly so. Such a gene still has an observed count, made up of misreads and background, just as a blank does. Scaled true counts take that count as evidence of expression, and the gene comes out with a middling PPV where the right answer is close to zero. This is how the problem came to light: with scaled true counts, and before the model had background, genes known not to be expressed in the brain were given a PPV of about one half.
 
-There are costs besides time, and they are why scaled true counts remain the default:
+Scaled true counts have a second weakness. The scaling factor is computed once, before fitting, from a single random draw of flip rates from the prior, and it fixes in advance the overall proportion of spots lost to bit flips. The level of the fitted flip rates is then whatever that one draw implies. The mean rates of the scaled fit above are `r round(s10, 3)` ($1\rightarrow 0$) and `r round(s01, 3)` ($0\rightarrow 1$), against `r round(mean(rate10), 3)` and `r round(mean(rate01), 3)` with fitted true counts.
 
-- **The estimates are noisier.** In simulations, the estimate for a given barcode varied one and a half to two times as much from one simulated run to the next with fitted true counts as with scaled ones. The gain in accuracy survives that, but it is smaller for any one run than the removal of the bias alone would suggest.
-- **Genes with very low counts can be erratic.** With fitted true counts, the PPV of a gene whose count is at or below the level of the blanks depends on exactly how many misreads the model expects for that one barcode. Usually the answer is "at least as many as were observed", and the PPV is zero or close to it. Occasionally the model expects very few, and a gene with a handful of spots is handed a high PPV. (Scaled true counts are not immune to this either.) A high PPV should not be believed for a gene whose count does not clearly exceed the blank counts, whichever option is used. A PPV of exactly zero, for its part, means only that the observed count can be explained by misreads alone. It's not proof that the gene is absent.
-- **The blanks carry more of the load.** Gene counts are matched exactly by construction, so they no longer pull on the flip rates directly. The fit is steered by the blanks and by the genes with a true count of zero. That makes the estimates somewhat more sensitive to which blanks the codebook happens to include, and makes up-weighting the blanks (<span class = "code_variable">weights\$blank</span>) more important.
-- **It is the newer option.** Fitted true counts have been tested on the one codebook used in these tutorials.
+Fitted true counts were the default from December 2026, and that decision has a history worth knowing. When the option was first written, we set criteria in advance, on simulations, for judging it better than scaled true counts. It was the more accurate in every simulation, and missed two of the three criteria by a hair, so scaled true counts stayed the default. We later overrode that outcome, for two reasons: the simulations which went on to validate the method were run with fitted true counts alone, and the dependence of scaled fits on one draw from the prior had by then come to light. The paper records the earlier criteria, the miss, and the override.
 
-A reasonable rule: if you want only to rank genes by how precisely they are decoded, either option will do, and the default is quicker. If the values themselves matter, e.g., because genes will be kept or dropped by a cutoff on PPV, or if the panel includes genes which may not be expressed in the tissue at all, fitted true counts are the better choice, used together with a floor on count.
+Fitted true counts have costs of their own:
+
+- **The blanks carry the load.** Gene counts are matched exactly by construction, so they no longer pull on the flip rates directly. The fit is steered by the blanks and by the genes with a true count of zero. That makes the estimates somewhat more sensitive to which blanks the codebook happens to include, and makes up-weighting the blanks (<span class = "code_variable">weights\$blank</span>) more important.
+- **Genes with very low counts can still be wrong.** The PPV of a gene whose count is at or below the level of the blanks depends on exactly how many false spots the model expects for that one barcode. In the harder of the paper's simulations, estimates for such genes ran high. A PPV of exactly zero, for its part, means only that the observed count can be explained by misreads and background alone. It's not proof that the gene is absent.
+- **It has been tested on one codebook**, the one used in these tutorials.
 
 <h2>Where to go next</h2>
 
-This tutorial used <span class = "function">misread.qc</span>, which computes expected counts analytically. The package has a second, independent method for estimating the same quantities by stochastic simulation, <span class = "function">misread.qc.DG</span>. The [next tutorial](tutorial_methods.html) explains the mathematics of both and compares them. The [tutorial after that](tutorial_benchmarks.html) tests <span class = "function">misread.qc</span> against simulated data with known flip rates. The [last](tutorial_markers.html) checks its estimates against what is known about where genes are expressed in the brain.
+This tutorial used <span class = "function">misread.qc</span>, which computes expected counts analytically. The package has a second, independent method for estimating the same quantities by stochastic simulation, <span class = "function">misread.qc.DG</span>. The [next tutorial](tutorial_methods.html) explains the mathematics of both and compares them. The [tutorial after that](tutorial_benchmarks.html) tests <span class = "function">misread.qc</span> against simulated data in which the truth is known. The [last](tutorial_markers.html) checks its estimates against what is known about where genes are expressed in the brain.

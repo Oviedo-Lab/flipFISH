@@ -28,9 +28,11 @@ This tutorial reviews the math behind each method, shows the pieces at work in c
 Both methods start from the same picture. A codebook $\mathcal{C}$ is an $n\times m$ matrix of ones and zeros, with one row for each of $n$ barcodes and one column for each of $m$ bits. A spot is a molecule with some true barcode $b=\langle b_1,\ldots,b_m\rangle$ from $\mathcal{C}$, which is _read_ as a series of bits $r=\langle r_1,\ldots,r_m\rangle$. Bit $j$ has _flipped_ if $r_j\neq b_j$. Two rates describe how often that happens for bit $j$:
 \[f^{\downarrow}_j = \mathrm{P}(r_j = 0\mid b_j = 1)\]
 \[f^{\uparrow}_j = \mathrm{P}(r_j = 1\mid b_j = 0)\]
-the rate of $1\rightarrow 0$ flips and the rate of $0\rightarrow 1$ flips. (In the package's output these are named <span class = "code_variable">rate10_bit</span>$j$ and <span class = "code_variable">rate01_bit</span>$j$.) Flips of different bits need not be independent, and each method has a set of pairwise _bit-flip correlations_ to capture this, two for each pair of bits $j>k$: one, $c^{1}_{jk}$, which applies to barcodes with $b_j=1$, and another, $c^{0}_{jk}$, which applies to barcodes with $b_j=0$. That makes $2m$ flip rates and $m(m-1)$ correlations, for $m(m+1)$ parameters in all. As we'll see, the two methods mean somewhat different things by "correlation".
+the rate of $1\rightarrow 0$ flips and the rate of $0\rightarrow 1$ flips. (In the package's output these are named <span class = "code_variable">rate10_bit</span>$j$ and <span class = "code_variable">rate01_bit</span>$j$.) Flips of different bits need not be independent, and each method has a set of pairwise _bit-flip correlations_ to capture this, two for each pair of bits $j>k$: one, $c^{1}_{jk}$, which applies to barcodes with $b_j=1$, and another, $c^{0}_{jk}$, which applies to barcodes with $b_j=0$. That makes $2m$ flip rates and $m(m-1)$ correlations, for $m(m+1)$ parameters. As we'll see, the two methods mean somewhat different things by "correlation".
 
-A read $r$ is then _decoded_. The spot is labelled with the barcode nearest to $r$, provided that barcode is within <span class = "code_variable">maxHam</span> bit flips of $r$ and no other barcode is just as near; otherwise it's thrown out. Each spot can thus contribute to up to three counts: the _read count_ $k_r(b)$ of spots read as exactly $b$, the _corrected count_ $k_c(b)$ of spots labelled $b$ after decoding, and the _hit count_ $k_h(b)$ of spots labelled $b$ whose true barcode is $b$. The quantity we're after is
+Not every decoded spot is a molecule. Autofluorescence, unbound probe, or the light of neighboring molecules can lead a decoder to call a barcode where there is no molecule of any gene in the panel. Both methods treat such _background_ with the parameters already introduced. Think of the tissue as made of _sites_, each of which either holds a molecule or is _empty_. An empty site has a true series of bits too, namely all $0$s, which we write $\mathbf{0}$ and which is not a barcode. Each of its bits may flip from $0$ to $1$ at the rate $f^{\uparrow}_j$, with the correlations $c^{0}_{jk}$ which apply to bits that are truly $0$, and if enough of them flip, the site is decoded as some barcode. Background thus adds a single parameter, the number of empty sites, which we write $k_T(\mathbf{0})$, for $m(m+1)+1$ in all.
+
+A read $r$ is then _decoded_. The spot is labelled with the barcode nearest to $r$, provided that barcode is within <span class = "code_variable">maxHam</span> bit flips of $r$ and no other barcode is just as near; otherwise it's thrown out. Each spot can thus contribute to up to three counts: the _read count_ $k_r(b)$ of spots read as exactly $b$, the _corrected count_ $k_c(b)$ of spots labelled $b$ after decoding, and the _hit count_ $k_h(b)$ of spots labelled $b$ whose true barcode is $b$. A spot labelled $b$ which is not a hit is either a _misread_ (a molecule of another gene) or background (an empty site). The quantity we're after is
 \[\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}\]
 The corrected count is observed. The hit count is not, which is why a model is needed.
 
@@ -111,9 +113,11 @@ To simulate a whole MERFISH run, the DG method needs to know how many spots of e
 \[k_T(c,g)\sim\mathrm{Poisson}(\Lambda_{cg})\]
 (The $c$ here stands for "cell". It's not the $c$ of the corrected count $k_c$, which stands for "corrected".) The gamma distribution is parameterized by its mean $\lambda_g$ and its variance $\sigma^2_g$, both of which come from the summary statistics. This is what the <span class = "code_variable">rates</span> and <span class = "code_variable">variance</span> columns of the input are for. Blanks are given a true count of zero.
 
-One adjustment is needed. The observed rate of a gene is the rate at which its spots were _decoded_, and some spots are lost to bit flips, so the true rate must have been higher. The method estimates the proportion $d$ of spots which survive decoding as the probability of having no more flips than the decoder can always correct, treating the number of flips in a spot as Poisson-distributed with mean $m\bar{f}$, where $m$ is the number of bits in a barcode (as [above](#common-ground)) and $\bar{f}$ is the average flip rate over the bits of a typical barcode. The mean $\lambda_g$ is then set to the observed rate of gene $g$ divided by $d$.
+Empty sites are simulated in just the same way as molecules. Their thresholds and their matrix $\Sigma_{\mathbf{0}}$ are built from the $0\rightarrow 1$ flip rates and the correlations $c^{0}_{jk}$, the number of empty sites proposed for the run is scaled down to the $N$ simulated cells, and that many sites are drawn, thresholded, and decoded. Those which are decoded as a barcode are its background spots.
 
-Note that $d$ is the same for every gene, so the DG method takes true counts to be proportional to observed counts. In the terms introduced [below](#true-counts) for <span class = "function">misread.qc</span>, the true counts of the DG method are always scaled and never fitted. The two methods do differ in when the scaling factor is computed. <span class = "function">misread.qc</span> computes its factor once, before fitting, and holds it fixed. In the DG method the factor is $1/d$, and $d$ depends on the flip rates, so it's computed anew for every set of flip rates the search tries.
+Two adjustments are needed. The observed rate of a gene is the rate at which spots were decoded _as_ that gene, and some of those are background, so the background just simulated on its barcode, per cell, is subtracted from it first (with a floor of zero). And some of a gene's own spots are lost to bit flips, so the true rate must have been higher than what's left. The method estimates the proportion $d$ of spots which survive decoding as the probability of having no more flips than the decoder can always correct, treating the number of flips in a spot as Poisson-distributed with mean $m\bar{f}$, where $m$ is the number of bits in a barcode (as [above](#common-ground)) and $\bar{f}$ is the average flip rate over the bits of a typical barcode. The mean $\lambda_g$ is then set to the observed rate of gene $g$, less background, divided by $d$.
+
+Note that $d$ is the same for every gene, so the DG method takes true counts to be proportional to observed counts less background. In the terms introduced [below](#true-counts) for <span class = "function">misread.qc</span>, the true counts of the DG method are always scaled and never fitted. The two methods do differ in when the scaling factor is computed. With scaled true counts, <span class = "function">misread.qc</span> computes its factor once, before fitting, and holds it fixed. In the DG method the factor is $1/d$, and $d$ depends on the flip rates, so it's computed anew for every set of flip rates the search tries.
 
 With true counts in hand, each spot is drawn and thresholded as described above, looked up in the correction table, and tallied.
 
@@ -121,7 +125,7 @@ With true counts in hand, each spot is drawn and thresholded as described above,
 
 A single simulation tells us what counts to expect from one particular set of flip rates and correlations. To find the flip rates and correlations which best explain the observed counts, <span class = "function">misread.qc.DG</span> runs a Markov chain Monte Carlo search with simulated annealing (MCMCSA). At each step of the chain:
 
-1. New values for the parameters are proposed, by adding Gaussian noise to the current values.
+1. New values for the parameters are proposed, by adding Gaussian noise to the current values. (The number of empty sites is proposed on a log scale.)
 2. A full simulation is run with the proposed values, and scored by the mean squared log error (msle) between the simulated corrected counts and the observed ones. Blanks and genes need not count equally toward this score. Their relative weight follows a schedule set by <span class = "code_variable">weights\$max_blank</span> and <span class = "code_variable">weights\$min_blank</span>, described below.
 3. The proposal is accepted if its score is better than the current one. If it's worse by $\Delta$, it's accepted anyway with probability $\exp(-\Delta/T)$, for a "temperature" $T$. Otherwise the chain stays put and a new proposal is made.
 
@@ -197,52 +201,64 @@ total_package <- flipFISH:::tr_sum_check(
 cat("Sum over all", nrow(all_patterns), "flip patterns:", total, "\nSame, from the package:       ", total_package)
 ```
 
+None of this requires $b$ to be a barcode. For an empty site, $b$ is the series of all $0$s: $T(\mathbf{0}\rightarrow r)$ is the probability that an empty site is read as $r$, every bit which is $1$ in $r$ is a flip, every flip rate is a $0\rightarrow 1$ rate, and every correlation is a $c^{0}_{jk}$.
+
 <h3 id="expected-counts">Expected counts</h3>
 
-Expected counts can be computed by adding up transformation rates. Suppose the true count of each barcode $b'$ in the codebook is $k_T(b')$, and let $\mathcal{D}^{-1}(b)$ be the set of all reads which the decoder corrects to $b$ (including $b$ itself). The expected corrected count of $b$ is the sum, over every barcode $b'$ and every read $r$ which would be corrected to $b$, of the number of spots of $b'$ expected to be read as $r$:
-\[\mathrm{E}[k_c(b)] = \sum_{b'\in\mathcal{C}}\left(k_T(b')\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r)\right)\]
-The expected read count is the same sum restricted to the single read $r=b$, and the expected hit count is the same sum restricted to the single true barcode $b'=b$:
-\[\mathrm{E}[k_r(b)] = \sum_{b'\in\mathcal{C}}k_T(b')\,T(b'\rightarrow b)\]
+Expected counts can be computed by adding up transformation rates. Suppose the true count of each barcode $b'$ in the codebook is $k_T(b')$ and the number of empty sites is $k_T(\mathbf{0})$, and let $\mathcal{D}^{-1}(b)$ be the set of all reads which the decoder corrects to $b$ (including $b$ itself). The expected corrected count of $b$ is the sum, over every true series $b'$ (each barcode, and the series of all $0$s) and every read $r$ which would be corrected to $b$, of the number of sites of $b'$ expected to be read as $r$:
+\[\mathrm{E}[k_c(b)] = \sum_{b'\in\mathcal{C}\cup\{\mathbf{0}\}}\left(k_T(b')\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r)\right)\]
+The expected read count is the same sum restricted to the single read $r=b$, the expected hit count is the same sum restricted to the single true barcode $b'=b$, and the expected _background count_, which we write $\mathrm{E}[k_0(b)]$, is the same sum restricted to the empty sites, $b'=\mathbf{0}$:
+\[\mathrm{E}[k_r(b)] = \sum_{b'\in\mathcal{C}\cup\{\mathbf{0}\}}k_T(b')\,T(b'\rightarrow b)\]
 \[\mathrm{E}[k_h(b)] = k_T(b)\sum_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r)\]
+\[\mathrm{E}[k_0(b)] = k_T(\mathbf{0})\sum_{r\in\mathcal{D}^{-1}(b)}T(\mathbf{0}\rightarrow r)\]
+What's left of the expected corrected count, once hits and background are taken away, is the expected count of misreads. <span class = "function">misread.qc</span> returns the background and misread shares of each barcode's expected count separately; one minus PPV is their sum.
+
+For the codebook used in these tutorials, with four $1$s in every barcode and single-bit correction, an empty site becomes a background spot of $b$ in one of three ways: exactly the four bits of $b$ flip (an exact read), exactly three of them do (a read with one bit missing), or all four and one other do (a read with one bit added).
 For a real codebook these sums have a great many terms, nearly all of them negligible, as most reads which would be corrected to $b$ are many flips away from most other barcodes $b'$. The argument <span class = "code_variable">max_flips</span> of <span class = "function">misread.qc</span> skips any term which would require more than that many flips.
 
-<h3 id="true-counts">True counts, scaled or fitted</h3>
+<h3 id="true-counts">True counts, fitted or scaled</h3>
 
-The true counts $k_T$ are not known, except for blanks, which have a true count of zero. For genes they must come from somewhere, and <span class = "function">misread.qc</span> offers two options.
+The true counts $k_T$ are not known, except for blanks, which have a true count of zero. For genes they must come from somewhere, and <span class = "function">misread.qc</span> offers two options. (The number of empty sites is not known either, but it's a parameter, estimated with the flip rates under both options.)
 
-**Scaled true counts** (the default). The true count of every gene is taken to be its observed corrected count multiplied by a single factor, $k_T(g)=s\,k_c(g)$, to make up for the spots lost in decoding. The factor $s$ is computed once, before fitting. A set of flip rates is drawn from the prior, the corrected counts expected under them are computed with the observed gene counts standing in for the true counts, and $s$ is the number of spots which went in divided by the number which came out. The factor also settles in advance how many spots the model takes to have been lost in decoding, and the overall level of the fitted flip rates has to agree with it, whatever the data say. (The [benchmarking tutorial](tutorial_benchmarks.html#scaled-or-fitted-true-counts) shows this happening.) And scaling builds in an assumption, that true counts are proportional to observed counts. For a gene which is well expressed that's close enough. For a gene whose observed count is mostly misreads of other genes, it's not: the misreads are scaled up along with everything else and counted as evidence of true expression.
-
-**Fitted true counts** (<span class = "code_variable">fitted_true_counts = TRUE</span>). The formula above for the expected corrected count is linear in the true counts. Write $A(b'\rightarrow b)$ for the probability that a spot of $b'$ is decoded as $b$, i.e., for the inner sum:
+**Fitted true counts** (the default). The formula above for the expected corrected count is linear in the true counts. Write $A(b'\rightarrow b)$ for the probability that a site of $b'$ is decoded as $b$, i.e., for the inner sum:
 \[A(b'\rightarrow b)=\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r)\]
 The expected corrected count of a barcode $b$ is then:
-\[\mathrm{E}[k_c(b)] = \sum_{g}k_T(g)\,A(g\rightarrow b)\]
-where the sum runs over the genes only, as blanks have no true spots. For any given flip rates and correlations, then, we can ask, for every gene $g$, for the true counts at which the expected count of $g$ equals its observed count:
-\[\sum_{g'}k_T(g')\,A(g'\rightarrow g) = k_c(g)\]
-That's one linear equation for each gene, and so as many equations as there are unknowns. One further condition is needed, which is that a count cannot be negative. Suppose the misreads which the model expects to land on gene $g$ from the other genes come, on their own, to more than its observed count. Then the equation for $g$ could be satisfied only by a negative true count. The nearest admissible value is zero, and its true count is set to that. Its expected count is then nothing but those misreads from other genes, which by supposition come to more than its observed count. The model is left expecting more spots of $g$ than were seen, and no choice of true count for $g$ can bring that down any further. So for every gene, one of two things holds. Either:
+\[\mathrm{E}[k_c(b)] = \sum_{g}\left(k_T(g)\,A(g\rightarrow b)\right) + k_T(\mathbf{0})\,A(\mathbf{0}\rightarrow b)\]
+where the sum runs over the genes only, as blanks have no true spots, and the last term is the expected background on $b$. For any given flip rates, correlations, and number of empty sites, then, we can ask, for every gene $g$, for the true counts at which the expected count of $g$ equals its observed count:
+\[\sum_{g'}\left(k_T(g')\,A(g'\rightarrow g)\right) + k_T(\mathbf{0})\,A(\mathbf{0}\rightarrow g) = k_c(g)\]
+That's one linear equation for each gene, and so as many equations as there are unknowns. One further condition is needed, which is that a count cannot be negative. Suppose the misreads which the model expects to land on gene $g$ from the other genes, together with the background it expects there, come to more than the observed count of $g$. Then the equation for $g$ could be satisfied only by a negative true count. The nearest admissible value is zero, and its true count is set to that. Its expected count is then nothing but those misreads and that background, which by supposition come to more than its observed count. The model is left expecting more spots of $g$ than were seen, and no choice of true count for $g$ can bring that down any further. So for every gene, one of two things holds. Either:
 \[k_T(g)>0\ \text{ and }\ \mathrm{E}[k_c(g)]=k_c(g)\]
 or:
 \[k_T(g)=0\ \text{ and }\ \mathrm{E}[k_c(g)]\geq k_c(g)\]
 flipFISH finds the solution by sweeping through the genes, updating the true count of each in turn to satisfy its own equation given the current true counts of the others (or to zero, if that would take a negative value), and repeating until nothing changes. As a spot is far more likely to be decoded as its own barcode than as any other one, each gene's equation is dominated by its own true count, and a handful of sweeps is enough.
 
-The true counts are solved for afresh at every set of flip rates and correlations the optimizer tries. They are functions of those parameters, not extra parameters. Two consequences are worth drawing out.
+The true counts are solved for afresh at every set of parameters the optimizer tries. They are functions of those parameters, not extra parameters. Two consequences are worth drawing out.
 
-The first concerns PPV, and what an estimate of it now rests on. A gene with a positive true count has an expected corrected count equal to its observed count. Its expected hits and expected misreads thus add up to exactly the spots observed, and its PPV is one minus the misreads of other genes which the model expects on its barcode, taken as a share of its _observed_ count. Two things follow which are not true of scaled true counts. A gene whose spots the model can account for wholly as misreads of other genes gets a true count of zero, and with it a PPV of exactly zero. (A scaled true count is positive for any gene with spots, so its PPV never is.) And the estimate for a gene comes to rest on a single quantity, the number of misreads expected on its one barcode. For a gene with few spots, a small error in that number is a large error in PPV, which is why estimates for genes near the level of the blanks are less steady with fitted true counts than with scaled ones (see the [basic demo](tutorial_basic.html#fitting-the-true-counts)).
+The first concerns PPV, and what an estimate of it rests on. A gene with a positive true count has an expected corrected count equal to its observed count. Its expected hits, misreads, and background thus add up to exactly the spots observed, and its PPV is one minus the misreads and background which the model expects on its barcode, taken as a share of its _observed_ count. A gene whose spots the model can account for wholly as misreads and background gets a true count of zero, and with it a PPV of exactly zero. And the estimate for a gene comes to rest on a single quantity, the number of false spots expected on its one barcode. For a gene with few spots, a small error in that number is a large error in PPV.
 
-The second concerns what the fit is fitted to. With scaled true counts, every barcode contributes to the objective function described next. With fitted true counts, the genes with positive true counts are matched exactly and contribute nothing. What's left to fit are the blanks and the genes with a true count of zero. The gene counts still matter, as they determine the true counts and so the misreads landing on every blank, but it's the blanks which steer the search.
+The second concerns what the fit is fitted to. The genes with positive true counts are matched exactly and contribute nothing to the objective function described next. What's left to fit are the blanks and the genes with a true count of zero. The gene counts still matter, as they determine the true counts and so the misreads landing on every blank, but it's the blanks which steer the search.
+
+**Scaled true counts** (<span class = "code_variable">fitted_true_counts = FALSE</span>). This is the option with which the method began. The true count of every gene is taken to be its observed corrected count, less the background expected on its barcode (with a floor of zero), multiplied by a single factor $s$ to make up for the spots lost in decoding:
+\[k_T(g)=s\,\max\left(k_c(g)-\mathrm{E}[k_0(g)],\,0\right)\]
+The factor $s$ is computed once, before fitting. A set of flip rates is drawn from the prior, the corrected counts expected under them are computed with the observed gene counts standing in for the true counts, and $s$ is the number of spots which went in divided by the number which came out. The factor settles in advance how many spots the model takes to have been lost in decoding, and the overall level of the fitted flip rates has to agree with it, whatever the data say. And scaling builds in an assumption, that true counts are proportional to observed counts less background. For a gene which is well expressed that's close enough. For a gene whose observed count is mostly misreads of other genes, it's not: the misreads are scaled up along with everything else and counted as evidence of true expression. With scaled true counts every barcode, gene or blank, contributes to the objective.
+
+Fitted true counts became the default in December 2026; the [basic demo](tutorial_basic.html#fitting-the-true-counts) says why.
 
 <h3>Fitting</h3>
 
-Because the expected counts are an explicit function of the flip rates and correlations, so are their derivatives. <span class = "function">misread.qc</span> uses these to minimize the mean squared log error between expected and observed corrected counts:
+Because the expected counts are an explicit function of the flip rates, the correlations, and the number of empty sites, so are their derivatives. <span class = "function">misread.qc</span> uses these to minimize the mean squared log error between expected and observed corrected counts:
 \[\mathrm{msle} = \frac{1}{\sum_b w_b}\sum_{b\in\mathcal{C}}w_b\left(\log\left(\mathrm{E}[k_c(b)]+1\right)-\log\left(k_c(b)+1\right)\right)^2\]
-with a quasi-Newton optimizer, L-BFGS (as implemented in [NLopt](https://nlopt.readthedocs.io/)). The weight $w_b$ is one for genes and <span class = "code_variable">weights\$blank</span> for blanks. Optional penalty terms can be added to the objective: a Gaussian prior on the parameters (<span class = "code_variable">weights\$prior</span>), a penalty on the spread of the correlations deviating from what the prior expects (<span class = "code_variable">weights\$dispersion</span>), a second msle term for read counts, if uncorrected counts are available (<span class = "code_variable">weights\$erc</span>), and a penalty on correlations which the DG method could not realize as a valid correlation matrix (<span class = "code_variable">weights\$feasibility</span>).
+with a quasi-Newton optimizer, L-BFGS (as implemented in [NLopt](https://nlopt.readthedocs.io/)). The weight $w_b$ is one for genes and <span class = "code_variable">weights\$blank</span> for blanks. Optional penalty terms can be added to the objective: a Gaussian prior on the parameters (<span class = "code_variable">weights\$prior</span>), a penalty on the spread of the correlations deviating from what the prior expects (<span class = "code_variable">weights\$dispersion</span>), a second msle term for read counts, if uncorrected counts are available (<span class = "code_variable">weights\$erc</span>), and a penalty on correlations which the DG method could not realize as a valid correlation matrix (<span class = "code_variable">weights\$feasibility</span>). The number of empty sites has no prior. It starts at the value at which background would account for half of the observed blank counts.
 
-With fitted true counts there is one more link in the chain: the true counts move when the parameters do, and the derivatives of the objective account for that movement. (It comes down to solving one more set of linear equations at each evaluation.)
+Two of these terms need a word. The read-count term is best left off for now: a real decoder turns background into exact reads far more often than flips from all $0$s can, and a fit asked to reproduce the read counts distorts its other parameters trying (see the [basic demo](tutorial_basic.html#background)). The feasibility term measures how far the fitted correlations are from a set the DG method could deliver. The CP model itself needs no such check, as it's a valid probability model whatever its correlations are. But the same measure can be read off any finished fit with <span class = "function">feasibility.check</span>, and a large value turns out to be a useful warning that the correlations are soaking up something the model doesn't describe.
+
+With fitted true counts, the default, there is one more link in the chain: the true counts move when the parameters do, and the derivatives of the objective account for that movement. (It comes down to solving one more set of linear equations at each evaluation.)
 
 The same derivatives give a confidence interval for PPV by the delta method. The curvature of the msle at the optimum gives an approximate covariance matrix for the fitted parameters, and the derivatives of $\mathrm{PPV}(b)=\mathrm{E}[k_h(b)]/\mathrm{E}[k_c(b)]$ with respect to the parameters translate that covariance into a variance for PPV.
 
 <h2>Do the two models agree?</h2>
 
-The two methods rest on different models of how bit flips come about. Before comparing what they say about real data, we can compare the models themselves. If both are handed the same flip rates, the same correlations, and the same true counts, do they predict the same read, corrected, and hit counts?
+The two methods rest on different models of how bit flips come about. Before comparing what they say about real data, we can compare the models themselves. If both are handed the same flip rates, the same correlations, the same true counts, and the same number of empty sites, do they predict the same read, corrected, and hit counts?
 
 The package has two internal functions for exactly this question. The first, <span class = "function">mQC_expected_at</span>, returns the counts the CP model expects. The second, <span class = "function">mQC_simulate_at</span>, returns the counts from a single simulation, either with spots drawn as dichotomized Gaussians, or with spots drawn by sampling flips bit by bit from the CP model's own conditional probabilities (which is how <span class = "function">sim.benchmark</span> generates data; see the [benchmarking tutorial](tutorial_benchmarks.html)).
 
@@ -256,9 +272,11 @@ summary_stats_data <- read.csv(system.file("extdata", "summary_stats_ACx_all_mic
 STdata             <- summary_stats_data[summary_stats_data$mouse == 1, ]
 rownames(STdata)   <- STdata$gene
 STdata             <- STdata[rownames(codebook), c("rates", "variance", "counts")]
+bit_org            <- read.csv(system.file("extdata", "bit_organization.csv", package = "flipFISH"))
+bit_org            <- bit_org[order(bit_org$bitNumber), ]
 ```
 
-For true counts, we take each gene's observed count and give each blank zero. For flip rates, we draw a value for each bit from a normal distribution centered on $0.03$:
+For true counts, we take each gene's observed count and give each blank zero. We stipulate two million empty sites, about the number fitted to these data below. For flip rates, we draw a value for each bit from a normal distribution centered on $0.03$:
 
 ```{r forward_setup}
 codebook_matrix               <- as.matrix(codebook)
@@ -267,6 +285,7 @@ is_blank                      <- grepl("Blank", rownames(codebook))
 true_counts                   <- as.integer(ifelse(is_blank, 0, STdata$counts))
 m                             <- ncol(codebook)
 n_pairs                       <- m * (m - 1) / 2
+n_empty                       <- 2e6
 
 set.seed(123)
 f10 <- pmax(rnorm(m, 0.03, 0.01), 0.005)
@@ -280,9 +299,9 @@ forward_compare <- function(
     parameters,  # flip rates and correlations: f10, f01, c1, c0
     n_forks = 4
   ) {
-    expected  <- flipFISH:::mQC_expected_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 6L)
-    sim_DG    <- flipFISH:::mQC_simulate_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 99L, TRUE)
-    sim_CP    <- flipFISH:::mQC_simulate_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 99L, FALSE)
+    expected  <- flipFISH:::mQC_expected_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 6L, n_empty)
+    sim_DG    <- flipFISH:::mQC_simulate_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 99L, TRUE, n_empty)
+    sim_CP    <- flipFISH:::mQC_simulate_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 99L, FALSE, n_empty)
     data.frame(
       PPV_expected = expected[!is_blank, "ehc"] / expected[!is_blank, "ecc"],
       PPV_sim_DG   = sim_DG[!is_blank, "ohc"]   / sim_DG[!is_blank, "occ"],
@@ -301,7 +320,7 @@ forward_compare <- function(
 
 <h3>Independent flips</h3>
 
-If all the correlations are zero, the two models say the same thing: each bit flips independently at its own rate. The simulated counts should then match the expected counts, up to sampling noise, whichever way the spots are drawn.
+If all the correlations are zero, the two models say the same thing: each bit flips independently at its own rate, at sites with a molecule and at empty sites alike. The simulated counts should then match the expected counts, up to sampling noise, whichever way the spots are drawn.
 
 ```{r forward_independent}
 independent <- forward_compare(c(f10, f01, rep(0, 2 * n_pairs)))
@@ -384,30 +403,54 @@ We fit these counts with <span class = "function">misread.qc</span>, with the sa
 time_CP <- system.time(
   qc_CP <- misread.qc(
     STdata, codebook,
+    bit_org = bit_org,
     maxHam  = 1,
     weights = list(blank = 10, prior = 0.5, dispersion = 0.5),
     verbose = FALSE
   )
 )
-cat("Elapsed time (seconds):", round(time_CP[["elapsed"]]), "\nFinal msle:", round(qc_CP$msle, 4))
+cat(
+  "Elapsed time (seconds):", round(time_CP[["elapsed"]]),
+  "\nFinal msle:", round(qc_CP$msle, 4),
+  "\nFitted number of empty sites:", format(round(qc_CP$empty_sites), big.mark = ",")
+)
 ```
+
+The DG method always uses scaled true counts, so for a like-for-like comparison we also fit the CP method that way:
+
+```{r fit_CP_scaled}
+time_CP_scaled <- system.time(
+  qc_CP_scaled <- misread.qc(
+    STdata, codebook,
+    bit_org            = bit_org,
+    maxHam             = 1,
+    weights            = list(blank = 10, prior = 0.5, dispersion = 0.5),
+    fitted_true_counts = FALSE,
+    verbose            = FALSE
+  )
+)
+cat("Elapsed time (seconds):", round(time_CP_scaled[["elapsed"]]), "\nFinal msle:", round(qc_CP_scaled$msle, 4))
+```
+
+The two msle values are not comparable. With fitted true counts the genes are matched exactly, so what remains is the error on the blanks and on the genes given a true count of zero; with scaled true counts every barcode contributes.
 
 <h3>Fitting by simulation</h3>
 
-Now the same data with <span class = "function">misread.qc.DG</span>. The length of the chain is set by the number of steps in each of its three phases, and the size of each simulation by the number of cells, <span class = "code_variable">N_cells</span>. The settings here are modest, to keep the run time of this tutorial reasonable; the defaults are $1{,}000$ cells and $2{,}000$ steps. 
+Now the same data with <span class = "function">misread.qc.DG</span>. The length of the chain is set by the number of steps in each of its three phases, and the size of each simulation by the number of cells, <span class = "code_variable">N_cells</span>. The settings here are modest, to keep the run time of this tutorial reasonable; the defaults are $1{,}000$ cells and $2{,}000$ steps.
 
-The remaining settings are there to keep the chain well behaved, which with a full-size codebook takes some care. There are two hazards. 
+The remaining settings are there to keep the chain well behaved, which with a full-size codebook takes some care. There are two hazards.
 
-The first is cost. The higher the flip rates being tried, the more spots are lost in decoding, and so the more true spots must be simulated to end up with the observed number decoded. Left to itself, a chain will wander into high flip rates early on, where a single simulation can take minutes. So we start it in a plausible range, by narrowing the priors on the flip rates from which its starting values are drawn (<span class = "code_variable">fliprate_priors</span>), and keep its proposals small (<span class = "code_variable">max_step_size</span>, well under its default of $0.2$). 
+The first is cost. The higher the flip rates being tried, the more spots are lost in decoding, and so the more true spots must be simulated to end up with the observed number decoded. Left to itself, a chain taking large steps will wander into high flip rates early on, where a single simulation can take minutes. So we keep its proposals small (<span class = "code_variable">max_step_size</span>, well under its default of $0.2$).
 
-The second is getting stuck. Because each score comes from a simulation, it's noisy, and a proposal which happens to score well by luck becomes the value to beat. Once the temperature has cooled, nearly every later proposal is rejected. So we keep the final temperature warmer than the default (<span class = "code_variable">min_temperature_scale</span>; with the values here the temperature falls from $0.2$ to $0.04$ rather than to $0.01$), and cap the number of proposals tried at any one step, after which the last one is accepted regardless (<span class = "code_variable">max_calls_per_step</span>). 
+The second is getting stuck. Because each score comes from a simulation, it's noisy, and a proposal which happens to score well by luck becomes the value to beat. Once the temperature has cooled, nearly every later proposal is rejected. So we keep the final temperature warmer than the default (<span class = "code_variable">min_temperature_scale</span>; with the values here the temperature falls from $0.2$ to $0.04$ rather than to $0.01$), and cap the number of proposals tried at any one step, after which the last one is accepted regardless (<span class = "code_variable">max_calls_per_step</span>).
 
-Finally, we turn on the same prior and dispersion penalties used for the conditional probability fit. 
+Finally, we give it the same tiered prior and the same prior and dispersion penalties used for the conditional probability fits.
 
 ```{r fit_DG}
 time_DG <- system.time(
   qc_DG <- misread.qc.DG(
     STdata, codebook,
+    bit_org               = bit_org,
     maxHam                = 1,
     N_cells               = 300,
     FR_search             = 100,
@@ -417,24 +460,37 @@ time_DG <- system.time(
     min_temperature_scale = 2,
     max_calls_per_step    = 10,
     n_tracker_updates     = 8,
-    fliprate_priors       = list(sd10 = 0.05, sd01 = 0.1),
     weights               = list(prior = 0.5, dispersion = 0.5)
   )
 )
 cat("\n\nElapsed time (seconds):", round(time_DG[["elapsed"]]))
 ```
 
-The report shows the chain's progress. Note the acceptance rate. Each "call" is one full simulation, and a step is only complete when a proposal is accepted, so a chain with an acceptance rate of one in four runs four simulations per step. 
+The report shows the chain's progress. Note the acceptance rate. Each "call" is one full simulation, and a step is only complete when a proposal is accepted, so a chain with an acceptance rate of one in four runs four simulations per step.
 
-The first thing to check with any Markov chain is whether it settled. The function <span class = "function">plot_MCMCsteps</span> traces four quantities over the steps of the chain, with dashed lines marking the boundaries between its three phases:
+The first thing to check with any Markov chain is whether it settled. The function <span class = "function">plot_MCMCsteps</span> traces the chain's progress over its steps, with dashed lines marking the boundaries between its three phases:
 
 ```{r plot_MCMCsteps, fig.height = 7}
 plot_MCMCsteps(qc_DG) + white_bg
 ```
 
-The top panel shows the msle falling over the flip-rate search, jumping when the chain is restarted (and the comparison of counts switches from rank-matched to gene-matched) for burn-in, then falling again. A chain which has settled is flat and stationary in all four panels to the right of the second dashed line, as the steps there are the only ones used for the results. If the traces are still trending there, the chain needs to be longer. 
+The top panel shows the msle falling over the flip-rate search, jumping when the chain is restarted (and the comparison of counts switches from rank-matched to gene-matched) for burn-in, then falling again. A chain which has settled is flat and stationary in every panel to the right of the second dashed line, as the steps there are the only ones used for the results. If the traces are still trending there, the chain needs to be longer. This is a short chain, kept short so that this tutorial builds in reasonable time, and what follows should be read with that in mind.
 
-That is the case here. The mean flip rates are still creeping upward through the last phase, and the mean PPV downward. This is a short chain, kept short so that this tutorial builds in reasonable time, and what follows should be read with that in mind. 
+One number deserves a look before any other, the number of empty sites the chain ended up with:
+
+```{r empty_sites_DG}
+cat(
+  "Empty sites, CP fit:  ", format(round(qc_CP$empty_sites), big.mark = ","),
+  "\nEmpty sites, DG chain:", format(round(qc_DG$empty_sites), big.mark = ","), "(median over the resampling phase)"
+)
+```
+
+```{r empty_sites_DG_numbers, echo = FALSE}
+dg_bg_share <- sum(qc_DG$background$ebc[grepl("Blank", rownames(qc_DG$background))]) / sum(qc_DG$erctc_plus$ecc[grepl("Blank", rownames(qc_DG$erctc_plus))])
+cp_bg_share <- sum(qc_CP$background$ebc[grepl("Blank", rownames(qc_CP$background))]) / sum(qc_CP$erctc_plus$ecc[grepl("Blank", rownames(qc_CP$erctc_plus))])
+```
+
+The CP fit attributes `r round(100 * cp_bg_share)`% of the blank spots to background. In the DG chain the figure is `r round(100 * dg_bg_share)`%. In the longer chains run for the paper, the number of empty sites drifted toward zero, leaving the chain to explain the blanks by misreads alone, with flip rates raised to supply them. Whether a chain keeps hold of the background is worth checking whenever this method is used.
 
 The other plotting functions work on the output of <span class = "function">misread.qc.DG</span> just as they do on the output of <span class = "function">misread.qc</span>. For example, here are the simulated counts against the observed ones:
 
@@ -442,163 +498,137 @@ The other plotting functions work on the output of <span class = "function">misr
 plot_counts(qc_DG) + white_bg
 ```
 
-One difference to keep in mind when reading this plot is that its counts are on the scale of the simulation, here $300$ cells, not the scale of the original data. The observed counts shown are each barcode's observed rate per cell multiplied by <span class = "code_variable">N_cells</span>. On this scale many blanks have counts in the single digits, which is the main source of noise in the DG method. 
-
-The plot also shows that this fit is a loose one. The simulated counts sit above the observed counts for most genes, and the simulated blank counts are scattered widely around the observed ones, where a good fit would track them from blank to blank (compare the same plot for a conditional probability fit in the [basic demo](tutorial_basic.html#did-the-model-fit)). 
+One difference to keep in mind when reading this plot is that its counts are on the scale of the simulation, here $300$ cells, not the scale of the original data. The observed counts shown are each barcode's observed rate per cell multiplied by <span class = "code_variable">N_cells</span>. On this scale many blanks have counts in the single digits, which is the main source of noise in the DG method. A good fit would track the observed blank counts from blank to blank (compare the same plot for a conditional probability fit in the [basic demo](tutorial_basic.html#did-the-model-fit)).
 
 <h3>Comparing the estimates</h3>
 
-Start with the flip rates, bit by bit:
+Start with the flip rates, bit by bit, setting the DG chain against the CP fit with scaled true counts:
 
 ```{r compare_fliprates, fig.width = 8, fig.height = 4}
 is_rate <- grepl("^rate", names(qc_CP$fliprates))
 fr_df <- data.frame(
-  CP   = qc_CP$fliprates[is_rate],
-  DG   = qc_DG$fliprates[is_rate],
-  type = ifelse(grepl("rate10", names(qc_CP$fliprates)[is_rate]), "1>0 flips", "0>1 flips")
+  CP        = qc_CP_scaled$fliprates[is_rate],
+  CP_fitted = qc_CP$fliprates[is_rate],
+  DG        = qc_DG$fliprates[is_rate],
+  type      = ifelse(grepl("rate10", names(qc_CP$fliprates)[is_rate]), "1>0 flips", "0>1 flips")
 )
 ggplot(fr_df, aes(x = CP, y = DG)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   geom_point(size = 2, color = "skyblue4") +
   facet_wrap(~ type) +
+  coord_equal(xlim = c(0, max(fr_df$CP, fr_df$DG)), ylim = c(0, max(fr_df$CP, fr_df$DG))) +
   labs(
     title = "Estimated flip rates, by bit",
-    x     = "Conditional probability method",
+    x     = "Conditional probability method (scaled true counts)",
     y     = "Dichotomized Gaussian method"
   ) +
   theme_minimal() + white_bg
+is10 <- fr_df$type == "1>0 flips"
 cat(
-  "Mean 1>0 flip rate:  CP", round(mean(fr_df$CP[fr_df$type == "1>0 flips"]), 3), " DG", round(mean(fr_df$DG[fr_df$type == "1>0 flips"]), 3),
-  "\nMean 0>1 flip rate:  CP", round(mean(fr_df$CP[fr_df$type == "0>1 flips"]), 3), " DG", round(mean(fr_df$DG[fr_df$type == "0>1 flips"]), 3),
-  "\nCorrelation across bits, 1>0:", round(cor(fr_df$CP[fr_df$type == "1>0 flips"], fr_df$DG[fr_df$type == "1>0 flips"]), 2),
-  "\nCorrelation across bits, 0>1:", round(cor(fr_df$CP[fr_df$type == "0>1 flips"], fr_df$DG[fr_df$type == "0>1 flips"]), 2)
+  "Mean 1>0 flip rate:  CP fitted", round(mean(fr_df$CP_fitted[is10]), 3), " CP scaled", round(mean(fr_df$CP[is10]), 3), " DG", round(mean(fr_df$DG[is10]), 3),
+  "\nMean 0>1 flip rate:  CP fitted", round(mean(fr_df$CP_fitted[!is10]), 3), " CP scaled", round(mean(fr_df$CP[!is10]), 3), " DG", round(mean(fr_df$DG[!is10]), 3),
+  "\nCorrelation across bits, 1>0:  DG with CP scaled", round(cor(fr_df$CP[is10], fr_df$DG[is10]), 2), "  CP fitted with CP scaled", round(cor(fr_df$CP[is10], fr_df$CP_fitted[is10]), 2),
+  "\nCorrelation across bits, 0>1:  DG with CP scaled", round(cor(fr_df$CP[!is10], fr_df$DG[!is10]), 2), "  CP fitted with CP scaled", round(cor(fr_df$CP[!is10], fr_df$CP_fitted[!is10]), 2)
 )
 ```
 
-And then the quantity of interest, PPV, gene by gene:
+And then the quantity of interest, PPV, gene by gene, pair by pair across the three fits:
 
-```{r compare_PPV}
+```{r compare_PPV, fig.width = 6.5, fig.height = 6}
 genes  <- rownames(qc_CP$erctc_plus)[!grepl("Blank", rownames(qc_CP$erctc_plus))]
 ppv_df <- data.frame(
-  CP    = qc_CP$erctc_plus[genes, "PPV"],
-  DG    = qc_DG$erctc_plus[genes, "PPV"],
-  count = STdata[genes, "counts"]
+  CP        = qc_CP_scaled$erctc_plus[genes, "PPV"],
+  CP_fitted = qc_CP$erctc_plus[genes, "PPV"],
+  DG        = qc_DG$erctc_plus[genes, "PPV"],
+  count     = STdata[genes, "counts"]
 )
 ggplot(ppv_df, aes(x = CP, y = DG, color = log10(count))) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   geom_point(size = 1.2, alpha = 0.7) +
   scale_color_viridis_c() +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
   labs(
     title = "Estimated PPV, by gene barcode",
-    x     = "Conditional probability method",
+    x     = "Conditional probability method (scaled true counts)",
     y     = "Dichotomized Gaussian method",
     color = "Observed\ncount (log10)"
   ) +
   theme_minimal() + white_bg
-cat(
-  "Pearson correlation: ", round(cor(ppv_df$CP, ppv_df$DG, use = "complete.obs"), 3),
-  "\nSpearman correlation:", round(cor(ppv_df$CP, ppv_df$DG, use = "complete.obs", method = "spearman"), 3),
-  "\nMean absolute difference:", round(mean(abs(ppv_df$CP - ppv_df$DG), na.rm = TRUE), 3),
-  "\nMedian PPV:  CP", round(median(ppv_df$CP), 3), " DG", round(median(ppv_df$DG, na.rm = TRUE), 3),
-  "\nGenes with PPV above 0.8:  CP", sum(ppv_df$CP > 0.8), " DG", sum(ppv_df$DG > 0.8, na.rm = TRUE), " both", sum(ppv_df$CP > 0.8 & ppv_df$DG > 0.8, na.rm = TRUE)
-)
-```
-
-```{r compare_numbers, echo = FALSE}
-rho_methods  <- cor(ppv_df$CP, ppv_df$DG, use = "complete.obs", method = "spearman")
-mad_methods  <- mean(abs(ppv_df$CP - ppv_df$DG), na.rm = TRUE)
-rho_CP_count <- cor(ppv_df$CP, ppv_df$count, method = "spearman")
-rho_DG_count <- cor(ppv_df$DG, ppv_df$count, use = "complete.obs", method = "spearman")
-blank_names  <- rownames(qc_CP$erctc_plus)[grepl("Blank", rownames(qc_CP$erctc_plus))]
-blank_fit_CP <- cor(log1p(STdata[blank_names, "counts"]), log1p(qc_CP$erctc_plus[blank_names, "ecc"]))
-blank_fit_DG <- cor(log1p(STdata[blank_names, "rates"] * qc_DG$settings$N_cells), log1p(qc_DG$erctc_plus[blank_names, "ecc"]))
-```
-
-The two methods agree, loosely, about which genes are decoded more precisely than which: their estimates of PPV have a rank correlation of `r round(rho_methods, 2)`. They do not agree closely about the values, which differ by `r round(mad_methods, 2)` on average, with the DG chain giving the higher estimates for most genes. And they do not agree about the flip rates of individual bits at all. 
-
-Some care is needed in reading even the agreement there is. Precision rises with expression level, and any sensible model will pick that up. Both sets of estimates are strongly rank-correlated with observed count (`r round(rho_CP_count, 2)` for the CP fit, `r round(rho_DG_count, 2)` for the DG chain), which accounts for much of their correlation with each other. 
-
-Nor is this a disagreement between two equally good fits. The CP fit is the better of the two by a distance. Across the blanks, the correlation between observed log counts and those the CP model expects is `r round(blank_fit_CP, 2)`. For the DG chain it is `r round(blank_fit_DG, 2)`. A longer chain with more cells per simulation will do better than the short one run here, but in our experience not enough better to close that gap in a practical amount of time: on this codebook, chains of nearly twice this length with more cells per simulation, taking the better part of an hour each, still fit the blanks far less well than the CP model does in a few minutes. 
-
-<h3>With fitted true counts</h3>
-
-Both fits above take true counts to be proportional to observed counts, <span class = "function">misread.qc</span> because that's its default and <span class = "function">misread.qc.DG</span> because it has no other way. The CP method (<span class = "function">misread.qc</span>) can do without that assumption. Here is the same fit with [fitted true counts](#true-counts):
-
-```{r fit_CP_fitted}
-time_CP_fitted <- system.time(
-  qc_CP_fitted <- misread.qc(
-    STdata, codebook,
-    maxHam             = 1,
-    weights            = list(blank = 10, prior = 0.5, dispersion = 0.5),
-    fitted_true_counts = TRUE,
-    verbose            = FALSE
-  )
-)
-cat("Elapsed time (seconds):", round(time_CP_fitted[["elapsed"]]), "\nFinal msle:", round(qc_CP_fitted$msle, 4))
-```
-
-The msle is lower than before, but the two values are not comparable: with fitted true counts the genes are matched exactly, so what remains is the error on the blanks and on the genes given a true count of zero. The estimates of PPV can be compared, though, pair by pair across the three fits:
-
-```{r compare_PPV_fitted}
-ppv_df$CP_fitted <- qc_CP_fitted$erctc_plus[genes, "PPV"]
 pair_summary <- function(x, y) c(
   spearman      = cor(x, y, use = "complete.obs", method = "spearman"),
   mean_abs_diff = mean(abs(x - y), na.rm = TRUE),
   mean_diff     = mean(y - x, na.rm = TRUE)
 )
 pairs_tab <- rbind(
-  "CP scaled, then CP fitted"       = pair_summary(ppv_df$CP, ppv_df$CP_fitted),
-  "CP scaled, then DG (scaled)"     = pair_summary(ppv_df$CP, ppv_df$DG),
-  "CP fitted, then DG (scaled)"     = pair_summary(ppv_df$CP_fitted, ppv_df$DG)
+  "CP fitted, then CP scaled"   = pair_summary(ppv_df$CP_fitted, ppv_df$CP),
+  "CP scaled, then DG (scaled)" = pair_summary(ppv_df$CP, ppv_df$DG),
+  "CP fitted, then DG (scaled)" = pair_summary(ppv_df$CP_fitted, ppv_df$DG)
 )
 knitr::kable(
   data.frame(pair = rownames(pairs_tab), pairs_tab), digits = 3, row.names = FALSE,
   col.names = c("Pair of fits", "Spearman correlation", "Mean absolute difference", "Mean difference (second minus first)")
 )
 cat(
-  "Median PPV:  CP scaled", round(median(ppv_df$CP), 3), " CP fitted", round(median(ppv_df$CP_fitted), 3), " DG", round(median(ppv_df$DG, na.rm = TRUE), 3),
-  "\nGenes with PPV above 0.8:  CP scaled", sum(ppv_df$CP > 0.8), " CP fitted", sum(ppv_df$CP_fitted > 0.8), " DG", sum(ppv_df$DG > 0.8, na.rm = TRUE),
-  "\nGenes given a true count of zero by the fitted option:", sum(qc_CP_fitted$STdata$count_true[!grepl("Blank", qc_CP_fitted$STdata$species)] == 0)
+  "Median PPV:  CP fitted", round(median(ppv_df$CP_fitted), 3), " CP scaled", round(median(ppv_df$CP), 3), " DG", round(median(ppv_df$DG, na.rm = TRUE), 3),
+  "\nGenes with PPV of at least 0.8:  CP fitted", sum(ppv_df$CP_fitted >= 0.8), " CP scaled", sum(ppv_df$CP >= 0.8), " DG", sum(ppv_df$DG >= 0.8, na.rm = TRUE),
+  "\nGenes given a true count of zero by the fitted option:", sum(qc_CP$STdata$count_true[!grepl("Blank", qc_CP$STdata$species)] == 0)
 )
 ```
 
-```{r compare_fitted_numbers, echo = FALSE}
+```{r compare_numbers, echo = FALSE}
+rho_methods  <- pairs_tab[2, "spearman"]
+mad_methods  <- pairs_tab[2, "mean_abs_diff"]
+diff_methods <- pairs_tab[2, "mean_diff"]
+rho_CP_count <- cor(ppv_df$CP, ppv_df$count, method = "spearman")
+rho_DG_count <- cor(ppv_df$DG, ppv_df$count, use = "complete.obs", method = "spearman")
+blank_names  <- rownames(qc_CP$erctc_plus)[grepl("Blank", rownames(qc_CP$erctc_plus))]
+blank_fit_CP <- cor(log1p(STdata[blank_names, "counts"]), log1p(qc_CP$erctc_plus[blank_names, "ecc"]))
+blank_fit_CS <- cor(log1p(STdata[blank_names, "counts"]), log1p(qc_CP_scaled$erctc_plus[blank_names, "ecc"]))
+blank_fit_DG <- cor(log1p(STdata[blank_names, "rates"] * qc_DG$settings$N_cells), log1p(qc_DG$erctc_plus[blank_names, "ecc"]))
 rho_scaled_fitted <- pairs_tab[1, "spearman"]
-mad_scaled_fitted <- pairs_tab[1, "mean_abs_diff"]
-shift_fitted      <- pairs_tab[1, "mean_diff"]
-blank_fit_CP_fit  <- cor(log1p(STdata[blank_names, "counts"]), log1p(qc_CP_fitted$erctc_plus[blank_names, "ecc"]))
+shift_scaled      <- pairs_tab[1, "mean_diff"]
+r10_methods <- cor(fr_df$CP[is10], fr_df$DG[is10])
+r01_methods <- cor(fr_df$CP[!is10], fr_df$DG[!is10])
 ```
 
-The two CP fits order the genes almost identically (a rank correlation of `r round(rho_scaled_fitted, 2)`) and differ in level, with the fitted true counts giving estimates which are lower by `r round(abs(shift_fitted), 2)` on average. The fit to the blanks is much the same (a correlation of `r round(blank_fit_CP_fit, 2)` between observed and expected log counts, against `r round(blank_fit_CP, 2)` with scaled true counts). Fitting the true counts moves the CP estimates further from those of the DG chain, not closer. That should not be held against it. The DG chain shares the proportionality assumption with the scaled CP fit, and it is in any case a short chain which fits the blanks loosely. Which level is nearer the truth is not something real data can settle, and the [benchmarking tutorial](tutorial_benchmarks.html#scaled-or-fitted-true-counts) takes it up with simulations.
+The two methods agree about which genes are decoded more precisely than which: the estimates of the DG chain and of the CP fit with scaled true counts have a rank correlation of `r round(rho_methods, 2)`. They agree less well about the values, which differ by `r round(mad_methods, 2)` on average (the DG chain's being `r if (diff_methods > 0) "higher" else "lower"` by `r round(abs(diff_methods), 2)` on average). About the flip rates of individual bits they agree `r if (min(r10_methods, r01_methods) < 0.3) "poorly" else "only in part"`: across bits, the correlation between the two sets of estimates is `r round(r10_methods, 2)` for $1\rightarrow 0$ flips and `r round(r01_methods, 2)` for $0\rightarrow 1$ flips.
+
+Some care is needed in reading even the agreement there is. Precision rises with expression level, and any sensible model will pick that up. Both sets of estimates are strongly rank-correlated with observed count (`r round(rho_CP_count, 2)` for the CP fit, `r round(rho_DG_count, 2)` for the DG chain), which accounts for much of their correlation with each other.
+
+Nor is this a disagreement between two equally good fits. Across the blanks, the correlation between observed log counts and those the CP model expects is `r round(blank_fit_CS, 2)` with scaled true counts and `r round(blank_fit_CP, 2)` with fitted. For the DG chain it is `r round(blank_fit_DG, 2)`. A longer chain with more cells per simulation will do better than the short one run here, but in our experience not enough better to close that gap in a practical amount of time: on this codebook, chains of nearly twice this length with more cells per simulation still fit the blanks far less well than the CP model does in a few minutes.
+
+As for the two CP fits, they order the genes almost identically (a rank correlation of `r round(rho_scaled_fitted, 2)`) and differ in level, with scaled true counts giving estimates which are `r if (shift_scaled > 0) "higher" else "lower"` by `r round(abs(shift_scaled), 2)` on average. Which level is nearer the truth is not something real data can settle. The [benchmarking tutorial](tutorial_benchmarks.html) takes it up with simulations.
 
 <h2>Benchmarks</h2>
 
-How do the two methods compare in cost? The fits above give one data point each, on the machine used to build this tutorial. (The two CP fits were made at different times, with other work running on the machine, so their times are a rough guide only. Fitting the true counts adds about half again to the cost of each evaluation, and the optimizer usually needs more evaluations.)
+How do the two methods compare in cost? The fits above give one data point each, on the machine used to build this tutorial. (The fits were made one after another, with other work possibly running on the machine, so their times are a rough guide only.)
 
 ```{r benchmark_fits}
 knitr::kable(data.frame(
-  method  = c("misread.qc (conditional probabilities), scaled true counts", "misread.qc (conditional probabilities), fitted true counts", "misread.qc.DG (dichotomized Gaussians)"),
+  method  = c("misread.qc (conditional probabilities), fitted true counts", "misread.qc (conditional probabilities), scaled true counts", "misread.qc.DG (dichotomized Gaussians)"),
   work    = c("L-BFGS, up to 500 evaluations", "L-BFGS, up to 500 evaluations", "MCMCSA, 400 steps of 300 cells"),
-  elapsed = c(time_CP[["elapsed"]], time_CP_fitted[["elapsed"]], time_DG[["elapsed"]]) / 60
+  elapsed = c(time_CP[["elapsed"]], time_CP_scaled[["elapsed"]], time_DG[["elapsed"]]) / 60
 ), digits = 1, col.names = c("Method", "Work done", "Elapsed time (minutes)"))
 ```
 
 <h3>Run time and forking</h3>
 
-Both methods spend nearly all their time in a single repeated unit of work: for the CP method, one evaluation of the expected counts and their derivatives; for the DG method, one simulation. Both units are spread over forked processes, as set by the argument <span class = "code_variable">n_forks</span>. To see how each scales, we time a single unit at several values of <span class = "code_variable">n_forks</span>, with the parameters fixed at the values fitted above. (One evaluation of the objective is run through an internal function, <span class = "function">mQC_ecc_jacobian_at</span>, which returns the derivatives of the expected corrected counts, with scaled true counts.)
+Both methods spend nearly all their time in a single repeated unit of work: for the CP method, one evaluation of the expected counts and their derivatives; for the DG method, one simulation. Both units are spread over forked processes, as set by the argument <span class = "code_variable">n_forks</span>. To see how each scales, we time a single unit at several values of <span class = "code_variable">n_forks</span>, with the flip rates and correlations fixed at the values fitted above. (One evaluation of the objective is run through an internal function, <span class = "function">mQC_ecc_jacobian_at</span>, which returns the derivatives of the expected corrected counts, with scaled true counts and no empty sites; the simulation includes the fitted number of empty sites, scaled to $300$ cells.)
 
 ```{r benchmark_forks}
 fitted_CP  <- unname(qc_CP$fliprates)
 STdata_mat <- as.matrix(STdata)
 N_cells    <- 300
+n_cells_run <- median(STdata$counts / STdata$rates)
 sim_counts <- as.integer(ifelse(is_blank, 0, round(STdata$rates * N_cells)))
+sim_empty  <- round(qc_CP$empty_sites * N_cells / n_cells_run)
 fork_grid  <- c(1, 2, 4, 8)
 fork_times <- do.call(rbind, lapply(fork_grid, function(nf) {
   t_CP <- system.time(
     flipFISH:::mQC_ecc_jacobian_at(fitted_CP, STdata_mat, codebook_matrix, 1L, as.integer(nf), 6L)
   )[["elapsed"]]
   t_DG <- system.time(
-    for (i in 1:5) flipFISH:::mQC_simulate_at(fitted_CP, sim_counts, codebook_matrix, 1L, as.integer(nf), i, TRUE)
+    for (i in 1:5) flipFISH:::mQC_simulate_at(fitted_CP, sim_counts, codebook_matrix, 1L, as.integer(nf), i, TRUE, sim_empty)
   )[["elapsed"]] / 5
   data.frame(n_forks = nf, CP_evaluation = t_CP, DG_simulation = t_DG)
 }))
@@ -608,7 +638,7 @@ knitr::kable(
 )
 ```
 
-A single DG simulation is much cheaper than a single CP evaluation. The DG method is nonetheless the slower of the two overall, for two reasons. It needs far more units of work, as a random walk through $1{,}568$ dimensions is a much less efficient search than gradient descent: the CP fit above converged in about a hundred evaluations, while the short DG chain above ran many hundreds of simulations without settling. And the cost of a DG simulation is not fixed. It grows with the number of spots simulated, and so with <span class = "code_variable">N_cells</span> and with the flip rates being tried (the higher the flip rates, the more spots must be simulated to end up with the observed number decoded). A chain allowed to wander into high flip rates can spend minutes on a single simulation, which is why the settings above keep it on a short leash. 
+A single DG simulation is much cheaper than a single CP evaluation. The DG method is nonetheless the slower of the two overall, for two reasons. It needs far more units of work, as a random walk through more than eight hundred dimensions is a much less efficient search than gradient descent: the short DG chain above ran many hundreds of simulations without settling. And the cost of a DG simulation is not fixed. It grows with the number of sites simulated, and so with <span class = "code_variable">N_cells</span>, with the number of empty sites, and with the flip rates being tried (the higher the flip rates, the more spots must be simulated to end up with the observed number decoded). A chain allowed to wander into high flip rates can spend minutes on a single simulation, which is why the settings above keep it on a short leash.
 
 <h3>Memory</h3>
 
@@ -649,17 +679,17 @@ memory <- data.frame(
   peak_Mb = c(
     peak_memory_Mb("invisible(NULL)"),
     peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 1, n_forks = 1, maxeval = 3, verbose = FALSE)"),
-    peak_memory_Mb("qc <- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, max_step_size = 0.02, fliprate_priors = list(sd10 = 0.05, sd01 = 0.1), verbose = FALSE)"),
+    peak_memory_Mb("qc <- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, max_step_size = 0.02, verbose = FALSE)"),
     peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 3, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)")
   )
 )
 knitr::kable(memory, digits = 0, col.names = c("Task", "Peak memory (Mb)"))
 ```
 
-Neither method is memory-hungry. Subtracting the first row, which is the cost of an R session with the package and data loaded, each needs on the order of a hundred megabytes at <span class = "code_variable">maxHam = 1</span>. The CP method's largest structure is the matrix of derivatives of every barcode's expected count with respect to every parameter ($819\times 1{,}568$ numbers, a few copies of which are held at once). The DG method's is the batch of Gaussian draws for the most numerous barcode. The last row shows the cost of a larger table of correctable reads, which grows quickly with <span class = "code_variable">maxHam</span>, from about $24{,}000$ entries at <span class = "code_variable">maxHam = 1</span> to about $710{,}000$ at <span class = "code_variable">maxHam = 3</span>, the largest value this codebook allows. Forks are created by the operating system as copies of the parent process which share its memory until they write to it, so the table is not duplicated for each fork. 
+Neither method is memory-hungry. Subtracting the first row, which is the cost of an R session with the package and data loaded, each needs on the order of a hundred megabytes at <span class = "code_variable">maxHam = 1</span>. The CP method's largest structure is the matrix of derivatives of every barcode's expected count with respect to every parameter ($819\times 813$ numbers, a few copies of which are held at once). The DG method's is the batch of Gaussian draws for the most numerous kind of site, which may be the empty ones. The last row shows the cost of a larger table of correctable reads, which grows quickly with <span class = "code_variable">maxHam</span>, from about $24{,}000$ entries at <span class = "code_variable">maxHam = 1</span> to about $710{,}000$ at <span class = "code_variable">maxHam = 3</span>, the largest value this codebook allows. Forks are created by the operating system as copies of the parent process which share its memory until they write to it, so the table is not duplicated for each fork. 
 
 <h2>Which to use?</h2>
 
-For estimating PPV, <span class = "function">misread.qc</span>. It is faster, it is deterministic (the same input gives the same output, with no chain to tune or diagnose), it fits real data far more closely, and its accuracy can be [benchmarked against known ground truth](tutorial_benchmarks.html). 
+For estimating PPV, <span class = "function">misread.qc</span>. It is faster, it is deterministic (the same input gives the same output, with no chain to tune or diagnose), it fits real data far more closely, it can fit the true counts where the DG method can only scale them, and it's the method which was [tested against known ground truth](tutorial_benchmarks.html). 
 
-The DG method is the more literal model of the physical process, in which correlated luminance noise is thresholded into bits, and it makes no assumption about how the conditional probability of a flip depends on earlier flips. Its weakness is the search: a random walk through this many dimensions, steered by a noisy and expensive score. Where it earns its place is as an independent check. The two models agree exactly when bits flip independently, which is a strong test of both, and a simulation of dichotomized Gaussian spots is a way of generating data with known truth which the conditional probability model did not itself produce. 
+The DG method is the more literal model of the physical process, in which correlated luminance noise is thresholded into bits, and it makes no assumption about how the conditional probability of a flip depends on earlier flips. Its weakness is the search: a random walk through this many dimensions, steered by a noisy and expensive score. Where it earns its place is as an independent check. The two models agree exactly when bits flip independently, for molecules and for empty sites alike, which is a strong test of both, and a simulation of dichotomized Gaussian spots is a way of generating data with known truth which the conditional probability model did not itself produce. 
