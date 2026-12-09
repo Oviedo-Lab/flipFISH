@@ -79,3 +79,13 @@ test_that("burn-in can cool to a set temperature and resampling be held at the p
   expect_equal(diff(log(tt[5:10])), rep(log(1e-5 / tt[5]) / 5, 5))   # geometric
   expect_equal(tt[11:14], rep(2 * 0.5 / n_par, 4))
 })
+
+test_that("a fixed share of the parameters can be proposed, with burn-in means free", {
+  args <- list(as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 3, burnin = 4, resamples = 3,
+               n_tracker_updates = 0, max_calls_per_step = 3, verbose = FALSE, seed = 5)
+  r0 <- do.call(misread.qc.DG, args)
+  r1 <- do.call(misread.qc.DG, c(args, list(control = list(move_fraction = 0.25, hold_burnin_means = FALSE))))
+  expect_true(all(is.finite(r1$msle)))
+  expect_false(isTRUE(all.equal(r0$fliprates, r1$fliprates)))
+  expect_gt(sd(r1$rate10_mean_by_step[4:7]), 0)   # burn-in means free to move
+})

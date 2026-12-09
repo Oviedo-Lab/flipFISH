@@ -4428,6 +4428,8 @@ List mQC_DG(
     double ctl_burnin_T_end  = control.containsElementNamed("burnin_temp_end")    ? as<double>(control["burnin_temp_end"])    : NA_REAL; // absolute temperature at the end of burn-in (in place of temp_end_mult times the noise)
     bool   ctl_resample_prior= control.containsElementNamed("resample_temp_prior")? as<bool>(control["resample_temp_prior"])  : false;   // resampling held at 2 * prior weight / number of parameters
     bool   ctl_log_ramp      = control.containsElementNamed("temp_log_ramp")      ? as<bool>(control["temp_log_ramp"])        : false;   // temperatures fall geometrically within a phase, not linearly
+    double ctl_move_frac     = control.containsElementNamed("move_fraction")      ? as<double>(control["move_fraction"])      : NA_REAL; // fraction of bits and of bit pairs proposed at every step (in place of the rising schedule)
+    bool   ctl_hold_means    = control.containsElementNamed("hold_burnin_means")  ? as<bool>(control["hold_burnin_means"])    : true;    // false: burn-in may move the mean flip rates the search found
     int    ctl_n_noise       = control.containsElementNamed("n_noise_sims")       ? as<int>(control["n_noise_sims"])          : 10;
     bool   ctl_adapt_temp    = control.containsElementNamed("adapt_temperature")  ? as<bool>(control["adapt_temperature"])    : true;  // false: the acceptance-rate check changes step sizes only
     bool   ctl_burnin_search = control.containsElementNamed("burnin_from_search") ? as<bool>(control["burnin_from_search"])   : false; // burn-in starts from the search's end point (correlations zeroed), not a fresh prior draw
@@ -4454,6 +4456,15 @@ List mQC_DG(
     Vdbl   blank_weight_schedule = build_annealing_schedule(    w.max_blank,     w.min_blank,     FR_search, burnin, resamples);
     Vint   n_retained_bits       = build_annealing_schedule_int(N_bits - 1,      0,               FR_search, burnin, resamples);
     Vint   n_retained_corrs      = build_annealing_schedule_int(corr_free - 1,   0,               FR_search, burnin, resamples);
+    if (!std::isnan(ctl_move_frac) && ctl_move_frac > 0.0 && ctl_move_frac <= 1.0) {
+      // A fixed share of the parameters is proposed at every step. Under the default schedule the number proposed
+      // rises to all of them as the walk cools, so that its largest moves are asked of it when they are hardest
+      // to accept; a walk proposing all of d parameters at once needs steps of the order of 1/sqrt(d).
+      int keep_bits  = N_bits    - std::max(1, static_cast<int>(std::lround(ctl_move_frac * N_bits)));
+      int keep_corrs = corr_free - std::max(1, static_cast<int>(std::lround(ctl_move_frac * corr_free)));
+      std::fill(n_retained_bits.begin(),  n_retained_bits.end(),  keep_bits);
+      std::fill(n_retained_corrs.begin(), n_retained_corrs.end(), keep_corrs);
+    }
    
     // Setup containers to track across entire walk
     NumericVector msle(n_steps);
@@ -4632,7 +4643,7 @@ List mQC_DG(
       bool have_means = !std::isnan(rate10_mean) && !std::isnan(rate01_mean);
      
       // Hold fr means constant, if burn-in stage
-      if (in_burnin && have_means) {
+      if (in_burnin && have_means && ctl_hold_means) {
         double m10 = dg_mean(rate10_next);
         double m01 = dg_mean(rate01_next);
         for (int i = 0; i < N_bits; ++i) {
