@@ -4783,6 +4783,7 @@ List mQC_DG(
           }
           ff_out() << "\n\nStep " << step << " / " << n_steps << " complete"
                       << "\n\tCurrent msle: " << round3(sim_msle_current)
+                      << "\n\tCurrent data term: " << msle_data[step - 1] << " | temperature: " << temperature_schedule[std::min(step, n_steps - 1)] << " | step size: " << step_size_schedule[std::min(step, n_steps - 1)]
                       << "\n\tAcceptance rate (this batch): " << round3(acceptance_rate)
                       << "\n\tAcceptance rate (overall): " << round3(static_cast<double>(step) / ctr)
                       << "\n\tCalls: " << ctr << std::endl;
