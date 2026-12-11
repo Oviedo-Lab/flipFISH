@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 09, 2026 (v1.1)</h4>
+            <h4 data-toc-skip class="date">December 11, 2026 (v1.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_methods.Rmd" class="external-link"><code>vignettes/articles/tutorial_methods.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_methods.Rmd</code></div>
@@ -463,7 +463,15 @@ equal and <span class="math inline">c_{jk}=0</span>. If <span class="math inline
 second, i.e., a flip of bit <span class="math inline">k</span> doubles
 the chance that bit <span class="math inline">j</span> flips, as <span class="math inline">1/(1-0.5)=2</span>. A negative value makes a flip of
 bit <span class="math inline">j</span> less likely after a flip of bit
-<span class="math inline">k</span>: at <span class="math inline">c_{jk}=-1</span>, the chance is halved, as <span class="math inline">1/(1+1)=1/2</span>.</p>
+<span class="math inline">k</span>: at <span class="math inline">c_{jk}=-1</span>, the chance is halved, as <span class="math inline">1/(1+1)=1/2</span>. A third consequence is that the
+model depends on the order of the bits (here, the order of the
+codebook’s columns): with nonzero correlations, relabeling the bits
+changes the transformation rates. The DG model has no such dependence.
+As shown below, the two models make the same predictions when flips are
+independent and differ little at correlations of the size fitted to real
+data, and the paper finds the two methods’ estimates of PPV close on the
+same real data, which suggests the dependence is small in practice; it
+has not been tested directly by refitting with the bits reordered.</p>
 <p>The formula is simple enough to write out in a few lines of R. This
 function takes a true barcode and a pattern of flips, both as vectors of
 ones and zeros, along with the flip rates and the two correlation
@@ -981,7 +989,7 @@ demo</a>, timing the fit:</p>
 <span>  <span class="st">"\nFinal msle:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">msle</span>, <span class="fl">4</span><span class="op">)</span>,</span>
 <span>  <span class="st">"\nFitted number of empty sites:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 109 </span></span>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 186 </span></span>
 <span><span class="co">## Final msle: 0.0636 </span></span>
 <span><span class="co">## Fitted number of empty sites: 1,784,099</span></span></code></pre>
 <p>True counts can be scaled instead of fitted (see <a href="#true-counts">above</a>), and we also fit the CP method that way,
@@ -998,7 +1006,7 @@ for reference:</p>
 <span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (seconds):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_CP_scaled</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="st">"\nFinal msle:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP_scaled</span><span class="op">$</span><span class="va">msle</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 109 </span></span>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 180 </span></span>
 <span><span class="co">## Final msle: 0.0942</span></span></code></pre>
 <p>The two msle values are not comparable. With fitted true counts the
 genes are matched exactly, so what remains is the error on the blanks
@@ -1552,14 +1560,14 @@ workstation.</p>
 counts</td>
 <td align="left">L-BFGS, up to 500 evaluations</td>
 <td align="left">this one</td>
-<td align="left">1.8 minutes</td>
+<td align="left">3.1 minutes</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc (conditional probabilities), scaled true
 counts</td>
 <td align="left">L-BFGS, up to 500 evaluations</td>
 <td align="left">this one</td>
-<td align="left">1.8 minutes</td>
+<td align="left">3 minutes</td>
 </tr>
 <tr class="odd">
 <td align="left">misread.qc.DG (dichotomized Gaussians), one chain</td>
@@ -1617,23 +1625,23 @@ sites, scaled to <span class="math inline">300</span> cells.)</p>
 <tbody>
 <tr class="odd">
 <td align="right">1</td>
-<td align="right">7.99</td>
-<td align="right">0.23</td>
+<td align="right">9.47</td>
+<td align="right">0.29</td>
 </tr>
 <tr class="even">
 <td align="right">2</td>
-<td align="right">4.17</td>
-<td align="right">0.16</td>
+<td align="right">6.26</td>
+<td align="right">0.19</td>
 </tr>
 <tr class="odd">
 <td align="right">4</td>
-<td align="right">2.19</td>
-<td align="right">0.12</td>
+<td align="right">3.53</td>
+<td align="right">0.13</td>
 </tr>
 <tr class="even">
 <td align="right">8</td>
-<td align="right">1.13</td>
-<td align="right">0.11</td>
+<td align="right">1.80</td>
+<td align="right">0.13</td>
 </tr>
 </tbody>
 </table>
@@ -1703,19 +1711,19 @@ on how long the optimizer or the chain runs.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Load flipFISH and data only</td>
-<td align="right">154</td>
+<td align="right">162</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 1</td>
-<td align="right">276</td>
+<td align="right">329</td>
 </tr>
 <tr class="odd">
 <td align="left">misread.qc.DG, maxHam = 1, N_cells = 300</td>
-<td align="right">374</td>
+<td align="right">583</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 3</td>
-<td align="right">316</td>
+<td align="right">343</td>
 </tr>
 </tbody>
 </table>

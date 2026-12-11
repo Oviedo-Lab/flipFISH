@@ -7,7 +7,7 @@ Michael Barkasi, principal developer and final author
 
 Claude, initial prose drafting, software cleanup and testing
 
-December 01, 2026 (v1.0)
+December 11, 2026 (v1.2)
 
 ## Introduction
 

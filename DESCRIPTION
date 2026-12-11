@@ -11,7 +11,7 @@ Description: Tools for estimating the proportion of barcodes correctly decoded
     either an analytical conditional probability model fit by gradient descent
     or a stochastic simulation of spot decoding with dichotomized Gaussians fit
     by Markov chain Monte Carlo simulated annealing. Quality control based on
-    barcode misreads is described in Moffitt et al. (2016)
+    barcode misreads is described in Moffitt and Zhuang (2016)
     <doi:10.1016/bs.mie.2016.03.020>.
 URL: https://oviedolab.org/flipFISH/, https://github.com/Oviedo-Lab/flipFISH
 BugReports: https://github.com/Oviedo-Lab/flipFISH/issues

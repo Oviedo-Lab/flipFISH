@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 09, 2026 (v1.1)</h4>
+            <h4 data-toc-skip class="date">December 11, 2026 (v1.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_basic.Rmd" class="external-link"><code>vignettes/articles/tutorial_basic.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_basic.Rmd</code></div>
@@ -572,7 +572,7 @@ sites, for <span class="math inline">813</span> in all.</p>
 <span><span class="co">## Building summary tables</span></span></code></pre>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (minutes):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_fit</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 2.2</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 3.8</span></span></code></pre>
 <p>The printed report shows what <span class="function">misread.qc</span> did. It checked the codebook, built a
 table of every possible read which the decoder would correct to some
 barcode, and then ran the optimizer, reporting the msle every tenth time
@@ -580,7 +580,7 @@ the optimizer improved it. The run ends either when the optimizer
 converges or when it hits its cap on the number of evaluations (<span class="code_variable">maxeval</span>, by default <span class="math inline">500</span>).</p>
 <p>This call is the one we recommend, and it’s the configuration which
 was put to the test in the paper’s simulations. Its arguments deserve
-comment, as do three which were left at their defaults:</p>
+comment, as do four which were left at their defaults:</p>
 <ul>
 <li>
 <span class="code_variable">weights</span> controls the objective

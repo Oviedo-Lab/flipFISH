@@ -10,10 +10,10 @@ plot_MCMCsteps(qc)
 \item{qc}{List, results from the \code{misread.qc.DG} function.}
 }
 \value{
-ggplot object tracing msle, mean flip rates, and mean PPV across the steps of the MCMCSA walk.
+ggplot object tracing the data term of the msle, mean flip rates, and mean PPV across the steps of the MCMCSA walk.
 }
 \description{
-This function takes the results from the \code{misread.qc.DG} function and makes a plot tracing the Markov chain Monte Carlo simulated annealing (MCMCSA) walk, step by step. Four quantities are shown in stacked panels sharing a common step axis: the mean squared log error (msle) of the simulated counts, the mean (across bits) 1>0 flip rate, the mean 0>1 flip rate, and the mean (across gene barcodes) simulated PPV. Dashed vertical lines mark the two phase boundaries of the walk: the end of the flip-rate search and the end of burn-in. Only the steps to the right of the second line (the resamples) are summarized in the \code{erctc_plus} and \code{fliprates} elements of the \code{misread.qc.DG} results. A walk that has settled will show all four traces flat and stationary to the right of that line.
+This function takes the results from the \code{misread.qc.DG} function and makes a plot tracing the Markov chain Monte Carlo simulated annealing (MCMCSA) walk, step by step. Four quantities are shown in stacked panels sharing a common step axis: the data term of the objective (the mean squared log error of the simulated counts, without the penalties; the penalized msle for results which do not record the data term), the mean (across bits) 1>0 flip rate, the mean 0>1 flip rate, and the mean (across gene barcodes) simulated PPV. Dashed vertical lines mark the two phase boundaries of the walk: the end of the flip-rate search and the end of burn-in. Only the steps to the right of the second line (the resamples) are summarized in the \code{erctc_plus} and \code{fliprates} elements of the \code{misread.qc.DG} results. A walk that has settled will show all four traces flat and stationary to the right of that line.
 }
 \examples{
 codebook <- matrix(c(

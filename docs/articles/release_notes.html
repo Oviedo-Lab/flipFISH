@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 09, 2026 (v1.1)</h4>
+            <h4 data-toc-skip class="date">December 11, 2026 (v1.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/release_notes.Rmd" class="external-link"><code>vignettes/articles/release_notes.Rmd</code></a></small>
       <div class="d-none name"><code>release_notes.Rmd</code></div>
@@ -134,6 +134,18 @@ runs a chain. It loads the four chains run for the paper (over a day
 each) and checks them against the three criteria fixed for them there.
 They met two and missed the third, agreement between chains, and are not
 reported as a fit.</li>
+<li>
+<span class="function">misread.qc</span>: with <span class="code_variable">max_flips</span> below <span class="math inline">1</span> (no limit on the number of flips), the
+confidence intervals on PPV were computed as if every term with any flip
+were skipped, and so were wrong; the point estimates were not affected.
+Fixed. Calls with the default <span class="code_variable">max_flips</span> of <span class="math inline">6</span>, or any value of <span class="math inline">1</span> or more, are unchanged.</li>
+<li>Help pages corrected: <span class="function">misread.qc.DG</span>
+fits true counts by default (the help of <span class="function">misread.qc</span> said it always scaled them), runs one
+more simulation per evaluation than <span class="code_variable">n_true_count_iter</span>, and has its own defaults
+for the prior on correlations; <span class="function">plot_MCMCsteps</span> traces the data term; the help of
+<span class="function">misread.qc</span> now notes that, with nonzero
+correlations, the conditional probability model depends on the order of
+the bits.</li>
 </ul>
 </div>
 <div class="section level2">

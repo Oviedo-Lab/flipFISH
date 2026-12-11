@@ -2,13 +2,13 @@
 
 ## Test environments
 
-* local: macOS Tahoe 26.6.2 (aarch64-apple-darwin20), R 4.5.2
-* win-builder: Windows Server 2022 x64 (x86_64-w64-mingw32, GCC 14.3.0), R-devel (2026-11-17 r90926 ucrt)
-* win-builder: Windows Server 2022 x64 (x86_64-w64-mingw32, GCC 14.3.0), R-release (4.6.2)
+* local: macOS 27.2.1 (aarch64-apple-darwin20), R 4.5.2 (version 1.2, 11 December 2026)
+* win-builder: Windows Server 2022 x64 (x86_64-w64-mingw32, GCC 14.3.0), R-devel (2026-11-17 r90926 ucrt) (version 1.0; to be rerun for 1.2)
+* win-builder: Windows Server 2022 x64 (x86_64-w64-mingw32, GCC 14.3.0), R-release (4.6.2) (version 1.0; to be rerun for 1.2)
 
 ## R CMD check results
 
-On win-builder (R-devel and R-release): 0 ERRORs, 0 WARNINGs, 1 NOTE (new submission; see below).
+On win-builder (R-devel and R-release, version 1.0): 0 ERRORs, 0 WARNINGs, 1 NOTE (new submission; see below).
 
 Locally, `R CMD check --as-cran` reports 0 ERRORs, 1 WARNING, and 2 NOTEs. Neither the WARNING nor the
 timestamp NOTE appears on win-builder. Notes on each:
@@ -33,7 +33,7 @@ warnings on win-builder.
 
 Expected and informational for a first submission. The words flagged as possibly misspelled in
 `DESCRIPTION` are spelled correctly: "Transcriptomic" and "transcriptomics" are standard terms in the
-field, and "Moffitt", "et", and "al" belong to the citation "Moffitt et al. (2016)".
+field, and "Moffitt" and "Zhuang" are the authors of the work cited, "Moffitt and Zhuang (2016)".
 
 ### NOTE: unable to verify current time
 
@@ -61,8 +61,8 @@ the package. The same check passes on win-builder.
   function arguments with fixed defaults, and never touches R's RNG state (in part because draws are
   made inside forked children). No system RNG is used.
 * **Examples and tests** use small synthetic codebooks (six bits, four barcodes) or a small subset of
-  the bundled sample data; all examples together run in under two seconds and the test suite in under
-  five.
+  the bundled sample data; all examples together run in about seven seconds (the longest, `plot_MCMCsteps()` and
+  `misread.qc.DG()`, about four and three seconds) and the test suite in about a minute.
 * **Tutorials are not shipped.** The long-form tutorials live under `vignettes/articles/`, are listed in
   `.Rbuildignore`, and are built only for the package website (<https://oviedolab.org/flipFISH/>).
 

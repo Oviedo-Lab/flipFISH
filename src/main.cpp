@@ -2765,7 +2765,7 @@ List mQC(
       Vdbl   A0, R0, gA0, bgc(N_barcodes, 0.0);
       if (bg) {
         k0 = STdata.bg_scale * std::exp(x0[n_fr]);
-        empty_site_rates(fr_fit, STdata.cb.barcodes, STdata.correction_table_inverted, max_flips, A0, R0, &gA0);
+        empty_site_rates(fr_fit, STdata.cb.barcodes, STdata.correction_table_inverted, STdata.max_flips, A0, R0, &gA0);
         for (int b = 0; b < N_barcodes; ++b) {bgc[b] = k0 * A0[b];}
       }
       // Jacobians of the counts expected from transcripts, true counts held fixed (N_barcodes x n_fr)
@@ -2776,10 +2776,10 @@ List mQC(
       if (!true_counts_move) {
         expected_bc_counts(
           fr_fit, STdata.bc_counts_true, STdata.cb.barcodes, STdata.correction_table_inverted,
-          STdata.n_forks, max_flips, &G_fr, nullptr, &H_fr
+          STdata.n_forks, STdata.max_flips, &G_fr, nullptr, &H_fr
         );
       } else {
-        At = transition_matrix(fr_fit, STdata.is_gene_source, STdata.cb.barcodes, STdata.correction_table_inverted, STdata.n_forks, max_flips);
+        At = transition_matrix(fr_fit, STdata.is_gene_source, STdata.cb.barcodes, STdata.correction_table_inverted, STdata.n_forks, STdata.max_flips);
         if (STdata.fitted_true_counts) {
           T = STdata.eval_results.true_counts;
           solve_true_counts(At, STdata.bc_counts, STdata.cb.genes, N_barcodes, T, 2000, 1e-12, bg ? &bgc : nullptr);
@@ -2791,7 +2791,7 @@ List mQC(
         }
         expected_bc_counts(
           fr_fit, T, STdata.cb.barcodes, STdata.correction_table_inverted,
-          STdata.n_forks, max_flips, &G_fr, nullptr, &H_fr
+          STdata.n_forks, STdata.max_flips, &G_fr, nullptr, &H_fr
         );
       }
       // Jacobians wrt the full parameter vector (N_barcodes x n_params), true counts still held fixed:

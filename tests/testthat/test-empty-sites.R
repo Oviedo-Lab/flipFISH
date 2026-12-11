@@ -211,6 +211,17 @@ test_that("empty sites are modeled by default", {
   expect_true(qc$empty_sites > 0)
 })
 
+test_that("max_flips = 0 (no limit) gives the same fit and intervals as max_flips = N_bits", {
+  for (fitted in c(FALSE, TRUE)) {
+    fit <- function(mf) misread.qc(
+      as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, max_flips = mf, maxeval = 10,
+      fitted_true_counts = fitted, verbose = FALSE
+    )
+    q0 <- fit(0); qn <- fit(n_bits)
+    expect_equal(q0$erctc_plus, qn$erctc_plus, tolerance = 1e-10)
+  }
+})
+
 test_that("misread.qc without empty sites returns neither", {
   qc <- misread.qc(as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, max_flips = 5, maxeval = 5, empty_sites = FALSE, verbose = FALSE)
   expect_null(qc$background)

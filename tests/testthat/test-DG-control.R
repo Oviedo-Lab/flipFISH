@@ -1,8 +1,9 @@
 # File written by Claude Fable 5.2
 
 # Tests for the optional switches of misread.qc.DG() (its `control` argument, December 2026): fitted true counts
-# by iteration, and the msle weighted and normalised as misread.qc() does it. With `control` omitted the method
-# is unchanged, which the pinned values of test-DG-mQC.R already check.
+# by iteration, and the msle weighted and normalised as misread.qc() does it. Since version 1.2 these are the
+# defaults; `control = list(legacy = TRUE)` gives the earlier walk. A test below checks that the defaults
+# reproduce the paper's explicit settings.
 
 library(flipFISH)
 

@@ -26,7 +26,10 @@
   cache_dir  <- paste0(doc_name, "_cache")
   stamp_file <- file.path(cache_dir, "build_stamp.txt")
 
-  cache_was_empty <- !dir.exists(cache_dir) || length(list.files(cache_dir, recursive = TRUE)) == 0
+  # The stamp file itself does not count as cached content: a document with no cached chunks (the release
+  # notes, the install page, the README) is rebuilt in full every time, and so is always freshly stamped.
+  cached_files    <- setdiff(list.files(cache_dir, recursive = TRUE), "build_stamp.txt")
+  cache_was_empty <- !dir.exists(cache_dir) || length(cached_files) == 0
 
   if (cache_was_empty || !file.exists(stamp_file)) {
     # Either this is a genuine from-empty-cache build, or the cache has leftover content from before

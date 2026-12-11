@@ -6,7 +6,7 @@ template:
 
 navbar:
   structure:
-    left:  [intro, reference, articles, tutorials, news]
+    left:  [intro, reference, articles, tutorials]
     right: [search, github, lightswitch]
   components:
     intro:
