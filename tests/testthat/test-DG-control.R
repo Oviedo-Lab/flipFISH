@@ -106,3 +106,12 @@ test_that("the default walk is the paper's, and legacy gives the earlier one", {
   expect_false(isTRUE(all.equal(d$fliprates, l$fliprates)))
   expect_error(misread.qc.DG(as.data.frame(X), as.data.frame(cb), control = "legacy"), "control must be a list")
 })
+
+test_that("the default weights of misread.qc are those of the standard fit", {
+  a <- misread.qc(as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, maxeval = 20, verbose = FALSE)
+  b <- misread.qc(as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, maxeval = 20, verbose = FALSE, weights = list(blank = 10, prior = 0.5, dispersion = 0.5))
+  u <- misread.qc(as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, maxeval = 20, verbose = FALSE, weights = list(blank = 1, prior = 0, dispersion = 0))
+  expect_identical(a$fliprates, b$fliprates)
+  expect_false(isTRUE(all.equal(a$fliprates, u$fliprates)))
+  expect_error(misread.qc(as.data.frame(X), as.data.frame(cb), weights = 10), "weights must be a list")
+})
