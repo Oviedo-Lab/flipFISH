@@ -5,32 +5,28 @@
 The [benchmarking
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.md)
 tested the estimates of misread.qc against simulated data, for which the
-truth is known. It closed on a caveat: simulations of that kind generate
-misreads in just the way the model assumes they arise, and so cannot say
-whether the model is right about a real MERFISH run.
+truth is known. It closed on a caveat: a simulation generates false
+spots in whatever way its author built it to, and cannot say how false
+spots arise in a real MERFISH run. The simulations behind the paper make
+the same point with more force. Where data were simulated as the model
+assumes, estimated PPV separated good low-count genes from bad ones
+almost perfectly. Where background was simulated in a way the model
+doesn’t describe, it still did so, less sharply. Where a whole decoder
+and filter were simulated, it did poorly. Which of these a real run
+resembles is the question that matters, and no simulation can answer it.
 
-This tutorial describes a test which uses real data. It’s a weaker test
+This tutorial describes a check which uses real data. It’s a weaker test
 than a simulation, as nothing in a real run comes labelled with its true
-precision. But it draws on information which misread.qc never sees, and
-so can catch errors which a simulation built on the model’s own
-assumptions cannot.
+precision. But it draws on information which misread.qc never sees: what
+is known about where genes are expressed.
 
-The tutorial is written as an account of what we did, in the order we
-did it, since the result changed the package. We ran the test on the
-estimates misread.qc gave at the time, which took the true count of
-every gene to be proportional to its observed count (what are now called
-*scaled* true counts, still the default). The test came out well in one
-respect and badly in another. The estimates ordered the marker genes
-much as the positions of their spots in the tissue did. But for genes
-with counts near the level of the blanks they were far too high, and
-genes which are not expressed in the tissue at all were given a PPV of
-about one half. Working out why led to a second way of handling true
-counts, *fitted* true counts, now available through the argument
-fitted_true_counts. The [basic
-demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#fitting-the-true-counts)
-shows how to use that option and the [second
-tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.html#true-counts)
-gives the math behind it. Here we cover where it came from.
+Two things should be said at the start. First, the rule by which the
+main result is read was fixed before any of the fits below was made, and
+the result came out *indeterminate*. We report it as it fell out.
+Second, an earlier version of this check, run when misread.qc had
+neither background nor fitted true counts, is what showed that scaled
+true counts fail for genes which are not expressed. That history is told
+briefly [at the end](#history).
 
 ## The idea
 
@@ -41,16 +37,16 @@ which take in the cortex, and a good deal is known about where in the
 cortex, and where in the brain at large, particular genes are expressed.
 That knowledge can be turned into a check in two ways.
 
+- **Genes which should not be there at all.** A large panel may include
+  genes which are not expressed in the tissue imaged. Every spot decoded
+  as one of these is false, a misread or background, and its PPV ought
+  to be estimated at close to zero.
 - **Genes confined to certain layers of the cortex.** The mammalian
   cortex is built in layers, and some genes are expressed in some layers
   and hardly at all in others. A spot decoded as such a gene but found
-  in a layer where the gene is not expressed is, in all likelihood, a
-  misread. The more of a gene’s spots turn up in the wrong layers, the
+  in a layer where the gene is not expressed is, in all likelihood,
+  false. The more of a gene’s spots turn up in the wrong layers, the
   lower its precision must be.
-- **Genes which should not be there at all.** A large panel may include
-  genes which are not expressed in the tissue imaged. Every spot decoded
-  as one of these is a misread, and its PPV ought to be estimated at
-  close to zero.
 
 ## The data
 
@@ -61,14 +57,14 @@ the primary auditory cortex (A1) and the primary somatosensory cortex
 (SSp). Each of the two was registered on its own, with a separate fit of
 the atlas to the slice for each area, in place of a single registration
 of the whole slice. That keeps the distortion of the layers within each
-area to a minimum, which matters here, as the test turns on the layer
-each cell is assigned to. The summary statistics for the cells of A1
-ship with the package and were used in the last two tutorials. The
-somatosensory area was captured in four of the five runs. The files
-loaded below, which hold the counts by layer, the summary statistics for
-SSp, and the list of marker genes, are not part of the installed
-package. They sit alongside the source of this tutorial, in the folder
-vignettes/articles/marker_data of the package’s repository.
+area to a minimum, which matters here, as the laminar part of the check
+turns on the layer each cell is assigned to. The summary statistics for
+the cells of A1 ship with the package and were used in the last two
+tutorials. The somatosensory area was captured in four of the five runs.
+The files loaded below, which hold the counts by layer, the summary
+statistics for SSp, and the list of marker genes, are not part of the
+installed package. They sit alongside the source of this tutorial, in
+the folder vignettes/articles/marker_data of the package’s repository.
 
 ``` r
 
@@ -149,24 +145,75 @@ all(sapply(seq_len(nrow(area_runs)), function(i) {
 
 ### Marker genes
 
-The list of marker genes was put together in three steps. First, we had
-Claude (the AI model which also drafted these tutorials) draw up, from
-memory, a list of genes in the panel with well-known expression
-patterns. That gave forty-two candidates. Second, we had Claude search
-the literature for a published source for each candidate, as a first
-round of pruning. A gene was dropped if no source could be found for the
-pattern claimed for it, or if a source contradicted that pattern, and
-the layers claimed for several of the genes which stayed were revised to
-match what the sources said. Sixteen candidates were dropped at this
-step, leaving twenty-six. Third, we checked the list which remained by
-hand. The list was settled before the layer distribution or the PPV of
-any gene on it had been looked at.
+The list of marker genes was put together in stages, and it’s worth
+being plain about who did what. First, we had Claude (the AI model which
+also drafted these tutorials) draw up, from memory, a list of genes in
+the panel with well-known expression patterns. That gave forty-two
+candidates. Second, we had Claude search the literature for a published
+source for each candidate. A gene was dropped if no source could be
+found for the pattern claimed for it, or if a source contradicted that
+pattern, and the layers claimed for several of the genes which stayed
+were revised to match what the sources said. Sixteen candidates were
+dropped at this step. Third, we checked the list which remained by hand.
+Fourth, in December 2026, the genes taken to be absent were graded by
+the strength of the evidence for their absence, and Claude surveyed the
+rest of the panel for further genes absent from the brain, which added
+one (*Atp6v1g3*). The list, the grades, and the rule below were settled
+before any of the fits in this tutorial was made.
 
 ``` r
 
 markers <- read.csv("marker_data/marker_list.csv")
 laminar <- markers[markers$group == "laminar", ]
-absent  <- markers[markers$group %in% c("absent_from_cortex", "absent_from_brain"), ]
+absent  <- markers[markers$absent_set != "", ]
+absent$absent_set <- factor(absent$absent_set, levels = c("primary", "secondary", "location_only"))
+absent  <- absent[order(absent$absent_set), ]
+knitr::kable(
+  absent[, c("gene", "absent_set", "citation")], row.names = FALSE,
+  col.names = c("Gene", "Set", "Source")
+)
+```
+
+| Gene     | Set           | Source                                         |
+|:---------|:--------------|:-----------------------------------------------|
+| Adam2    | primary       | Choi et al. 2013, Mol Biol Rep 40:787          |
+| Actl9    | primary       | Liu et al. 2026, Asian J Androl 28:871         |
+| Cox7b2   | primary       | Akter et al. 2021, Sci Rep 11:15438            |
+| Chrna9   | primary       | Morley et al. 2018, Front Cell Neurosci 12:104 |
+| Igfals   | primary       | Kim et al. 2006, J Endocrinol 189:583          |
+| Atp6v1g3 | primary       | Kawamura et al. 2015, Sci Rep 5:14027          |
+| Gbx2     | secondary     | Hevner et al. 2002, J Comp Neurol 447:8        |
+| Otx2     | secondary     | Spatazza et al. 2013, Cell Rep 3:1815          |
+| Nkx2.1   | secondary     | Nobrega-Pereira et al. 2008, Neuron 59:733     |
+| Nps      | secondary     | Clark et al. 2011, J Comp Neurol 519:1867      |
+| Prok2    | location_only | Cheng et al. 2006, J Comp Neurol 498:796       |
+| Chrnd    | location_only | Simon & Burden 1993, Mol Cell Biol 13:5133     |
+| Chrng    | location_only | Mileo et al. 1995, PNAS 92:2686                |
+| Myl4     | location_only | Barton et al. 1988, J Biol Chem 263:12669      |
+
+Fourteen genes are taken to be absent, in three sets:
+
+- **Primary** (six genes). A published source states, on direct
+  evidence, that the gene is not expressed in the brain. This set alone
+  carries the reading of the result.
+- **Secondary** (four genes). A source makes such a statement for the
+  cortex, but not for the brain as a whole. These genes are expressed
+  elsewhere in the brain.
+- **Location only** (four genes). The sources say where the gene is
+  expressed (testis, muscle, and so on) without saying in so many words
+  that it’s absent elsewhere. This is weaker evidence.
+
+A caution applies to all three. The sources are, for the most part,
+about adult tissue, and often about other species or preparations. The
+mice imaged here were between one and three weeks old. We do not treat
+the sources as ground truth for this tissue, which is one reason the
+result is read as a check and not as a test with a right answer for each
+gene. The full list, with the evidence and the caveats for each gene, is
+in the file loaded above. (Its two remaining genes, *Gad1* and *Mbp*,
+are expressed in every layer and were kept only as a comparison.)
+
+``` r
+
 knitr::kable(
   laminar[, c("gene", "expected_layers", "off_target_layers", "citation")], row.names = FALSE,
   col.names = c("Gene", "Expressed in", "Taken as not expressed in", "Source")
@@ -195,72 +242,40 @@ source says outright that expression is confined to other layers
 others the sources say where the gene is expressed without saying in so
 many words where it’s not, and the off-target layers are ones in which
 nothing we found reports it (*Rorb* is one of these). The second grade
-is the weaker, and the full list, in the file loaded above, notes it
-under each gene’s caveats. Layers in which a source reports some
-expression, or about which the sources disagree, are left out of both
-columns.
-
-``` r
-
-knitr::kable(
-  absent[, c("gene", "group", "citation")], row.names = FALSE,
-  col.names = c("Gene", "Group", "Source")
-)
-```
-
-| Gene   | Group              | Source                                         |
-|:-------|:-------------------|:-----------------------------------------------|
-| Gbx2   | absent_from_cortex | Hevner et al. 2002, J Comp Neurol 447:8        |
-| Otx2   | absent_from_cortex | Spatazza et al. 2013, Cell Rep 3:1815          |
-| Nkx2.1 | absent_from_cortex | Nobrega-Pereira et al. 2008, Neuron 59:733     |
-| Nps    | absent_from_cortex | Clark et al. 2011, J Comp Neurol 519:1867      |
-| Prok2  | absent_from_cortex | Cheng et al. 2006, J Comp Neurol 498:796       |
-| Adam2  | absent_from_brain  | Choi et al. 2013, Mol Biol Rep 40:787          |
-| Actl9  | absent_from_brain  | Liu et al. 2026, Asian J Androl 28:871         |
-| Cox7b2 | absent_from_brain  | Akter et al. 2021, Sci Rep 11:15438            |
-| Chrna9 | absent_from_brain  | Morley et al. 2018, Front Cell Neurosci 12:104 |
-| Igfals | absent_from_brain  | Kim et al. 2006, J Endocrinol 189:583          |
-| Chrnd  | absent_from_brain  | Simon & Burden 1993, Mol Cell Biol 13:5133     |
-| Chrng  | absent_from_brain  | Mileo et al. 1995, PNAS 92:2686                |
-| Myl4   | absent_from_brain  | Barton et al. 1988, J Biol Chem 263:12669      |
-
-Thirteen genes should have no spots in the cortex at all: five which are
-expressed elsewhere in the brain but not in cortex, and eight which are
-expressed outside the brain (in testis, muscle, liver, and so on). The
-full list, with the evidence and the caveats for each gene, is in the
-file loaded above. (Its remaining two genes, *Gad1* and *Mbp*, are
-expressed in every layer and were kept only as a comparison.)
+is the weaker, and the full list notes it under each gene’s caveats.
+Layers in which a source reports some expression, or about which the
+sources disagree, are left out of both columns.
 
 ## A spatial estimate of PPV
 
 For a laminar gene, the layers give a rough estimate of precision which
 owes nothing to flip rates. Suppose a gene is truly expressed only
 outside its off-target layers. Then every one of its spots in the
-off-target layers is a misread. That alone doesn’t give the gene’s total
-number of misreads, as misreads land in the other layers too. But the
-blanks say how misreads are spread over the layers, since every blank
-spot is a misread. If a share t\_{\mathrm{off}} of all blank spots falls
-in the gene’s off-target layers, then the gene’s misreads in those
-layers should be about that share of all its misreads. Writing
-f\_{\mathrm{off}} for the share of the gene’s own spots which fall in
-its off-target layers, the share of its spots which are misreads is
-f\_{\mathrm{off}}/t\_{\mathrm{off}}, and
+off-target layers is false (a misread or background). That alone doesn’t
+give the gene’s total number of false spots, as false spots land in the
+other layers too. But the blanks say how false spots are spread over the
+layers, since every blank spot is false. If a share t\_{\mathrm{off}} of
+all blank spots falls in the gene’s off-target layers, then the gene’s
+false spots in those layers should be about that share of all its false
+spots. Writing f\_{\mathrm{off}} for the share of the gene’s own spots
+which fall in its off-target layers, the share of its spots which are
+false is f\_{\mathrm{off}}/t\_{\mathrm{off}}, and
 \mathrm{PPV}\_{\mathrm{spatial}} = 1 -
 \frac{f\_{\mathrm{off}}}{t\_{\mathrm{off}}} A gene none of whose spots
 are in its off-target layers gets an estimate of one. A gene whose spots
 are spread over the layers just as the blank spots are gets an estimate
 of zero.
 
-Two assumptions are built in. One is that a gene’s misreads are spread
-over the layers as blank spots are. The other is that the gene has no
-real expression at all in its off-target layers.
+Two assumptions are built in. One is that a gene’s false spots are
+spread over the layers as blank spots are. The other is that the gene
+has no real expression at all in its off-target layers.
 
 The second assumption can fail in only one direction, and that makes
 \mathrm{PPV}\_{\mathrm{spatial}} a *lower bound* on the gene’s PPV. To
-see why, let u be the share of the gene’s spots which are misreads, so
-that its PPV is 1-u, and let e be the share of its spots which are real
-and yet lie in its off-target layers. The spots found in the off-target
-layers are then of two kinds: misreads which happened to land there,
+see why, let u be the share of the gene’s spots which are false, so that
+its PPV is 1-u, and let e be the share of its spots which are real and
+yet lie in its off-target layers. The spots found in the off-target
+layers are then of two kinds: false spots which happened to land there,
 which under the first assumption are a share u\\t\_{\mathrm{off}} of the
 gene’s spots, and real ones. So f\_{\mathrm{off}} =
 u\\t\_{\mathrm{off}} + e Dividing through by t\_{\mathrm{off}} and
@@ -269,8 +284,8 @@ subtracting from one: \mathrm{PPV}\_{\mathrm{spatial}} = 1 - u -
 If the gene truly has no expression in its off-target layers, then e=0
 and the spatial estimate equals the gene’s PPV. If it has some, then
 e\>0 and the spatial estimate falls short of the gene’s PPV, because
-real spots are being counted as misreads. It cannot come out above.
-(This is so as long as the first assumption holds. If a gene’s misreads
+real spots are being counted as false. It cannot come out above. (This
+is so as long as the first assumption holds. If a gene’s false spots
 favor other layers than blank spots do, the spatial estimate can be off
 in either direction.)
 
@@ -343,21 +358,73 @@ ggplot(profile, aes(x = layer, y = share)) +
 Some genes behave as the literature says they should, with next to
 nothing in their off-target layers (*Fezf2*, for one). Others have spots
 spread over the layers almost exactly as the blank spots are, which is
-the signature of a count made up of misreads.
+the signature of a count made up of false spots.
 
-## The test
+## The rule, fixed in advance
 
-### Fits with scaled true counts
+What should the estimates for absent genes look like? The paper’s
+simulations give an answer which depends on how the data arose. In the
+simulations where the data were produced as the model assumes, every
+absent gene was given a PPV below one half. In the two harder ones, the
+estimates for absent genes were higher, and rose with the gene’s count:
+one in which background was simulated from a description of real
+background instead of from the model (call it G2, as the paper does),
+and one in which a whole decoder and filter were simulated (G3). On G2
+the method’s estimates for low-count genes were sound. On G3 they were
+not.
 
-We fit each of the nine data sets with the settings used throughout
-these tutorials. True counts are scaled, which is the default, and was
-the only option when the test was first run.
+So real absent genes can be used to place real data against the
+simulations. The rule we fixed was this:
+
+1.  Fit each of the nine data sets with the settings used throughout
+    these tutorials.
+2.  Score an absent gene in a data set only if its count there is at
+    most four times that of the median blank. (A gene with a higher
+    count is not behaving like an absent gene, whatever the sources
+    say.)
+3.  Take the mean estimated PPV over the scored values of the primary
+    set.
+4.  Compare it with the range within which that mean should fall under
+    G2, and under G3, for simulated absent genes with the same counts
+    relative to the blanks. The ranges were computed two ways,
+    resampling whole genes and resampling single values.
+5.  Read the result as follows. A mean *above* G3’s range counts against
+    the method. A mean inside one range and outside the other places the
+    real data with that simulation. A mean inside both ranges, or
+    between them, is indeterminate.
+
+The ranges overlap, which we knew before fitting, so an indeterminate
+result was possible from the start. They are taken from the paper’s
+analysis and written in here:
 
 ``` r
 
-fits_scaled <- lapply(seq_len(nrow(area_runs)), function(i) {
+ranges <- data.frame(
+  unit    = c("Genes", "Single values"),
+  G2_low  = c(0.008, 0.083), G2_high = c(0.255, 0.166),
+  G3_low  = c(0.037, 0.148), G3_high = c(0.382, 0.263)
+)
+knitr::kable(ranges, col.names = c("Unit of resampling", "G2, lower", "G2, upper", "G3, lower", "G3, upper"))
+```
+
+| Unit of resampling | G2, lower | G2, upper | G3, lower | G3, upper |
+|:-------------------|----------:|----------:|----------:|----------:|
+| Genes              |     0.008 |     0.255 |     0.037 |     0.382 |
+| Single values      |     0.083 |     0.166 |     0.148 |     0.263 |
+
+For the laminar genes there is no rule. Their comparison with the
+spatial estimate is reported as a description.
+
+## The fits
+
+``` r
+
+bit_org <- read.csv(system.file("extdata", "bit_organization.csv", package = "flipFISH"))
+bit_org <- bit_org[order(bit_org$bitNumber), ]
+fits <- lapply(seq_len(nrow(area_runs)), function(i) {
   misread.qc(
     get_STdata(area_runs$area[i], area_runs$mouse[i]), codebook,
+    bit_org = bit_org,
     maxHam  = 1,
     weights = list(blank = 10, prior = 0.5, dispersion = 0.5),
     verbose = FALSE
@@ -368,7 +435,7 @@ fits_scaled <- lapply(seq_len(nrow(area_runs)), function(i) {
 The following function gathers the estimates from a set of fits into one
 table, adding each gene’s count as a multiple of the median blank count
 in the same data set. That ratio says how far a gene stands above the
-level of the blanks, and will matter below.
+level of the blanks.
 
 ``` r
 
@@ -376,35 +443,150 @@ gather_ppv <- function(fits) {
   do.call(rbind, lapply(seq_along(fits), function(i) {
     e      <- fits[[i]]$erctc_plus
     s      <- fits[[i]]$STdata
+    b      <- fits[[i]]$background[rownames(e), ]
     is_bl  <- grepl("Blank", s$species)
     data.frame(
       area    = area_runs$area[i], mouse = area_runs$mouse[i], gene = s$species,
       count   = s$count_observed,
       x_blank = s$count_observed / median(s$count_observed[is_bl]),
-      ecc     = e$ecc, ehc = e$ehc, PPV = e$PPV
+      ecc     = e$ecc, ehc = e$ehc, ebc = b$ebc, PPV = e$PPV
     )
   }))
 }
-ppv_scaled <- gather_ppv(fits_scaled)
+ppv <- gather_ppv(fits)
 ```
 
-### Laminar genes
+## Absent genes
+
+``` r
+
+abs_ppv        <- merge(ppv, absent[, c("gene", "absent_set")])
+abs_ppv$scored <- abs_ppv$x_blank <= 4
+by_gene <- do.call(rbind, lapply(split(abs_ppv, abs_ppv$gene), function(x) data.frame(
+  set = x$absent_set[1], gene = x$gene[1], x_blank = mean(x$x_blank), PPV = mean(x$PPV),
+  below_half = sum(x$PPV < 0.5), zero = sum(x$PPV == 0), scored = sum(x$scored)
+)))
+by_gene <- by_gene[order(by_gene$set, by_gene$x_blank), ]
+knitr::kable(by_gene, digits = 2, row.names = FALSE, col.names = c(
+  "Set", "Gene", "Count, as a multiple of the median blank", "Mean estimated PPV", "Data sets (of 9) with an estimate below 0.5", "Data sets with an estimate of exactly zero", "Data sets scored"
+))
+```
+
+| Set | Gene | Count, as a multiple of the median blank | Mean estimated PPV | Data sets (of 9) with an estimate below 0.5 | Data sets with an estimate of exactly zero | Data sets scored |
+|:---|:---|---:|---:|---:|---:|---:|
+| primary | Chrna9 | 0.38 | 0.00 | 9 | 9 | 9 |
+| primary | Igfals | 0.65 | 0.17 | 9 | 2 | 9 |
+| primary | Atp6v1g3 | 0.71 | 0.01 | 9 | 8 | 9 |
+| primary | Adam2 | 0.83 | 0.10 | 9 | 0 | 9 |
+| primary | Actl9 | 1.35 | 0.25 | 9 | 0 | 9 |
+| primary | Cox7b2 | 2.68 | 0.42 | 5 | 1 | 9 |
+| secondary | Otx2 | 0.38 | 0.02 | 9 | 7 | 9 |
+| secondary | Nps | 0.75 | 0.01 | 9 | 8 | 9 |
+| secondary | Gbx2 | 1.01 | 0.33 | 9 | 0 | 9 |
+| secondary | Nkx2.1 | 1.60 | 0.46 | 7 | 0 | 9 |
+| location_only | Chrng | 0.49 | 0.00 | 9 | 9 | 9 |
+| location_only | Prok2 | 1.94 | 0.23 | 9 | 0 | 9 |
+| location_only | Chrnd | 2.21 | 0.28 | 8 | 2 | 9 |
+| location_only | Myl4 | 9.94 | 0.66 | 0 | 0 | 0 |
+
+``` r
+
+abs_ppv$gene <- factor(abs_ppv$gene, levels = rev(by_gene$gene))
+ggplot(abs_ppv, aes(x = PPV, y = gene, color = area, shape = scored)) +
+  geom_vline(xintercept = c(0.5, 0.8), linetype = "dashed") +
+  geom_point(size = 2, alpha = 0.7, position = position_jitter(height = 0.15, width = 0, seed = 1)) +
+  facet_grid(absent_set ~ ., scales = "free_y", space = "free_y") +
+  scale_color_manual(values = c(A1 = "skyblue4", SSp = "orange3")) +
+  scale_shape_manual(values = c("TRUE" = 16, "FALSE" = 1), labels = c("TRUE" = "Scored", "FALSE" = "Count above 4 times the median blank")) +
+  xlim(0, 1) +
+  labs(
+    title = "Estimated PPV of genes taken to be absent, by data set",
+    x     = "PPV estimated by misread.qc (dashed lines: 0.5 and 0.8)",
+    y     = NULL, color = "Area", shape = NULL
+  ) +
+  theme_minimal() + white_bg +
+  theme(legend.position = "bottom", legend.box = "vertical")
+```
+
+![](tutorial_markers_files/figure-html/absent_plot-1.png)
+
+Now the rule:
+
+``` r
+
+set_summary <- do.call(rbind, lapply(levels(abs_ppv$absent_set), function(s) {
+  x <- abs_ppv[abs_ppv$absent_set == s & abs_ppv$scored, ]
+  data.frame(set = s, values = nrow(x), mean_PPV = mean(x$PPV), below_half = mean(x$PPV < 0.5), zero = sum(x$PPV == 0), kept = sum(x$PPV >= 0.8))
+}))
+knitr::kable(set_summary, digits = 3, col.names = c(
+  "Set", "Scored values", "Mean estimated PPV", "Share below 0.5", "Exactly zero", "At or above 0.8"
+))
+```
+
+| Set | Scored values | Mean estimated PPV | Share below 0.5 | Exactly zero | At or above 0.8 |
+|:---|---:|---:|---:|---:|---:|
+| primary | 54 | 0.158 | 0.926 | 20 | 0 |
+| secondary | 36 | 0.206 | 0.944 | 15 | 0 |
+| location_only | 27 | 0.170 | 0.963 | 11 | 0 |
+
+``` r
+
+primary_mean <- set_summary$mean_PPV[set_summary$set == "primary"]
+reading <- sapply(seq_len(nrow(ranges)), function(i) {
+  in_G2 <- primary_mean >= ranges$G2_low[i] & primary_mean <= ranges$G2_high[i]
+  in_G3 <- primary_mean >= ranges$G3_low[i] & primary_mean <= ranges$G3_high[i]
+  if (primary_mean > ranges$G3_high[i]) "above G3's range: against the method"
+  else if (in_G2 && !in_G3) "with G2"
+  else if (in_G3 && !in_G2) "with G3"
+  else "indeterminate"
+})
+cat(paste0("Primary set, mean estimated PPV ", round(primary_mean, 3), "; reading with ", tolower(ranges$unit), " as the unit: ", reading, collapse = "\n"))
+```
+
+``` scroll-output
+## Primary set, mean estimated PPV 0.158; reading with genes as the unit: indeterminate
+## Primary set, mean estimated PPV 0.158; reading with single values as the unit: indeterminate
+```
+
+The mean for the primary set is 0.158, and the reading is indeterminate
+whichever unit is used. It’s not above G3’s range, so by the rule the
+result doesn’t count against the method. And it doesn’t place these data
+with G2, where the method’s estimates for low-count genes were sound, or
+with G3, where they weren’t. That is a disappointing answer, and it’s
+the answer.
+
+Described without the rule, the estimates are mostly low. Of the 54
+scored values in the primary set, 93% are below one half and 20 are
+exactly zero. (For genes with these counts, G2 would give about 94%
+below one half and G3 about 81%.) No gene in any of the three sets has
+an estimate of 0.8 or more in any data set, so a cutoff of 0.8 would
+discard them all. The exceptions to “low” are the genes with the highest
+counts: *Cox7b2* (2.7 times the median blank; mean estimate 0.42),
+*Nkx2.1* (1.6 times the median blank; mean estimate 0.46), *Myl4* (9.9
+times the median blank; mean estimate 0.66). For these there are two
+readings. One is that the model expects too few false spots on those
+barcodes, in which case the estimates are wrong. The other is that the
+premise is wrong, and the gene has some spots of its own in this tissue:
+the sources are mostly about adult tissue, and a probe set can bind
+something other than its target. These data cannot say which.
+
+## Laminar genes
 
 With eleven genes in nine data sets there are ninety-nine comparisons to
 make.
 
 ``` r
 
-lam_scaled <- merge(spatial, ppv_scaled)
-lam_scaled$level <- ifelse(lam_scaled$x_blank < 3, "Count under 3 times the median blank", "Count at least 3 times the median blank")
-ggplot(lam_scaled, aes(x = PPV_spatial, y = PPV, color = level)) +
+lam <- merge(spatial, ppv)
+lam$level <- ifelse(lam$x_blank < 3, "Count under 3 times the median blank", "Count at least 3 times the median blank")
+ggplot(lam, aes(x = PPV_spatial, y = PPV, color = level)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
   geom_errorbar(aes(xmin = ppv_spatial_lo, xmax = ppv_spatial_hi), orientation = "y", width = 0, alpha = 0.4) +
   geom_point(size = 1.8) +
   scale_color_manual(values = c("Count under 3 times the median blank" = "orange3", "Count at least 3 times the median blank" = "skyblue4")) +
   coord_fixed(ratio = 1, xlim = c(0, 1), ylim = c(0, 1)) + # equal scales on the two axes
   labs(
-    title = "Laminar genes: estimated PPV vs the spatial estimate,\nscaled true counts",
+    title = "Laminar genes: estimated PPV vs the spatial estimate",
     x     = "Spatial estimate of PPV (a lower bound), with 95% interval",
     y     = "PPV estimated by misread.qc",
     color = NULL
@@ -413,7 +595,7 @@ ggplot(lam_scaled, aes(x = PPV_spatial, y = PPV, color = level)) +
   theme(legend.position = "bottom", legend.direction = "vertical")
 ```
 
-![](tutorial_markers_files/figure-html/laminar_scaled-1.png)
+![](tutorial_markers_files/figure-html/laminar_plot-1.png)
 
 ``` r
 
@@ -431,349 +613,179 @@ laminar_summary <- function(d) {
     one(d[d$x_blank >= 3, ], "Count at least 3 times the median blank")
   )
 }
-summary_scaled <- laminar_summary(lam_scaled)
-knitr::kable(summary_scaled, digits = 2, col.names = c(
+ls <- laminar_summary(lam)
+knitr::kable(ls, digits = 2, col.names = c(
   "Genes", "Comparisons", "Rank correlation", "Mean spatial estimate", "Mean estimated PPV", "Estimates below the spatial interval"
 ))
 ```
 
 | Genes | Comparisons | Rank correlation | Mean spatial estimate | Mean estimated PPV | Estimates below the spatial interval |
 |:---|---:|---:|---:|---:|---:|
-| All | 99 | 0.85 | 0.42 | 0.73 | 2 |
-| Count under 3 times the median blank | 45 | 0.89 | 0.20 | 0.58 | 0 |
-| Count at least 3 times the median blank | 54 | 0.51 | 0.61 | 0.86 | 2 |
+| All | 99 | 0.88 | 0.42 | 0.65 | 0 |
+| Count under 3 times the median blank | 45 | 0.80 | 0.20 | 0.39 | 0 |
+| Count at least 3 times the median blank | 54 | 0.72 | 0.61 | 0.87 | 0 |
 
-In one respect the estimates do well. They put the genes in nearly the
-same order as the spatial estimate does, with a rank correlation of 0.85
-over all the comparisons, and almost none fall below the spatial
-estimate, which they should not if it’s a lower bound. Recall that
-misread.qc worked from total counts alone. That its estimates line up
-with where the spots sit in the tissue is evidence that they are
-tracking something real.
+The estimates put the genes in nearly the same order as the spatial
+estimate does, with a rank correlation of 0.88 over all the comparisons,
+and none falls below the interval of the spatial estimate, which they
+should not if it’s a lower bound. Recall that misread.qc worked from
+total counts alone. That its estimates line up with where the spots sit
+in the tissue is evidence that they are tracking something real. In the
+13 comparisons where the spatial estimate is, on its own, confidently at
+least 0.8 (the lower end of its interval is 0.8 or more), misread.qc
+gives at least 0.8 in 13.
 
-In another respect they do poorly. The estimates sit well above the
-spatial ones, and the gap is widest for the genes with the lowest
-counts. Among the comparisons in which the gene’s count is under three
-times that of a typical blank, the spatial estimate averages 0.2 and the
-estimated PPV 0.58. A gap is to be expected, since the spatial estimate
-is a lower bound. A gap of that size, for genes whose spots are spread
-over the layers much as blank spots are, is not so easily explained
-away. Here are the means by gene:
+The estimates do sit above the spatial ones, and the gap is widest for
+the genes with the lowest counts. Among the comparisons in which the
+gene’s count is under three times that of a typical blank, the spatial
+estimate averages 0.2 and the estimated PPV 0.39. Some gap is to be
+expected, since the spatial estimate is a lower bound. How much of this
+one is error in the estimates can’t be told from these data, though the
+simulations give reason to think some of it is: on G2 and G3 the
+estimates for low-count genes ran high. Here are the means by gene:
 
 ``` r
 
-by_gene_scaled <- aggregate(cbind(x_blank, PPV_spatial, PPV) ~ gene, lam_scaled, mean)
-by_gene_scaled <- by_gene_scaled[order(by_gene_scaled$x_blank), ]
-knitr::kable(by_gene_scaled, digits = 2, row.names = FALSE, col.names = c(
+knitr::kable(by_gene_l, digits = 2, row.names = FALSE, col.names = c(
   "Gene", "Count, as a multiple of the median blank", "Spatial estimate", "Estimated PPV"
 ))
 ```
 
 | Gene | Count, as a multiple of the median blank | Spatial estimate | Estimated PPV |
 |:---|---:|---:|---:|
-| Foxp2 | 0.74 | 0.00 | 0.38 |
-| Unc5d | 1.04 | 0.14 | 0.59 |
-| Nxph4 | 1.78 | 0.31 | 0.65 |
-| Cplx3 | 1.87 | 0.46 | 0.73 |
-| Rspo1 | 2.17 | 0.09 | 0.55 |
-| Rorb | 5.83 | 0.30 | 0.77 |
-| Cux2 | 6.92 | 0.44 | 0.77 |
-| Fezf2 | 8.99 | 0.92 | 0.93 |
-| Syt6 | 12.07 | 0.77 | 0.87 |
-| Tle4 | 14.97 | 0.53 | 0.91 |
-| Nr4a2 | 23.08 | 0.68 | 0.94 |
+| Foxp2 | 0.74 | 0.00 | 0.00 |
+| Unc5d | 1.04 | 0.14 | 0.25 |
+| Nxph4 | 1.78 | 0.31 | 0.57 |
+| Cplx3 | 1.87 | 0.46 | 0.66 |
+| Rspo1 | 2.17 | 0.09 | 0.46 |
+| Rorb | 5.83 | 0.30 | 0.76 |
+| Cux2 | 6.92 | 0.44 | 0.82 |
+| Fezf2 | 8.99 | 0.92 | 0.96 |
+| Syt6 | 12.07 | 0.77 | 0.89 |
+| Tle4 | 14.97 | 0.53 | 0.90 |
+| Nr4a2 | 23.08 | 0.68 | 0.92 |
 
-*Foxp2* is the telling case. It’s among the best-known markers of layer
-6, and yet in these runs its count is 0.74 times that of a typical blank
-and its spots show no preference for layer 6 at all. Whatever the reason
-(one possibility is that its probes did not work in this panel), its
-spots look like misreads by every measure available. Its estimated PPV
-is 0.38.
-
-### Absent genes
-
-The thirteen absent genes make the same point more directly, as for them
-no spatial estimate is needed. The right answer is zero.
+*Foxp2* is the telling case, and one where the two estimates agree. It’s
+among the best-known markers of layer 6, and yet in these runs its count
+is 0.74 times that of a typical blank and its spots show no preference
+for layer 6 at all. Whatever the reason (one possibility is that its
+probes did not work in this panel), its spots look false by every
+measure available. Its estimated PPV is 0. Here is why, in the first
+run’s auditory cortex:
 
 ``` r
 
-abs_scaled <- ppv_scaled[ppv_scaled$gene %in% absent$gene, ]
-by_gene_absent <- aggregate(cbind(x_blank, PPV) ~ gene, abs_scaled, mean)
-by_gene_absent$highest <- aggregate(PPV ~ gene, abs_scaled, max)$PPV
-by_gene_absent <- by_gene_absent[order(by_gene_absent$x_blank), ]
-knitr::kable(by_gene_absent, digits = 2, row.names = FALSE, col.names = c(
-  "Gene", "Count, as a multiple of the median blank", "Mean estimated PPV", "Highest estimated PPV"
-))
-```
-
-| Gene | Count, as a multiple of the median blank | Mean estimated PPV | Highest estimated PPV |
-|:---|---:|---:|---:|
-| Otx2 | 0.38 | 0.39 | 0.53 |
-| Chrna9 | 0.38 | 0.42 | 0.49 |
-| Chrng | 0.49 | 0.45 | 0.48 |
-| Igfals | 0.65 | 0.43 | 0.51 |
-| Nps | 0.75 | 0.39 | 0.44 |
-| Adam2 | 0.83 | 0.52 | 0.56 |
-| Gbx2 | 1.01 | 0.61 | 0.65 |
-| Actl9 | 1.35 | 0.52 | 0.62 |
-| Nkx2.1 | 1.60 | 0.62 | 0.68 |
-| Prok2 | 1.94 | 0.52 | 0.57 |
-| Chrnd | 2.21 | 0.51 | 0.57 |
-| Cox7b2 | 2.68 | 0.59 | 0.66 |
-| Myl4 | 9.94 | 0.72 | 0.76 |
-
-``` r
-
-cat(
-  "Comparisons:", nrow(abs_scaled),
-  "\nMean estimated PPV:", round(mean(abs_scaled$PPV), 2),
-  "\nEstimates above 0.8:", sum(abs_scaled$PPV > 0.8)
-)
-```
-
-``` scroll-output
-## Comparisons: 117 
-## Mean estimated PPV: 0.51 
-## Estimates above 0.8: 0
-```
-
-Most of these genes have counts at about the level of the blanks, as
-genes with no true spots should. Their estimated PPV averages 0.51. As a
-ranking, that’s fine: these genes are near the bottom of the panel, and
-none of the estimates is above the cutoff of 0.8 used in these
-tutorials, so a cutoff would discard them. As a statement about
-precision, it’s wrong. It says that about half the spots of a gene which
-is not there are real.
-
-## What went wrong
-
-The failure has a simple cause, which is easiest to see in a single
-case. Here is *Foxp2* in the first run’s auditory cortex:
-
-``` r
-
-fx1 <- ppv_scaled[ppv_scaled$gene == "Foxp2" & ppv_scaled$area == "A1" & ppv_scaled$mouse == 1, ]
+fx1 <- ppv[ppv$gene == "Foxp2" & ppv$area == "A1" & ppv$mouse == 1, ]
 knitr::kable(data.frame(
-  quantity = c("Spots observed", "Misreads of other genes the model expects on this barcode", "Hits the model expects (true spots, correctly decoded)", "Total the model expects"),
-  spots    = c(fx1$count, fx1$ecc - fx1$ehc, fx1$ehc, fx1$ecc)
+  quantity = c("Spots observed", "Background the model expects on this barcode", "Misreads of other genes the model expects on this barcode", "Hits the model expects (true spots, correctly decoded)"),
+  spots    = c(fx1$count, fx1$ebc, fx1$ecc - fx1$ehc - fx1$ebc, fx1$ehc)
 ), digits = 0, col.names = c("", "Spots"))
 ```
 
 |                                                           | Spots |
 |:----------------------------------------------------------|------:|
 | Spots observed                                            |   367 |
-| Misreads of other genes the model expects on this barcode |   505 |
-| Hits the model expects (true spots, correctly decoded)    |   337 |
-| Total the model expects                                   |   842 |
+| Background the model expects on this barcode              |   251 |
+| Misreads of other genes the model expects on this barcode |   354 |
+| Hits the model expects (true spots, correctly decoded)    |     0 |
 
-The model expects 505 misreads of other genes to land on this barcode.
-That’s more than the 367 spots observed. On the model’s own account of
-the misreads, nothing is left over for the gene itself. But the model
-also expects 337 hits, and so a total well above what was seen. The hits
-come from the true count, and the true count was fixed before the fit
-began, at the observed count times a constant. A scaled true count
-cannot be zero for a gene with any spots at all, however well misreads
-account for them. The model is then left expecting more spots than there
-are, and PPV, computed as expected hits over expected total, lands in
-the middle of its range.
+The background and misreads which the model expects on this barcode come
+to more than the spots observed. On the model’s own account of false
+spots, nothing is left over for the gene itself, so its true count is
+zero and so are its expected hits.
 
-For a gene with a high count none of this matters, as the misreads are a
-small addition to a large number of true spots. It matters for genes
-near the level of the blanks, which are exactly the genes a
-quality-control method most needs to get right.
+## History: how this check changed the package
 
-Seeing this, the first thing we tried was a patch. Keep the fitted flip
-rates, take the misreads the model expects on each barcode, and compute
-PPV as one minus those misreads over the *observed* count, which forces
-hits and misreads to add up to what was seen. For *Foxp2* this gives
-zero, and across the marker genes it closed much of the gap. But it was
-a patch on the output of a fit whose flip rates had been estimated under
-the very assumption being patched. The better course was to change the
-fit.
+The first version of this check was run in early December 2026, when
+misread.qc had no background and took the true count of every gene to be
+proportional to its observed count (what are now called *scaled* true
+counts, then the only option). It came out well in one respect and badly
+in another. The estimates ordered the laminar genes much as their
+spatial estimates did. But genes which are not expressed in the tissue
+were given a PPV of about one half, and *Foxp2* about 0.4.
 
-## Fitted true counts
-
-The change is to stop fixing the true counts in advance. For any flip
-rates and correlations the optimizer tries, the true count of each gene
-is solved for, as the value at which the gene’s expected count equals
-its observed count, or zero if misreads from other genes already cover
-it. PPV computed from such a fit is the patched quantity of the last
-section, with nothing left to patch. The [second
+The cause was the scaling. The true count of a gene was fixed before the
+fit began, at its observed count times a constant, so it could not be
+zero for a gene with any spots at all, however well false spots
+accounted for them. The model was left expecting hits for a gene which
+had none, and PPV, computed as expected hits over expected total, landed
+in the middle of its range. For a gene with a high count none of this
+matters. It matters for genes near the level of the blanks, which are
+exactly the genes a quality-control method most needs to get right.
+Fitted true counts were written in response, and are now the default
+(the [basic
+demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#fitting-the-true-counts)
+has the rest of that story, and the [second
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.html#true-counts)
-has the details. Here we rerun the test with the option switched on:
+the math).
+
+The same failure can still be seen by asking for scaled true counts,
+though it’s milder now that background is subtracted before scaling:
 
 ``` r
 
-fits_fitted <- lapply(seq_len(nrow(area_runs)), function(i) {
+fits_scaled <- lapply(seq_len(nrow(area_runs)), function(i) {
   misread.qc(
     get_STdata(area_runs$area[i], area_runs$mouse[i]), codebook,
+    bit_org            = bit_org,
     maxHam             = 1,
     weights            = list(blank = 10, prior = 0.5, dispersion = 0.5),
-    fitted_true_counts = TRUE,
+    fitted_true_counts = FALSE,
     verbose            = FALSE
   )
 })
-ppv_fitted <- gather_ppv(fits_fitted)
-```
-
-A warning before the results. These marker genes are what prompted the
-change, so it would be no surprise if the change improved things for
-them, and what follows is not an independent confirmation. It’s a check
-that the option does what it was built to do. The independent evidence
-is in the [benchmarking
-tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html#scaled-or-fitted-true-counts),
-which compares the two options on simulated data they were not designed
-around.
-
-``` r
-
-lam_fitted     <- merge(spatial, ppv_fitted)
-summary_fitted <- laminar_summary(lam_fitted)
-knitr::kable(
-  rbind(cbind(true_counts = "scaled", summary_scaled), cbind(true_counts = "fitted", summary_fitted)), digits = 2, row.names = FALSE,
-  col.names = c("True counts", "Genes", "Comparisons", "Rank correlation", "Mean spatial estimate", "Mean estimated PPV", "Estimates below the spatial interval")
+ppv_scaled <- gather_ppv(fits_scaled)
+abs_scaled <- merge(ppv_scaled, absent[, c("gene", "absent_set")])
+abs_scaled <- abs_scaled[abs_scaled$x_blank <= 4, ]
+fx_scaled  <- mean(ppv_scaled$PPV[ppv_scaled$gene == "Foxp2"])
+both <- data.frame(
+  true_counts = c("Fitted (default)", "Scaled"),
+  primary     = c(mean(abs_ppv$PPV[abs_ppv$scored & abs_ppv$absent_set == "primary"]), mean(abs_scaled$PPV[abs_scaled$absent_set == "primary"])),
+  all_sets    = c(mean(abs_ppv$PPV[abs_ppv$scored]), mean(abs_scaled$PPV)),
+  zero        = c(sum(abs_ppv$PPV[abs_ppv$scored] == 0), sum(abs_scaled$PPV == 0)),
+  Foxp2       = c(fx$PPV, fx_scaled)
 )
-```
-
-| True counts | Genes | Comparisons | Rank correlation | Mean spatial estimate | Mean estimated PPV | Estimates below the spatial interval |
-|:---|:---|---:|---:|---:|---:|---:|
-| scaled | All | 99 | 0.85 | 0.42 | 0.73 | 2 |
-| scaled | Count under 3 times the median blank | 45 | 0.89 | 0.20 | 0.58 | 0 |
-| scaled | Count at least 3 times the median blank | 54 | 0.51 | 0.61 | 0.86 | 2 |
-| fitted | All | 99 | 0.84 | 0.42 | 0.64 | 4 |
-| fitted | Count under 3 times the median blank | 45 | 0.83 | 0.20 | 0.41 | 0 |
-| fitted | Count at least 3 times the median blank | 54 | 0.66 | 0.61 | 0.83 | 4 |
-
-``` r
-
-by_gene_fitted <- aggregate(PPV ~ gene, lam_fitted, mean)
-by_gene_both   <- merge(by_gene_scaled, by_gene_fitted, by = "gene", suffixes = c("_scaled", "_fitted"))
-by_gene_both   <- by_gene_both[order(by_gene_both$x_blank), ]
-knitr::kable(by_gene_both, digits = 2, row.names = FALSE, col.names = c(
-  "Gene", "Count, as a multiple of the median blank", "Spatial estimate", "Estimated PPV, scaled", "Estimated PPV, fitted"
+knitr::kable(both, digits = 2, col.names = c(
+  "True counts", "Mean estimated PPV, primary set", "Mean estimated PPV, all scored absent genes", "Estimates of exactly zero", "Mean estimated PPV, Foxp2"
 ))
 ```
 
-| Gene | Count, as a multiple of the median blank | Spatial estimate | Estimated PPV, scaled | Estimated PPV, fitted |
+| True counts | Mean estimated PPV, primary set | Mean estimated PPV, all scored absent genes | Estimates of exactly zero | Mean estimated PPV, Foxp2 |
 |:---|---:|---:|---:|---:|
-| Foxp2 | 0.74 | 0.00 | 0.38 | 0.00 |
-| Unc5d | 1.04 | 0.14 | 0.59 | 0.52 |
-| Nxph4 | 1.78 | 0.31 | 0.65 | 0.51 |
-| Cplx3 | 1.87 | 0.46 | 0.73 | 0.65 |
-| Rspo1 | 2.17 | 0.09 | 0.55 | 0.35 |
-| Rorb | 5.83 | 0.30 | 0.77 | 0.72 |
-| Cux2 | 6.92 | 0.44 | 0.77 | 0.61 |
-| Fezf2 | 8.99 | 0.92 | 0.93 | 0.96 |
-| Syt6 | 12.07 | 0.77 | 0.87 | 0.84 |
-| Tle4 | 14.97 | 0.53 | 0.91 | 0.92 |
-| Nr4a2 | 23.08 | 0.68 | 0.94 | 0.93 |
+| Fitted (default) | 0.16 | 0.18 | 46 | 0.00 |
+| Scaled | 0.38 | 0.37 | 2 | 0.12 |
 
-``` r
-
-abs_fitted <- ppv_fitted[ppv_fitted$gene %in% absent$gene, ]
-absent_both <- merge(
-  by_gene_absent[, c("gene", "x_blank", "PPV")],
-  aggregate(PPV ~ gene, abs_fitted, mean), by = "gene", suffixes = c("_scaled", "_fitted")
-)
-absent_both$zero <- aggregate(PPV ~ gene, abs_fitted, function(x) sum(x == 0))$PPV
-absent_both <- absent_both[order(absent_both$x_blank), ]
-knitr::kable(absent_both, digits = 2, row.names = FALSE, col.names = c(
-  "Gene", "Count, as a multiple of the median blank", "Mean estimated PPV, scaled", "Mean estimated PPV, fitted", "Data sets (of 9) with an estimate of exactly zero"
-))
-```
-
-| Gene | Count, as a multiple of the median blank | Mean estimated PPV, scaled | Mean estimated PPV, fitted | Data sets (of 9) with an estimate of exactly zero |
-|:---|---:|---:|---:|---:|
-| Otx2 | 0.38 | 0.39 | 0.12 | 5 |
-| Chrna9 | 0.38 | 0.42 | 0.02 | 7 |
-| Chrng | 0.49 | 0.45 | 0.00 | 9 |
-| Igfals | 0.65 | 0.43 | 0.25 | 2 |
-| Nps | 0.75 | 0.39 | 0.05 | 6 |
-| Adam2 | 0.83 | 0.52 | 0.10 | 3 |
-| Gbx2 | 1.01 | 0.61 | 0.52 | 0 |
-| Actl9 | 1.35 | 0.52 | 0.08 | 5 |
-| Nkx2.1 | 1.60 | 0.62 | 0.51 | 0 |
-| Prok2 | 1.94 | 0.52 | 0.21 | 1 |
-| Chrnd | 2.21 | 0.51 | 0.23 | 3 |
-| Cox7b2 | 2.68 | 0.59 | 0.28 | 2 |
-| Myl4 | 9.94 | 0.72 | 0.55 | 0 |
-
-``` r
-
-cat(
-  "Mean estimated PPV, absent genes:  scaled", round(mean(abs_scaled$PPV), 2), " fitted", round(mean(abs_fitted$PPV), 2),
-  "\nEstimates of exactly zero:  scaled", sum(abs_scaled$PPV == 0), " fitted", sum(abs_fitted$PPV == 0), " of", nrow(abs_fitted),
-  "\nEstimates above 0.8:  scaled", sum(abs_scaled$PPV > 0.8), " fitted", sum(abs_fitted$PPV > 0.8)
-)
-```
-
-``` scroll-output
-## Mean estimated PPV, absent genes:  scaled 0.51  fitted 0.22 
-## Estimates of exactly zero:  scaled 0  fitted 43  of 117 
-## Estimates above 0.8:  scaled 0  fitted 0
-```
-
-Among the laminar comparisons with low counts, the mean estimate falls
-from 0.58 to 0.41, against a spatial estimate of 0.2. *Foxp2* goes to 0.
-The absent genes fall from a mean of 0.51 to 0.22, with 43 of the 117
-estimates at exactly zero.
-
-Not everything improves, and some of what remains is worth looking at
-squarely:
-
-- **Rank agreement does not improve.** Over all the laminar comparisons
-  the rank correlation with the spatial estimate is 0.84, against 0.85
-  before. Among the comparisons with low counts it is 0.83, against
-  0.89. Fitted true counts correct the level of the estimates. They do
-  not order the genes any better, and among the genes with the fewest
-  spots they order them a little less steadily. That fits with the
-  caution in the [basic
-  demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#fitting-the-true-counts):
-  with fitted true counts, the estimate for a gene at the level of the
-  blanks hangs on the model’s expected misreads for one barcode.
-- **The estimates are still above the spatial ones.** Some of the
-  remaining gap is the spatial estimate being a lower bound. Whether all
-  of it is, these data cannot say.
-- **Some absent genes keep a middling estimate.** With fitted true
-  counts, *Gbx2*, *Nkx2.1*, *Myl4* still average above 0.4. There are
-  two readings. One is that the model expects too few misreads on those
-  barcodes, in which case the estimates are wrong. The other is that
-  those spots are not misreads of other genes in the model’s sense: the
-  sources for absence are mostly from adult tissue or other
-  preparations, these mice were between one and three weeks old, and a
-  probe set can bind something other than its target. Bit flips of other
-  genes’ transcripts are the only source of false spots the model knows
-  about.
+These marker genes are what prompted fitted true counts, so that the
+fitted estimates are lower for them is a check that the option does what
+it was built to do, and no more. The evidence that it’s the better
+option comes from simulations it was not designed around.
 
 ## What to take from this
 
 - **Estimated PPV tracks independent biological evidence.** Working from
-  total counts alone, misread.qc ordered the marker genes much as the
-  positions of their spots in the tissue did. That holds for both ways
-  of handling true counts.
-- **Scaled true counts overstate the PPV of genes with counts near the
-  level of the blanks.** A gene with no real expression comes out at
-  about 0.5. A cutoff of 0.8 still removes such genes, so the default is
-  serviceable for deciding which genes to keep. The values themselves
-  should not be taken at face value for low-count genes.
-- **Fitted true counts were built to fix that, and on these genes they
-  largely do.** As these are the genes which prompted the change, that’s
-  a check, not a confirmation. In the
-  [simulations](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.html#scaled-or-fitted-true-counts),
-  fitted true counts were the more accurate of the two on most measures,
-  though not on every one, which is among the reasons they are offered
-  as an option and scaled true counts remain the default.
-- **A test like this is worth running on your own data** if your panel
+  total counts alone, misread.qc ordered the laminar genes much as the
+  positions of their spots in the tissue did, and where the spatial
+  evidence was strong enough to say a gene was precisely decoded,
+  misread.qc agreed.
+- **Genes which should be absent were given low estimates, for the most
+  part, and none passed a cutoff of 0.8.** The ones with the highest
+  counts kept middling estimates.
+- **The check could not tell which simulation real data resemble.** The
+  result was inside the ranges of both the simulation on which the
+  method did well and the one on which it did poorly. So it’s not
+  evidence against the method, and it’s not the independent confirmation
+  one would want either.
+- **A check like this is worth running on your own data** if your panel
   includes genes with a known and restricted pattern of expression, or
   genes which should be absent from your tissue. It needs nothing beyond
-  the position of each spot or cell, and it tests the one thing
-  simulations cannot: whether the model’s account of misreads holds for
-  a real run.
+  the position of each spot or cell.
 
-The limits of the test should be kept in view as well. The spatial
-estimate is a lower bound which assumes that a gene’s misreads are
+The limits of the check should be kept in view as well. The spatial
+estimate is a lower bound which assumes that a gene’s false spots are
 spread over the layers as blank spots are. The layer assigned to a cell
 comes from registration to an atlas, and is approximate. Most of the
-published sources for the laminar patterns describe adult cortex, not
-the developing cortex imaged here. And eleven laminar genes and thirteen
-absent ones are a small sample of a panel of 721.
+published sources describe adult tissue, not the developing cortex
+imaged here. The ranges used by the rule come from simulations of our
+own making, one of which missed its targets for resembling real data.
+And eleven laminar genes and fourteen absent ones are a small sample of
+a panel of 721.

@@ -42,13 +42,15 @@ structured prior list on flip rates and bit-flip correlations (mirrors
 the C++ `FlipRatePriors` struct, plus possibly additional terms to
 construct `sdcorr_pairs` from `bit_org`), with elements:
 
-- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.01.
+- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.10.
 
 - `expected01`: Expected rate at which 0 bits flip to 1s. Default 0.05.
 
-- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.
+- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate, on the scale
+  of the rate itself. Default 0.05.
 
-- `sd01`: sd of the 0-to-1 flip rate. Default 0.2.
+- `sd01`: sd of the 0-to-1 flip rate, on the scale of the rate itself.
+  Default 0.025.
 
 - `expectedcorr`: Expected baseline flip-correlation between bits,
   before considering channels and rounds. Default 0.0.
@@ -82,11 +84,18 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
 Any element omitted from the supplied list falls back to its default.
 These values are used as the Gaussian prior-penalty term (when
 `weights$prior` or `weights$dispersion` are non-zero) and to draw the
-initial parameter point(s) before fitting begins. When `bit_org` is also
-supplied, `latent_bit_round` and `latent_bit_channel` will be extracted
-automatically and `sdcorr_pairs` will be automatically built from these
-two factors plus the values for `sd_round`, `sd_channel`, and `sd_other`
-(see `build_corr_priors()`).
+initial parameter point(s) before fitting begins. Flip rates are on one
+scale in both uses: the penalty is Gaussian on the rate itself, with
+mean `expected10` (`expected01`) and standard deviation `sd10` (`sd01`),
+and random draws are made as squares of Gaussians parameterized so that
+the drawn rates have that same mean and standard deviation (a standard
+deviation above \\\sqrt{2}\\ times the mean is drawn as that limit). The
+default means follow published estimates for MERFISH, in which 1-to-0
+flips are about twice as frequent as 0-to-1 flips. When `bit_org` is
+also supplied, `latent_bit_round` and `latent_bit_channel` will be
+extracted automatically and `sdcorr_pairs` will be automatically built
+from these two factors plus the values for `sd_round`, `sd_channel`, and
+`sd_other` (see `build_corr_priors()`).
 
 ## Examples
 

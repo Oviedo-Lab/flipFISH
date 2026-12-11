@@ -8,6 +8,9 @@
 - [`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md)
   : Run misread QC analysis using the dichotomized-Gaussian (DG)
   spot-simulation plus MCMCSA method
+- [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)
+  : Check how far a fit's bit-flip correlations are from a realizable
+  set
 
 ## Priors
 

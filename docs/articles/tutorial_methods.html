@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -331,14 +331,15 @@ treating the number of flips in a spot as Poisson-distributed with mean
 bits of a typical barcode. The mean <span class="math inline">\lambda_g</span> is then set to the observed rate of
 gene <span class="math inline">g</span>, less background, divided by
 <span class="math inline">d</span>.</p>
-<p>Note that <span class="math inline">d</span> is the same for every
-gene, so the DG method takes true counts to be proportional to observed
-counts less background. In the terms introduced <a href="#true-counts">below</a> for <span class="function">misread.qc</span>, the true counts of the DG method are
-always scaled and never fitted. The two methods do differ in when the
-scaling factor is computed. With scaled true counts, <span class="function">misread.qc</span> computes its factor once, before
-fitting, and holds it fixed. In the DG method the factor is <span class="math inline">1/d</span>, and <span class="math inline">d</span>
-depends on the flip rates, so it’s computed anew for every set of flip
-rates the search tries.</p>
+<p>That gives every gene the same factor, <span class="math inline">1/d</span>, so these starting true counts are
+<em>scaled</em>, in the terms introduced <a href="#true-counts">below</a> for <span class="function">misread.qc</span>: proportional to observed counts less
+background. By default the DG method then <em>fits</em> them, as <span class="function">misread.qc</span> does. The simulation is run, and the
+rate of each gene is multiplied by the ratio of the hits it still needs
+(its observed count less the misreads and background which landed on its
+barcode) to the hits it got, or set to zero if it needs none; this is
+repeated, on the same random numbers, three times in all. (With <span class="code_variable">control = list(fitted_true_counts = FALSE)</span>
+the true counts stay scaled, with the factor computed anew for every set
+of flip rates the search tries.)</p>
 <p>With true counts in hand, each spot is drawn and thresholded as
 described above, looked up in the correction table, and tallied.</p>
 <h3>
@@ -349,13 +350,17 @@ particular set of flip rates and correlations. To find the flip rates
 and correlations which best explain the observed counts, <span class="function">misread.qc.DG</span> runs a Markov chain Monte Carlo
 search with simulated annealing (MCMCSA). At each step of the chain:</p>
 <ol style="list-style-type: decimal">
-<li>New values for the parameters are proposed, by adding Gaussian noise
-to the current values. (The number of empty sites is proposed on a log
-scale.)</li>
-<li>A full simulation is run with the proposed values, and scored by the
-mean squared log error (msle) between the simulated corrected counts and
-the observed ones. Blanks and genes need not count equally toward this
-score. Their relative weight follows a schedule set by <span class="code_variable">weights$max_blank</span> and <span class="code_variable">weights$min_blank</span>, described below.</li>
+<li>New values are proposed for a random tenth of the bits and of the
+pairs of bits, by adding Gaussian noise to their current values, and for
+the number of empty sites (on a log scale).</li>
+<li>A simulation is run with the proposed values, and another with the
+current values <em>on the same random numbers</em>, so that the two
+differ through their parameters and not through the luck of their draws.
+Each is scored by the mean squared log error (msle) between simulated
+and observed corrected counts, weighted and normalized as in <span class="function">misread.qc</span>, plus the same prior and dispersion
+penalties. True counts are fitted, as in <span class="function">misread.qc</span>: within each simulation, the rate of
+every gene is adjusted until its simulated count matches its observed
+count, so the score is carried almost entirely by the blanks.</li>
 <li>The proposal is accepted if its score is better than the current
 one. If it’s worse by <span class="math inline">\Delta</span>, it’s
 accepted anyway with probability <span class="math inline">\exp(-\Delta/T)</span>, for a “temperature” <span class="math inline">T</span>. Otherwise the chain stays put and a new
@@ -364,23 +369,53 @@ proposal is made.</li>
 <p>The chain has three phases. The first (<span class="code_variable">FR_search</span>) is a rough search for the right
 overall level of the flip rates, in which simulated and observed counts
 are compared only by rank (the largest simulated count against the
-largest observed count, and so on). The chain is then restarted from a
-fresh draw for the second phase (<span class="code_variable">burnin</span>), with the mean flip rates held at
-the level just found and counts compared gene by gene. Over the course
-of each of these two phases, three things fall steadily: the size of the
-proposals and the temperature, so that the chain explores widely at
-first and settles later, and the weight of a blank’s count in the score,
-which runs from <span class="code_variable">weights$max_blank</span>
-down to <span class="code_variable">weights$min_blank</span>. Under the
-defaults, the blanks start out carrying all the weight, since it’s the
-blank counts which say most about the overall level of the flip rates,
-and end up with each blank weighted about twice as heavily as each gene.
-(Setting <span class="code_variable">weights$min_blank</span> to <span class="math inline">1</span>, its lowest allowed value, would end with
-blanks and genes weighted equally.) In the third phase (<span class="code_variable">resamples</span>), all three are held fixed at
-their final values. Only the steps of this last phase are used for the
-results: each reported count and parameter is its median over these
-steps, and the confidence interval reported for PPV is the central 95%
-of the PPV values seen over them.</p>
+largest observed count, and so on). The second (<span class="code_variable">burnin</span>) starts where the first ended, with
+the correlations set back to zero and counts now compared barcode by
+barcode. In the third (<span class="code_variable">resamples</span>) the
+temperature is held fixed. Only the steps of this last phase are used
+for the results: each reported count and parameter is its median over
+these steps, and the interval reported for PPV is the central 95% of the
+PPV values seen over them.</p>
+<p>The temperature is what makes or breaks a walk like this, and it’s
+worth seeing why. A walk held at temperature <span class="math inline">T</span> doesn’t sit at the minimum of its score. It
+sits above it, by about <span class="math inline">T/2</span> for every
+direction in which the score curves. With <span class="math inline">812</span> parameters, a temperature of even <span class="math inline">0.006</span> (about the size of the simulation noise
+in the score for these data) leaves the walk more than one unit above
+the minimum, when a good fit has a score near <span class="math inline">0.05</span>. The prior penalty makes the same point
+exactly: a parameter about which the data say nothing gets spread by the
+walk to a variance of</p>
+<p><span class="math display">\frac{nT}{2w_{\mathrm{prior}}}</span></p>
+<p>in units of its prior variance, for <span class="math inline">n</span> the number of parameters and <span class="math inline">w_{\mathrm{prior}}</span> the weight on the prior
+penalty. So the temperature is set in three parts:</p>
+<ul>
+<li>Over the flip-rate search, it falls from <span class="math inline">5</span> times to <span class="math inline">0.5</span> times the simulation noise of the score,
+which is measured at the start.</li>
+<li>Over burn-in, it falls from <span class="math inline">5</span> times
+the noise (measured again) to <span class="math inline">0.02/n</span>,
+at which the walk sits about <span class="math inline">0.01</span> above
+the minimum. Here the walk is an optimizer.</li>
+<li>For resampling, it is held at <span class="math inline">2w_{\mathrm{prior}}/n</span>, the one temperature at
+which the walk spreads an unconstrained parameter by exactly its prior.
+Here the walk is a sampler, and the score is expected to sit a little
+higher than where burn-in left it.</li>
+</ul>
+<p>The size of the proposals falls over each of the first two phases as
+well (from a standard deviation of <span class="math inline">0.01</span>
+to <span class="math inline">0.002</span>, by default), and every ten
+steps or so it is nudged down if fewer than <span class="math inline">20\%</span> of proposals are being accepted, and up
+if more than <span class="math inline">30\%</span> are. The weight of a
+blank’s count in the score is <span class="math inline">10</span>, as in
+the conditional probability fits (strictly, it is capped at the number
+of genes per blank plus one, which for this codebook is <span class="math inline">8.36</span>, at the start of each of the first two
+phases, and rises to <span class="math inline">10</span> over the
+phase).</p>
+<p>This is the walk as of version 1.2 of the package, and it is the one
+used in the paper. The walk of earlier versions (<span class="code_variable">control = list(legacy = TRUE)</span>) took its
+temperatures from fixed defaults, <span class="math inline">0.2</span>
+falling to <span class="math inline">0.01</span>, which are far above
+the differences in score that separate good parameters from poor ones
+for a codebook of this size. It accepted nearly every proposal and
+wandered, without lowering its score at all.</p>
 <h2>
 The conditional probability method
 </h2>
@@ -949,8 +984,8 @@ demo</a>, timing the fit:</p>
 <pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 109 </span></span>
 <span><span class="co">## Final msle: 0.0636 </span></span>
 <span><span class="co">## Fitted number of empty sites: 1,784,099</span></span></code></pre>
-<p>The DG method always uses scaled true counts, so for a like-for-like
-comparison we also fit the CP method that way:</p>
+<p>True counts can be scaled instead of fitted (see <a href="#true-counts">above</a>), and we also fit the CP method that way,
+for reference:</p>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">time_CP_scaled</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
 <span>  <span class="va">qc_CP_scaled</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span></span>
@@ -973,361 +1008,482 @@ every barcode contributes.</p>
 Fitting by simulation
 </h3>
 <p>Now the same data with <span class="function">misread.qc.DG</span>.
-The length of the chain is set by the number of steps in each of its
-three phases, and the size of each simulation by the number of cells,
-<span class="code_variable">N_cells</span>. The settings here are
-modest, to keep the run time of this tutorial reasonable; the defaults
-are <span class="math inline">1{,}000</span> cells and <span class="math inline">2{,}000</span> steps.</p>
-<p>The remaining settings are there to keep the chain well behaved,
-which with a full-size codebook takes some care. There are two
-hazards.</p>
-<p>The first is cost. The higher the flip rates being tried, the more
-spots are lost in decoding, and so the more true spots must be simulated
-to end up with the observed number decoded. Left to itself, a chain
-taking large steps will wander into high flip rates early on, where a
-single simulation can take minutes. So we keep its proposals small
-(<span class="code_variable">max_step_size</span>, well under its
-default of <span class="math inline">0.2</span>).</p>
-<p>The second is getting stuck. Because each score comes from a
-simulation, it’s noisy, and a proposal which happens to score well by
-luck becomes the value to beat. Once the temperature has cooled, nearly
-every later proposal is rejected. So we keep the final temperature
-warmer than the default (<span class="code_variable">min_temperature_scale</span>; with the values here
-the temperature falls from <span class="math inline">0.2</span> to <span class="math inline">0.04</span> rather than to <span class="math inline">0.01</span>), and cap the number of proposals tried
-at any one step, after which the last one is accepted regardless (<span class="code_variable">max_calls_per_step</span>).</p>
-<p>Finally, we give it the same tiered prior and the same prior and
-dispersion penalties used for the conditional probability fits.</p>
+Its defaults are the settings of the walk used in the paper, so the only
+things to choose are the length of the chain (the number of steps in
+each of its three phases) and the size of each simulation (the number of
+cells, <span class="code_variable">N_cells</span>). This is the call for
+one of the paper’s chains:</p>
 <div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">time_DG</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
-<span>  <span class="va">qc_DG</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.DG.html">misread.qc.DG</a></span><span class="op">(</span></span>
-<span>    <span class="va">STdata</span>, <span class="va">codebook</span>,</span>
-<span>    bit_org               <span class="op">=</span> <span class="va">bit_org</span>,</span>
-<span>    maxHam                <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>    N_cells               <span class="op">=</span> <span class="fl">300</span>,</span>
-<span>    FR_search             <span class="op">=</span> <span class="fl">100</span>,</span>
-<span>    burnin                <span class="op">=</span> <span class="fl">100</span>,</span>
-<span>    resamples             <span class="op">=</span> <span class="fl">200</span>,</span>
-<span>    max_step_size         <span class="op">=</span> <span class="fl">0.02</span>,</span>
-<span>    min_temperature_scale <span class="op">=</span> <span class="fl">2</span>,</span>
-<span>    max_calls_per_step    <span class="op">=</span> <span class="fl">10</span>,</span>
-<span>    n_tracker_updates     <span class="op">=</span> <span class="fl">8</span>,</span>
-<span>    weights               <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>prior <span class="op">=</span> <span class="fl">0.5</span>, dispersion <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
-<span>  <span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">qc_DG</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.DG.html">misread.qc.DG</a></span><span class="op">(</span></span>
+<span>  <span class="va">STdata</span>, <span class="va">codebook</span>,</span>
+<span>  bit_org   <span class="op">=</span> <span class="va">bit_org</span>,</span>
+<span>  maxHam    <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  N_cells   <span class="op">=</span> <span class="fl">3000</span>,</span>
+<span>  FR_search <span class="op">=</span> <span class="fl">500</span>,</span>
+<span>  burnin    <span class="op">=</span> <span class="fl">3000</span>,</span>
+<span>  resamples <span class="op">=</span> <span class="fl">1000</span>,</span>
+<span>  seed      <span class="op">=</span> <span class="fl">101</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Estimating misread QC metrics with Markov chain Monte Carlo simulated annealing (DG method)</span></span>
-<span><span class="co">## n_forks not specified, defaulting to 12</span></span>
-<span><span class="co">## Number of forks to use: 12</span></span>
-<span><span class="co">## Codebook stats:</span></span>
-<span><span class="co">##   N_bits: 28</span></span>
-<span><span class="co">##   N_barcodes: 819</span></span>
-<span><span class="co">##   N_blanks: 98</span></span>
-<span><span class="co">##   Unique Hamming distances between barcodes: 4 6 8 </span></span>
-<span><span class="co">## Correction table built with max-correctable Hamming distance 1.</span></span>
-<span><span class="co">## Correction table size: 23751 correctable barcodes.</span></span>
-<span><span class="co">## Correction table inverted.</span></span>
-<span><span class="co">## Background from empty sites: modeled (one more parameter, the number of empty sites)</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Running initial simulation with structured-prior-drawn flip rates and correlations</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Initial msle: 1.016</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Running Markov chain steps: </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Running initial steps ...</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 1 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.024</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 1</span></span>
-<span><span class="co">##  Acceptance rate (overall): 1</span></span>
-<span><span class="co">##  Calls: 1</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 10 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.047</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.9</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.909</span></span>
-<span><span class="co">##  Calls: 11</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 51 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.249</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 1</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.981</span></span>
-<span><span class="co">##  Calls: 52</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Flip-rate search complete, mean flip rates:</span></span>
-<span><span class="co">##  1-&gt;0: 0.101</span></span>
-<span><span class="co">##  0-&gt;1: 0.065</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 100 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.211</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.891</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.935</span></span>
-<span><span class="co">##  Calls: 107</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 101 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.802</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 1</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.935</span></span>
-<span><span class="co">##  Calls: 108</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 151 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.715</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.588</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.782</span></span>
-<span><span class="co">##  Calls: 193</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 201 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.628</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.641</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.742</span></span>
-<span><span class="co">##  Calls: 271</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 250 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.663</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.59</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.706</span></span>
-<span><span class="co">##  Calls: 354</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 300 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.694</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.439</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.641</span></span>
-<span><span class="co">##  Calls: 468</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 350 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.657</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.633</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.64</span></span>
-<span><span class="co">##  Calls: 547</span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Step 400 / 400 complete</span></span>
-<span><span class="co">##  Current msle: 1.73</span></span>
-<span><span class="co">##  Acceptance rate (this batch): 0.649</span></span>
-<span><span class="co">##  Acceptance rate (overall): 0.641</span></span>
-<span><span class="co">##  Calls: 624</span></span></code></pre>
-<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"\n\nElapsed time (seconds):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_DG</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## </span></span>
-<span><span class="co">## </span></span>
-<span><span class="co">## Elapsed time (seconds): 91</span></span></code></pre>
-<p>The report shows the chain’s progress. Note the acceptance rate. Each
-“call” is one full simulation, and a step is only complete when a
-proposal is accepted, so a chain with an acceptance rate of one in four
-runs four simulations per step.</p>
+<p>We don’t run it here, because it takes over a day. Each step needs
+several simulations of <span class="math inline">3{,}000</span> cells
+(two for every proposal, each repeated to fit the true counts, and about
+four proposals for every one accepted), and there are <span class="math inline">4{,}500</span> steps. Four such chains were run for
+the paper, differing only in their seeds (<span class="math inline">101</span>, <span class="math inline">202</span>,
+<span class="math inline">303</span>, and <span class="math inline">404</span>), on sixteen forks each of a 64-thread
+workstation. Their results are stored alongside the source of this
+tutorial (in the folder vignettes/articles/dg_chains of the package’s
+repository, not in the installed package), trimmed to keep them small:
+the PPV of every gene at every step is replaced by its mean over genes
+at each step. We load them:</p>
+<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">dg_seeds</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">101</span>, <span class="fl">202</span>, <span class="fl">303</span>, <span class="fl">404</span><span class="op">)</span></span>
+<span><span class="va">dg_chains</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">dg_seeds</span>, <span class="kw">function</span><span class="op">(</span><span class="va">s</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sprintf.html" class="external-link">sprintf</a></span><span class="op">(</span><span class="st">"dg_chains/chain_%d.rds"</span>, <span class="va">s</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">dg_chains</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"Chain"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/Logic.html" class="external-link">isTRUE</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">STdata</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span>, <span class="st">"counts"</span><span class="op">]</span>, <span class="va">STdata</span><span class="op">$</span><span class="va">counts</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="co"># same data as above</span></span>
+<span><span class="va">qc_DG</span> <span class="op">&lt;-</span> <span class="va">dg_chains</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Hours per chain:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="va">x</span><span class="op">$</span><span class="va">minutes</span><span class="op">)</span> <span class="op">/</span> <span class="fl">60</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Hours per chain: 28, 26, 28, 26</span></span></code></pre>
 <p>The first thing to check with any Markov chain is whether it settled.
-The function <span class="function">plot_MCMCsteps</span> traces the
+The function <span class="function">plot_MCMCsteps</span> traces one
 chain’s progress over its steps, with dashed lines marking the
 boundaries between its three phases:</p>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_MCMCsteps.html">plot_MCMCsteps</a></span><span class="op">(</span><span class="va">qc_DG</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
-<p><img src="tutorial_methods_files/figure-html/plot_MCMCsteps-1.png" class="r-plt" alt="" width="700"></p>
-<p>The top panel shows the msle at each step, jumping when the chain is
-restarted (and the comparison of counts switches from rank-matched to
-gene-matched) for burn-in. Do not expect it to fall with the default
-settings used here. The default annealing temperatures (0.2 down to
-0.01) are far larger than the differences in msle which separate good
-parameters from poor ones for a codebook of this size, so the chain
-accepts nearly every proposal and wanders; the value traced also
-includes the penalties, which make up most of it. A walk which does
-descend needs the options of the <code>control</code> argument of <span class="function">misread.qc.DG</span> (temperatures set from the
-simulation noise, the number of parameters and the prior; each proposal
-compared with the current point on the same random numbers; fitted true
-counts; a fixed share of the parameters moved per step). With those
-options, on the data of the paper, chains of 4,500 steps at 3,000 cells
-brought the data term (returned as <code>msle_data</code>) down to the
-level of the CP fit and gave estimates close to it, but took over a day
-each and did not agree with one another closely enough to be reported as
-a fit. A chain which has settled is flat and stationary in every panel
-to the right of the second dashed line, as the steps there are the only
-ones used for the results. If the traces are still trending there, the
-chain needs to be longer. This is a short chain, kept short so that this
-tutorial builds in reasonable time, and what follows should be read with
-that in mind.</p>
-<p>One number deserves a look before any other, the number of empty
-sites the chain ended up with:</p>
+<p><img src="tutorial_methods_files/figure-html/plot_MCMCsteps_paper-1.png" class="r-plt" alt="" width="700"></p>
+<p>The top panel shows the data term of the score, i.e., the score
+without its penalties. During the flip-rate search it is low and means
+little, as counts are matched by rank. It jumps when burn-in begins and
+counts are matched barcode by barcode, and then falls steadily as the
+walk cools. Here are all four chains together over burn-in and
+resampling, on a log scale:</p>
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">trace_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">dg_chains</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">n</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">x</span> <span class="op">&lt;-</span> <span class="va">dg_chains</span><span class="op">[[</span><span class="va">n</span><span class="op">]</span><span class="op">]</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>chain <span class="op">=</span> <span class="va">n</span>, step <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">msle_data</span><span class="op">)</span>, data_term <span class="op">=</span> <span class="va">x</span><span class="op">$</span><span class="va">msle_data</span><span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">trace_df</span> <span class="op">&lt;-</span> <span class="va">trace_df</span><span class="op">[</span><span class="va">trace_df</span><span class="op">$</span><span class="va">step</span> <span class="op">&gt;</span> <span class="va">qc_DG</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">FR_search</span>, <span class="op">]</span></span>
+<span><span class="co"># The same quantity for the CP fit: squared log error of expected against observed corrected counts, blanks weighted 10</span></span>
+<span><span class="va">is_blank_bc</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">w_bc</span>         <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">is_blank_bc</span>, <span class="fl">10</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">cp_data_term</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">w_bc</span> <span class="op">*</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log1p</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">$</span><span class="va">ecc</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log1p</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span>, <span class="st">"counts"</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">w_bc</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">trace_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">step</span>, y <span class="op">=</span> <span class="va">data_term</span>, color <span class="op">=</span> <span class="va">chain</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>linewidth <span class="op">=</span> <span class="fl">0.3</span>, alpha <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_vline</a></span><span class="op">(</span>xintercept <span class="op">=</span> <span class="va">qc_DG</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">FR_search</span> <span class="op">+</span> <span class="va">qc_DG</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">burnin</span> <span class="op">+</span> <span class="fl">0.5</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_hline</a></span><span class="op">(</span>yintercept <span class="op">=</span> <span class="va">cp_data_term</span>, linetype <span class="op">=</span> <span class="st">"dotted"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_continuous.html" class="external-link">scale_y_log10</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
+<span>    title <span class="op">=</span> <span class="st">"Data term of the score, four chains"</span>,</span>
+<span>    x     <span class="op">=</span> <span class="st">"Step"</span>,</span>
+<span>    y     <span class="op">=</span> <span class="st">"msle (data term)"</span>,</span>
+<span>    color <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  <span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
+<p><img src="tutorial_methods_files/figure-html/plot_DG_chains-1.png" class="r-plt" alt="" width="720"></p>
 <div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
-<span>  <span class="st">"Empty sites, CP fit:  "</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nEmpty sites, DG chain:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_DG</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>, <span class="st">"(median over the resampling phase)"</span></span>
+<span>  <span class="st">"Data term of the CP fit:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">cp_data_term</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nData term of the DG chains, median over the last 50 steps of burn-in:"</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">msle_data</span><span class="op">[</span><span class="va">qc_DG</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">FR_search</span> <span class="op">+</span> <span class="va">qc_DG</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">burnin</span> <span class="op">-</span> <span class="fl">49</span><span class="op">:</span><span class="fl">0</span><span class="op">]</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nData term of the DG chains, median over resampling:"</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">msle_data</span>, <span class="va">qc_DG</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">resamples</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Empty sites, CP fit:   1,784,099 </span></span>
-<span><span class="co">## Empty sites, DG chain: 146,079 (median over the resampling phase)</span></span></code></pre>
-<p>The CP fit attributes 38% of the blank spots to background. In the DG
-chain the figure is 6%. In the longer chains run for the paper, the
-number of empty sites drifted toward zero, leaving the chain to explain
-the blanks by misreads alone, with flip rates raised to supply them.
-Whether a chain keeps hold of the background is worth checking whenever
-this method is used.</p>
-<p>The other plotting functions work on the output of <span class="function">misread.qc.DG</span> just as they do on the output of
-<span class="function">misread.qc</span>. For example, here are the
-simulated counts against the observed ones:</p>
-<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_counts.html">plot_counts</a></span><span class="op">(</span><span class="va">qc_DG</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
-<p><img src="tutorial_methods_files/figure-html/plot_counts_DG-1.png" class="r-plt" alt="" width="700"></p>
-<p>One difference to keep in mind when reading this plot is that its
-counts are on the scale of the simulation, here <span class="math inline">300</span> cells, not the scale of the original
-data. The observed counts shown are each barcode’s observed rate per
-cell multiplied by <span class="code_variable">N_cells</span>. On this
-scale many blanks have counts in the single digits, which is the main
-source of noise in the DG method. A good fit would track the observed
-blank counts from blank to blank (compare the same plot for a
-conditional probability fit in the <a href="tutorial_basic.html#did-the-model-fit">basic demo</a>).</p>
-<h3>
-Comparing the estimates
+<pre class="scroll-output"><code><span><span class="co">## Data term of the CP fit: 0.045 </span></span>
+<span><span class="co">## Data term of the DG chains, median over the last 50 steps of burn-in: 0.055, 0.061, 0.052, 0.054 </span></span>
+<span><span class="co">## Data term of the DG chains, median over resampling: 0.067, 0.068, 0.064, 0.063</span></span></code></pre>
+<p>The dotted line is the same quantity for the conditional probability
+fit above, computed from its expected counts (it is exact, where the
+chains’ values come from simulations of <span class="math inline">3{,}000</span> cells and so carry sampling noise of
+their own). The chains come down to within about <span class="math inline">0.01</span> of it by the end of burn-in, and sit a
+little higher through resampling, as the warmer temperature of that
+phase implies.</p>
+<h3 id="dg-criteria">
+Did the chains pass?
 </h3>
-<p>Start with the flip rates, bit by bit, setting the DG chain against
-the CP fit with scaled true counts:</p>
-<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">is_rate</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^rate"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">fr_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  CP        <span class="op">=</span> <span class="va">qc_CP_scaled</span><span class="op">$</span><span class="va">fliprates</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span>,</span>
-<span>  CP_fitted <span class="op">=</span> <span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span>,</span>
-<span>  DG        <span class="op">=</span> <span class="va">qc_DG</span><span class="op">$</span><span class="va">fliprates</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span>,</span>
-<span>  type      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"rate10"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">)</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span><span class="op">)</span>, <span class="st">"1&gt;0 flips"</span>, <span class="st">"0&gt;1 flips"</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">fr_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">CP</span>, y <span class="op">=</span> <span class="va">DG</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_abline</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="fl">1</span>, intercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">2</span>, color <span class="op">=</span> <span class="st">"skyblue4"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">type</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_equal</a></span><span class="op">(</span>xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span>, <span class="va">fr_df</span><span class="op">$</span><span class="va">DG</span><span class="op">)</span><span class="op">)</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span>, <span class="va">fr_df</span><span class="op">$</span><span class="va">DG</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
-<span>    title <span class="op">=</span> <span class="st">"Estimated flip rates, by bit"</span>,</span>
-<span>    x     <span class="op">=</span> <span class="st">"Conditional probability method (scaled true counts)"</span>,</span>
-<span>    y     <span class="op">=</span> <span class="st">"Dichotomized Gaussian method"</span></span>
-<span>  <span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
-<p><img src="tutorial_methods_files/figure-html/compare_fliprates-1.png" class="r-plt" alt="" width="768"></p>
-<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">is10</span> <span class="op">&lt;-</span> <span class="va">fr_df</span><span class="op">$</span><span class="va">type</span> <span class="op">==</span> <span class="st">"1&gt;0 flips"</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
-<span>  <span class="st">"Mean 1&gt;0 flip rate:  CP fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP_fitted</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" DG"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">DG</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nMean 0&gt;1 flip rate:  CP fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP_fitted</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" DG"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">DG</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nCorrelation across bits, 1&gt;0:  DG with CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span>, <span class="va">fr_df</span><span class="op">$</span><span class="va">DG</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>, <span class="st">"  CP fitted with CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span>, <span class="va">fr_df</span><span class="op">$</span><span class="va">CP_fitted</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nCorrelation across bits, 0&gt;1:  DG with CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span>, <span class="va">fr_df</span><span class="op">$</span><span class="va">DG</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>, <span class="st">"  CP fitted with CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">fr_df</span><span class="op">$</span><span class="va">CP</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span>, <span class="va">fr_df</span><span class="op">$</span><span class="va">CP_fitted</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Mean 1&gt;0 flip rate:  CP fitted 0.099  CP scaled 0.067  DG 0.098 </span></span>
-<span><span class="co">## Mean 0&gt;1 flip rate:  CP fitted 0.043  CP scaled 0.058  DG 0.069 </span></span>
-<span><span class="co">## Correlation across bits, 1&gt;0:  DG with CP scaled 0.11   CP fitted with CP scaled 0.95 </span></span>
-<span><span class="co">## Correlation across bits, 0&gt;1:  DG with CP scaled 0.72   CP fitted with CP scaled 1</span></span></code></pre>
-<p>And then the quantity of interest, PPV, gene by gene, pair by pair
-across the three fits:</p>
-<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">genes</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="va">ppv_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  CP        <span class="op">=</span> <span class="va">qc_CP_scaled</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"PPV"</span><span class="op">]</span>,</span>
-<span>  CP_fitted <span class="op">=</span> <span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"PPV"</span><span class="op">]</span>,</span>
-<span>  DG        <span class="op">=</span> <span class="va">qc_DG</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"PPV"</span><span class="op">]</span>,</span>
-<span>  count     <span class="op">=</span> <span class="va">STdata</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"counts"</span><span class="op">]</span></span>
-<span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">ppv_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">CP</span>, y <span class="op">=</span> <span class="va">DG</span>, color <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log10</a></span><span class="op">(</span><span class="va">count</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_abline</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="fl">1</span>, intercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1.2</span>, alpha <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_viridis.html" class="external-link">scale_color_viridis_c</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_equal</a></span><span class="op">(</span>xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span></span>
-<span>    title <span class="op">=</span> <span class="st">"Estimated PPV, by gene barcode"</span>,</span>
-<span>    x     <span class="op">=</span> <span class="st">"Conditional probability method (scaled true counts)"</span>,</span>
-<span>    y     <span class="op">=</span> <span class="st">"Dichotomized Gaussian method"</span>,</span>
-<span>    color <span class="op">=</span> <span class="st">"Observed\ncount (log10)"</span></span>
-<span>  <span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
-<p><img src="tutorial_methods_files/figure-html/compare_PPV-1.png" class="r-plt" alt="" width="624"></p>
-<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">pair_summary</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>  spearman      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, use <span class="op">=</span> <span class="st">"complete.obs"</span>, method <span class="op">=</span> <span class="st">"spearman"</span><span class="op">)</span>,</span>
-<span>  mean_abs_diff <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">x</span> <span class="op">-</span> <span class="va">y</span><span class="op">)</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>  mean_diff     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">y</span> <span class="op">-</span> <span class="va">x</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="va">pairs_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
-<span>  <span class="st">"CP fitted, then CP scaled"</span>   <span class="op">=</span> <span class="fu">pair_summary</span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span>, <span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span><span class="op">)</span>,</span>
-<span>  <span class="st">"CP scaled, then DG (scaled)"</span> <span class="op">=</span> <span class="fu">pair_summary</span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span>, <span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span><span class="op">)</span>,</span>
-<span>  <span class="st">"CP fitted, then DG (scaled)"</span> <span class="op">=</span> <span class="fu">pair_summary</span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span>, <span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
+<p>For the paper, three criteria were fixed before the four chains were
+run, all of which had to be met for the result to be reported as a fit
+of the dichotomized Gaussian method. They make a good checklist for any
+run of this method. Each uses the simulation noise of the data term,
+which the function measures at the start of burn-in and returns as the
+second element of <span class="code_variable">noise_sd</span>.</p>
+<ol style="list-style-type: decimal">
+<li>
+<em>Descent.</em> In every chain, the median data term over the last
+<span class="math inline">50</span> steps of burn-in is below its median
+over the first <span class="math inline">50</span> by more than five
+times the noise.</li>
+<li>
+<em>No trend in resampling.</em> In every chain, its medians over
+the first and last thirds of resampling differ by less than twice the
+noise.</li>
+<li>
+<em>Chains agree.</em> The standard deviation across the chains of a
+gene’s estimated PPV is at most <span class="math inline">0.05</span>
+for at least <span class="math inline">95\%</span> of genes.</li>
+</ol>
+<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">st</span>       <span class="op">&lt;-</span> <span class="va">qc_DG</span><span class="op">$</span><span class="va">settings</span></span>
+<span><span class="va">burn</span>     <span class="op">&lt;-</span> <span class="va">st</span><span class="op">$</span><span class="va">FR_search</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">st</span><span class="op">$</span><span class="va">burnin</span><span class="op">)</span></span>
+<span><span class="va">resamp</span>   <span class="op">&lt;-</span> <span class="va">st</span><span class="op">$</span><span class="va">FR_search</span> <span class="op">+</span> <span class="va">st</span><span class="op">$</span><span class="va">burnin</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">st</span><span class="op">$</span><span class="va">resamples</span><span class="op">)</span></span>
+<span><span class="va">third</span>    <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">floor</a></span><span class="op">(</span><span class="va">st</span><span class="op">$</span><span class="va">resamples</span> <span class="op">/</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="va">criteria</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">m</span> <span class="op">&lt;-</span> <span class="va">x</span><span class="op">$</span><span class="va">msle_data</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>    start_burnin <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">m</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">burn</span>, <span class="fl">50</span><span class="op">)</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>    end_burnin   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">m</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="va">burn</span>, <span class="fl">50</span><span class="op">)</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>    descent      <span class="op">=</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">m</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">burn</span>, <span class="fl">50</span><span class="op">)</span><span class="op">]</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">m</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="va">burn</span>, <span class="fl">50</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span> <span class="op">/</span> <span class="va">x</span><span class="op">$</span><span class="va">noise_sd</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span>,</span>
+<span>    trend        <span class="op">=</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">m</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="va">resamp</span>, <span class="va">third</span><span class="op">)</span><span class="op">]</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">m</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">resamp</span>, <span class="va">third</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span> <span class="op">/</span> <span class="va">x</span><span class="op">$</span><span class="va">noise_sd</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">pairs_tab</span><span class="op">)</span>, <span class="va">pairs_tab</span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">3</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Pair of fits"</span>, <span class="st">"Spearman correlation"</span>, <span class="st">"Mean absolute difference"</span>, <span class="st">"Mean difference (second minus first)"</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>chain <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">criteria</span><span class="op">)</span>, <span class="va">criteria</span><span class="op">)</span>, digits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">3</span>, <span class="fl">3</span>, <span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Chain"</span>, <span class="st">"Data term, start of burn-in"</span>, <span class="st">"Data term, end of burn-in"</span>, <span class="st">"Descent (in units of noise; must exceed 5)"</span>, <span class="st">"Change over resampling (in units of noise; must be within 2)"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
+<col width="4%">
+<col width="16%">
+<col width="15%">
 <col width="25%">
-<col width="18%">
-<col width="22%">
-<col width="33%">
+<col width="36%">
 </colgroup>
 <thead><tr class="header">
-<th align="left">Pair of fits</th>
-<th align="right">Spearman correlation</th>
-<th align="right">Mean absolute difference</th>
-<th align="right">Mean difference (second minus first)</th>
+<th align="left">Chain</th>
+<th align="right">Data term, start of burn-in</th>
+<th align="right">Data term, end of burn-in</th>
+<th align="right">Descent (in units of noise; must exceed 5)</th>
+<th align="right">Change over resampling (in units of noise; must be
+within 2)</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td align="left">CP fitted, then CP scaled</td>
-<td align="right">0.994</td>
-<td align="right">0.077</td>
-<td align="right">0.075</td>
+<td align="left">Chain 1</td>
+<td align="right">0.299</td>
+<td align="right">0.055</td>
+<td align="right">54.7</td>
+<td align="right">1.0</td>
 </tr>
 <tr class="even">
-<td align="left">CP scaled, then DG (scaled)</td>
-<td align="right">0.905</td>
-<td align="right">0.118</td>
-<td align="right">0.096</td>
+<td align="left">Chain 2</td>
+<td align="right">0.329</td>
+<td align="right">0.061</td>
+<td align="right">44.7</td>
+<td align="right">1.0</td>
 </tr>
 <tr class="odd">
-<td align="left">CP fitted, then DG (scaled)</td>
-<td align="right">0.910</td>
-<td align="right">0.181</td>
-<td align="right">0.171</td>
+<td align="left">Chain 3</td>
+<td align="right">0.324</td>
+<td align="right">0.052</td>
+<td align="right">50.3</td>
+<td align="right">0.1</td>
+</tr>
+<tr class="even">
+<td align="left">Chain 4</td>
+<td align="right">0.296</td>
+<td align="right">0.054</td>
+<td align="right">32.9</td>
+<td align="right">1.6</td>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
-<span>  <span class="st">"Median PPV:  CP fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" DG"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nGenes with PPV of at least 0.8:  CP fitted"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP_fitted</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" CP scaled"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">CP</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">" DG"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">DG</span> <span class="op">&gt;=</span> <span class="fl">0.8</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nGenes given a true count of zero by the fitted option:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">count_true</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="va">qc_CP</span><span class="op">$</span><span class="va">STdata</span><span class="op">$</span><span class="va">species</span><span class="op">)</span><span class="op">]</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span></span>
+<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">genes</span>     <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">ppv_DG</span>    <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="va">x</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"PPV"</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">sd_chains</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/apply.html" class="external-link">apply</a></span><span class="op">(</span><span class="va">ppv_DG</span>, <span class="fl">1</span>, <span class="va">sd</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Criterion 1 met:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="va">criteria</span><span class="op">[</span>, <span class="st">"descent"</span><span class="op">]</span> <span class="op">&gt;</span> <span class="fl">5</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nCriterion 2 met:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">criteria</span><span class="op">[</span>, <span class="st">"trend"</span><span class="op">]</span><span class="op">)</span> <span class="op">&lt;</span> <span class="fl">2</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nCriterion 3 met:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">sd_chains</span> <span class="op">&lt;=</span> <span class="fl">0.05</span><span class="op">)</span> <span class="op">&gt;=</span> <span class="fl">0.95</span>,</span>
+<span>  <span class="st">"\n  Genes with a standard deviation across chains of at most 0.05:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">sd_chains</span> <span class="op">&lt;=</span> <span class="fl">0.05</span><span class="op">)</span>, <span class="st">"of"</span>, <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">sd_chains</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"("</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fl">100</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">sd_chains</span> <span class="op">&lt;=</span> <span class="fl">0.05</span><span class="op">)</span><span class="op">)</span>, <span class="st">"%)"</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\n  Median standard deviation:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">sd_chains</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" 95th percentile:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="va">sd_chains</span>, <span class="fl">0.95</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Median PPV:  CP fitted 0.698  CP scaled 0.738  DG 0.827 </span></span>
-<span><span class="co">## Genes with PPV of at least 0.8:  CP fitted 301  CP scaled 313  DG 390 </span></span>
-<span><span class="co">## Genes given a true count of zero by the fitted option: 75</span></span></code></pre>
-<p>The two methods agree about which genes are decoded more precisely
-than which: the estimates of the DG chain and of the CP fit with scaled
-true counts have a rank correlation of 0.91. They agree less well about
-the values, which differ by 0.12 on average (the DG chain’s being higher
-by 0.1 on average). About the flip rates of individual bits they agree
-less well still: across bits, the correlation between the two sets of
-estimates is 0.11 for <span class="math inline">1\rightarrow 0</span>
-flips and 0.72 for <span class="math inline">0\rightarrow 1</span>
-flips.</p>
-<p>Some care is needed in reading even the agreement there is. Precision
-rises with expression level, and any sensible model will pick that up.
-Both sets of estimates are strongly rank-correlated with observed count
-(0.95 for the CP fit, 0.88 for the DG chain), which accounts for much of
-their correlation with each other.</p>
-<p>Nor is this a disagreement between two equally good fits. Across the
-blanks, the correlation between observed log counts and those the CP
-model expects is 0.88 with scaled true counts and 0.9 with fitted. For
-the DG chain it is 0.46. A longer chain with more cells per simulation
-will do better than the short one run here, but in our experience not
-enough better to close that gap in a practical amount of time: on this
-codebook, chains of nearly twice this length with more cells per
-simulation still fit the blanks far less well than the CP model does in
-a few minutes.</p>
+<pre class="scroll-output"><code><span><span class="co">## Criterion 1 met: TRUE </span></span>
+<span><span class="co">## Criterion 2 met: TRUE </span></span>
+<span><span class="co">## Criterion 3 met: FALSE </span></span>
+<span><span class="co">##   Genes with a standard deviation across chains of at most 0.05: 516 of 721 (72%) </span></span>
+<span><span class="co">##   Median standard deviation: 0.021  95th percentile: 0.106</span></span></code></pre>
+<p>The first two criteria are met, and the third is not: the chains
+descend and hold steady, but they don’t agree with one another closely
+enough. By the rule fixed beforehand, then, the paper does not report
+these chains as a fit of the dichotomized Gaussian method, and their
+estimates should not be used as one. What follows describes what the
+chains found, with that caution.</p>
+<h3>
+Comparing the estimates
+</h3>
+<p>Each chain, taken singly, is close to the conditional probability
+fit:</p>
+<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">blank_names</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Blank"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">is_rate</span>     <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^rate"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">is10</span>        <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"rate10"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">)</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">bg_share</span>    <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">background</span><span class="op">[</span><span class="va">blank_names</span>, <span class="st">"ebc"</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">blank_names</span>, <span class="st">"ecc"</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">ppv_CP</span>      <span class="op">&lt;-</span> <span class="va">qc_CP</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"PPV"</span><span class="op">]</span></span>
+<span><span class="va">fit_row</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">is_DG</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">obs</span> <span class="op">&lt;-</span> <span class="kw">if</span> <span class="op">(</span><span class="va">is_DG</span><span class="op">)</span> <span class="va">STdata</span><span class="op">[</span><span class="va">blank_names</span>, <span class="st">"rates"</span><span class="op">]</span> <span class="op">*</span> <span class="va">x</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">N_cells</span> <span class="kw">else</span> <span class="va">STdata</span><span class="op">[</span><span class="va">blank_names</span>, <span class="st">"counts"</span><span class="op">]</span></span>
+<span>  <span class="va">ppv</span> <span class="op">&lt;-</span> <span class="va">x</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">genes</span>, <span class="st">"PPV"</span><span class="op">]</span></span>
+<span>  <span class="va">fr</span>  <span class="op">&lt;-</span> <span class="va">x</span><span class="op">$</span><span class="va">fliprates</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>    mean_f10      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>    mean_f01      <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>    empty_sites_M <span class="op">=</span> <span class="va">x</span><span class="op">$</span><span class="va">empty_sites</span> <span class="op">/</span> <span class="fl">1e6</span>,</span>
+<span>    bg_share      <span class="op">=</span> <span class="fu">bg_share</span><span class="op">(</span><span class="va">x</span><span class="op">)</span>,</span>
+<span>    blank_fit     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log1p</a></span><span class="op">(</span><span class="va">obs</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log1p</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">blank_names</span>, <span class="st">"ecc"</span><span class="op">]</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    median_PPV    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">ppv</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>    n_PPV_0.8     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">ppv</span> <span class="op">&gt;=</span> <span class="fl">0.8</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>    r_f10         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">fr</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span>, <span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span><span class="op">[</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>    r_f01         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">fr</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span>, <span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">[</span><span class="va">is_rate</span><span class="op">]</span><span class="op">[</span><span class="op">!</span><span class="va">is10</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>    rho_PPV       <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">ppv</span>, <span class="va">ppv_CP</span>, use <span class="op">=</span> <span class="st">"complete.obs"</span>, method <span class="op">=</span> <span class="st">"spearman"</span><span class="op">)</span>,</span>
+<span>    mad_PPV       <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">ppv</span> <span class="op">-</span> <span class="va">ppv_CP</span><span class="op">)</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">fit_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="st">"CP fit"</span> <span class="op">=</span> <span class="fu">fit_row</span><span class="op">(</span><span class="va">qc_CP</span>, <span class="cn">FALSE</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="va">fit_row</span>, is_DG <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Mean 1&gt;0 flip rate"</span>, <span class="st">"Mean 0&gt;1 flip rate"</span>, <span class="st">"Empty sites (millions)"</span>, <span class="st">"Background, share of blank counts"</span>, <span class="st">"Blank fit (r)"</span>,</span>
+<span>  <span class="st">"Median PPV"</span>, <span class="st">"Genes with PPV of at least 0.8"</span>, <span class="st">"1&gt;0 rates against CP fit, r across bits"</span>, <span class="st">"0&gt;1 rates against CP fit, r across bits"</span>,</span>
+<span>  <span class="st">"PPV against CP fit, Spearman correlation"</span>, <span class="st">"PPV against CP fit, mean absolute difference"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">fit_tab</span><span class="op">[</span><span class="fl">8</span><span class="op">:</span><span class="fl">11</span>, <span class="st">"CP fit"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="cn">NA</span></span>
+<span><span class="va">fit_show</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/apply.html" class="external-link">apply</a></span><span class="op">(</span><span class="va">fit_tab</span>, <span class="fl">2</span>, <span class="kw">function</span><span class="op">(</span><span class="va">v</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span>, <span class="st">""</span>, <span class="fu"><a href="https://rdrr.io/r/base/formatc.html" class="external-link">formatC</a></span><span class="op">(</span><span class="va">v</span>, format <span class="op">=</span> <span class="st">"f"</span>, digits <span class="op">=</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">fit_show</span><span class="op">[</span><span class="fl">7</span>, <span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/formatc.html" class="external-link">formatC</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">[</span><span class="fl">7</span>, <span class="op">]</span>, format <span class="op">=</span> <span class="st">"d"</span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Quantity <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">)</span>, <span class="va">fit_show</span>, check.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>, align <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"l"</span>, <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="st">"r"</span>, <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">ncol</a></span><span class="op">(</span><span class="va">fit_show</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="53%">
+<col width="8%">
+<col width="9%">
+<col width="9%">
+<col width="9%">
+<col width="9%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Quantity</th>
+<th align="right">CP fit</th>
+<th align="right">Chain 1</th>
+<th align="right">Chain 2</th>
+<th align="right">Chain 3</th>
+<th align="right">Chain 4</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">Mean 1&gt;0 flip rate</td>
+<td align="right">0.099</td>
+<td align="right">0.098</td>
+<td align="right">0.107</td>
+<td align="right">0.093</td>
+<td align="right">0.108</td>
+</tr>
+<tr class="even">
+<td align="left">Mean 0&gt;1 flip rate</td>
+<td align="right">0.043</td>
+<td align="right">0.050</td>
+<td align="right">0.053</td>
+<td align="right">0.051</td>
+<td align="right">0.048</td>
+</tr>
+<tr class="odd">
+<td align="left">Empty sites (millions)</td>
+<td align="right">1.784</td>
+<td align="right">1.063</td>
+<td align="right">0.437</td>
+<td align="right">1.116</td>
+<td align="right">0.750</td>
+</tr>
+<tr class="even">
+<td align="left">Background, share of blank counts</td>
+<td align="right">0.383</td>
+<td align="right">0.309</td>
+<td align="right">0.138</td>
+<td align="right">0.327</td>
+<td align="right">0.196</td>
+</tr>
+<tr class="odd">
+<td align="left">Blank fit (r)</td>
+<td align="right">0.895</td>
+<td align="right">0.894</td>
+<td align="right">0.876</td>
+<td align="right">0.892</td>
+<td align="right">0.893</td>
+</tr>
+<tr class="even">
+<td align="left">Median PPV</td>
+<td align="right">0.698</td>
+<td align="right">0.711</td>
+<td align="right">0.702</td>
+<td align="right">0.698</td>
+<td align="right">0.697</td>
+</tr>
+<tr class="odd">
+<td align="left">Genes with PPV of at least 0.8</td>
+<td align="right">301</td>
+<td align="right">302</td>
+<td align="right">302</td>
+<td align="right">300</td>
+<td align="right">299</td>
+</tr>
+<tr class="even">
+<td align="left">1&gt;0 rates against CP fit, r across bits</td>
+<td align="right"></td>
+<td align="right">0.435</td>
+<td align="right">0.379</td>
+<td align="right">0.608</td>
+<td align="right">0.535</td>
+</tr>
+<tr class="odd">
+<td align="left">0&gt;1 rates against CP fit, r across bits</td>
+<td align="right"></td>
+<td align="right">0.974</td>
+<td align="right">0.976</td>
+<td align="right">0.978</td>
+<td align="right">0.954</td>
+</tr>
+<tr class="even">
+<td align="left">PPV against CP fit, Spearman correlation</td>
+<td align="right"></td>
+<td align="right">0.990</td>
+<td align="right">0.990</td>
+<td align="right">0.995</td>
+<td align="right">0.989</td>
+</tr>
+<tr class="odd">
+<td align="left">PPV against CP fit, mean absolute difference</td>
+<td align="right"></td>
+<td align="right">0.037</td>
+<td align="right">0.036</td>
+<td align="right">0.025</td>
+<td align="right">0.038</td>
+</tr>
+</tbody>
+</table>
+<p>(“Blank fit” is the correlation, across the blanks, between observed
+log counts and those the model expects or simulates.) Every chain orders
+the genes almost exactly as the CP fit does, with estimates of PPV that
+differ from its by a few hundredths on average, and reproduces the blank
+counts about as well. Here is PPV gene by gene, the mean of the four
+chains against the CP fit, and then two of the chains against each
+other:</p>
+<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">ppv_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">ppv_CP</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowMeans</a></span><span class="op">(</span><span class="va">ppv_DG</span><span class="op">)</span>, panel <span class="op">=</span> <span class="st">"Mean of four DG chains (y) against CP fit (x)"</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">ppv_DG</span><span class="op">[</span>, <span class="st">"Chain 2"</span><span class="op">]</span>, y <span class="op">=</span> <span class="va">ppv_DG</span><span class="op">[</span>, <span class="st">"Chain 3"</span><span class="op">]</span>, panel <span class="op">=</span> <span class="st">"DG chain 3 (y) against DG chain 2 (x)"</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">ppv_df</span><span class="op">$</span><span class="va">panel</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">panel</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">ppv_df</span><span class="op">$</span><span class="va">panel</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">ppv_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">x</span>, y <span class="op">=</span> <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_abline</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="fl">1</span>, intercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span>, alpha <span class="op">=</span> <span class="fl">0.6</span>, color <span class="op">=</span> <span class="st">"skyblue4"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">panel</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_equal</a></span><span class="op">(</span>xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"Estimated PPV, by gene barcode"</span>, x <span class="op">=</span> <span class="st">"Estimated PPV"</span>, y <span class="op">=</span> <span class="st">"Estimated PPV"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
+<p><img src="tutorial_methods_files/figure-html/compare_PPV-1.png" class="r-plt" alt="" width="768"></p>
+<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">mean_DG</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowMeans</a></span><span class="op">(</span><span class="va">ppv_DG</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Median standard deviation across chains, by the mean estimate of the four:"</span>,</span>
+<span>  <span class="st">"\n  at least 0.8:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">sd_chains</span><span class="op">[</span><span class="va">mean_DG</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\n  0.2 to 0.8:  "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">sd_chains</span><span class="op">[</span><span class="va">mean_DG</span> <span class="op">&gt;=</span> <span class="fl">0.2</span> <span class="op">&amp;</span> <span class="va">mean_DG</span> <span class="op">&lt;</span> <span class="fl">0.8</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\n  below 0.2:   "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">sd_chains</span><span class="op">[</span><span class="va">mean_DG</span> <span class="op">&lt;</span> <span class="fl">0.2</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="st">"\nGenes with PPV of at least 0.8 in all four chains:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowSums</a></span><span class="op">(</span><span class="va">ppv_DG</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">==</span> <span class="fl">4</span><span class="op">)</span>, <span class="st">" in at least one:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowSums</a></span><span class="op">(</span><span class="va">ppv_DG</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">&gt;=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Median standard deviation across chains, by the mean estimate of the four: </span></span>
+<span><span class="co">##   at least 0.8: 0.006 </span></span>
+<span><span class="co">##   0.2 to 0.8:   0.047 </span></span>
+<span><span class="co">##   below 0.2:    0.063 </span></span>
+<span><span class="co">## Genes with PPV of at least 0.8 in all four chains: 283  in at least one: 317</span></span></code></pre>
+<p>Two cautions about this agreement. First, it is not independent
+confirmation of the estimates. The two methods were given the same data,
+the same prior on flip rates, the same weights, and the same way of
+fitting true counts; what differs is the model of a site and the means
+of fitting it. Second, the chains disagree with one another where it
+matters most. For genes of high precision they agree to within a
+hundredth, but for genes of middling and low precision the estimates of
+different chains differ by about <span class="math inline">0.05</span>
+as a matter of course (chains 2 and 3, plotted above, are the two
+furthest apart in their account of the background).</p>
+<p>That account is the other thing the chains don’t agree on. They end
+with quite different numbers of empty sites, all below the number in the
+CP fit, and so attribute different shares of the blank counts to
+background:</p>
+<div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>  fit         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">)</span>,</span>
+<span>  empty_sites <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">[</span><span class="st">"Empty sites (millions)"</span>, <span class="op">]</span> <span class="op">*</span> <span class="fl">1e6</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>,</span>
+<span>  bg_share    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fl">100</span> <span class="op">*</span> <span class="va">fit_tab</span><span class="op">[</span><span class="st">"Background, share of blank counts"</span>, <span class="op">]</span><span class="op">)</span>, <span class="st">"%"</span><span class="op">)</span>,</span>
+<span>  f10         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">[</span><span class="st">"Mean 1&gt;0 flip rate"</span>, <span class="op">]</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Fit"</span>, <span class="st">"Empty sites"</span>, <span class="st">"Blank counts attributed to background"</span>, <span class="st">"Mean 1&gt;0 flip rate"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="10%">
+<col width="15%">
+<col width="49%">
+<col width="24%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Fit</th>
+<th align="left">Empty sites</th>
+<th align="left">Blank counts attributed to background</th>
+<th align="right">Mean 1&gt;0 flip rate</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">CP fit</td>
+<td align="left">1,784,099</td>
+<td align="left">38%</td>
+<td align="right">0.099</td>
+</tr>
+<tr class="even">
+<td align="left">Chain 1</td>
+<td align="left">1,062,694</td>
+<td align="left">31%</td>
+<td align="right">0.098</td>
+</tr>
+<tr class="odd">
+<td align="left">Chain 2</td>
+<td align="left">437,339</td>
+<td align="left">14%</td>
+<td align="right">0.107</td>
+</tr>
+<tr class="even">
+<td align="left">Chain 3</td>
+<td align="left">1,115,809</td>
+<td align="left">33%</td>
+<td align="right">0.093</td>
+</tr>
+<tr class="odd">
+<td align="left">Chain 4</td>
+<td align="left">750,190</td>
+<td align="left">20%</td>
+<td align="right">0.108</td>
+</tr>
+</tbody>
+</table>
+<p>The chains with fewer empty sites have the higher <span class="math inline">1\rightarrow 0</span> flip rates, and all four reach
+nearly the same value of the data term. Four chains make a pattern, not
+a test, but it is what one would see if the counts pinned down the total
+of false spots on the blanks better than its division between background
+and misreads. Whether a chain keeps hold of the background, and whether
+chains from different seeds agree on it, is worth checking whenever this
+method is used.</p>
+<p>One more caution, about the intervals. Successive steps of a random
+walk are strongly dependent, and the <span class="math inline">1{,}000</span> resamples of one of these chains
+carry the information of about ten independent draws for a typical gene.
+The intervals which <span class="function">misread.qc.DG</span> reports
+for PPV are quantiles over those resamples, and can’t be relied on at
+this length.</p>
+<p>The other plotting functions work on the output of <span class="function">misread.qc.DG</span> just as they do on the output of
+<span class="function">misread.qc</span>. For example, here are the
+simulated counts of the first chain against the observed ones:</p>
+<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_counts.html">plot_counts</a></span><span class="op">(</span><span class="va">qc_DG</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
+<p><img src="tutorial_methods_files/figure-html/plot_counts_DG_paper-1.png" class="r-plt" alt="" width="700"></p>
+<p>One difference to keep in mind when reading this plot is that its
+counts are on the scale of the simulation, here <span class="math inline">3{,}000</span> cells, not the scale of the original
+data (about <span class="math inline">4{,}900</span> cells). The
+observed counts shown are each barcode’s observed rate per cell
+multiplied by <span class="code_variable">N_cells</span>. With fitted
+true counts the genes sit on the diagonal by construction, as they do
+for the conditional probability fit in the <a href="tutorial_basic.html#did-the-model-fit">basic demo</a>, and the fit
+is to be judged by the blanks.</p>
 <p>As for the two CP fits, they order the genes almost identically (a
 rank correlation of 0.99) and differ in level, with scaled true counts
 giving estimates which are higher by 0.08 on average. Which level is
@@ -1337,43 +1493,54 @@ with simulations.</p>
 Benchmarks
 </h2>
 <p>How do the two methods compare in cost? The fits above give one data
-point each, on the machine used to build this tutorial. (The fits were
-made one after another, with other work possibly running on the machine,
-so their times are a rough guide only.)</p>
-<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
+point each. The conditional probability fits were made on the machine
+used to build this tutorial (one after another, with other work possibly
+running, so their times are a rough guide only); the chains of the
+dichotomized Gaussian method were run for the paper on a
+workstation.</p>
+<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  method  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"misread.qc (conditional probabilities), fitted true counts"</span>, <span class="st">"misread.qc (conditional probabilities), scaled true counts"</span>, <span class="st">"misread.qc.DG (dichotomized Gaussians)"</span><span class="op">)</span>,</span>
-<span>  work    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L-BFGS, up to 500 evaluations"</span>, <span class="st">"L-BFGS, up to 500 evaluations"</span>, <span class="st">"MCMCSA, 400 steps of 300 cells"</span><span class="op">)</span>,</span>
-<span>  elapsed <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">time_CP</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span>, <span class="va">time_CP_scaled</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span>, <span class="va">time_DG</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="fl">60</span></span>
-<span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">1</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Method"</span>, <span class="st">"Work done"</span>, <span class="st">"Elapsed time (minutes)"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span>  method  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"misread.qc (conditional probabilities), fitted true counts"</span>, <span class="st">"misread.qc (conditional probabilities), scaled true counts"</span>, <span class="st">"misread.qc.DG (dichotomized Gaussians), one chain"</span><span class="op">)</span>,</span>
+<span>  work    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L-BFGS, up to 500 evaluations"</span>, <span class="st">"L-BFGS, up to 500 evaluations"</span>, <span class="st">"MCMCSA, 4,500 steps of 3,000 cells"</span><span class="op">)</span>,</span>
+<span>  machine <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"this one"</span>, <span class="st">"this one"</span>, <span class="st">"64-thread workstation, 16 forks"</span><span class="op">)</span>,</span>
+<span>  elapsed <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_CP</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">1</span><span class="op">)</span>, <span class="st">"minutes"</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_CP_scaled</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">1</span><span class="op">)</span>, <span class="st">"minutes"</span><span class="op">)</span>,</span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="va">x</span><span class="op">$</span><span class="va">minutes</span><span class="op">)</span> <span class="op">/</span> <span class="fl">60</span><span class="op">)</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">" to "</span><span class="op">)</span>, <span class="st">"hours"</span><span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">)</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Method"</span>, <span class="st">"Work done"</span>, <span class="st">"Machine"</span>, <span class="st">"Elapsed time"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
-<col width="52%">
-<col width="27%">
-<col width="20%">
+<col width="41%">
+<col width="24%">
+<col width="22%">
+<col width="10%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">Method</th>
 <th align="left">Work done</th>
-<th align="right">Elapsed time (minutes)</th>
+<th align="left">Machine</th>
+<th align="left">Elapsed time</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
 <td align="left">misread.qc (conditional probabilities), fitted true
 counts</td>
 <td align="left">L-BFGS, up to 500 evaluations</td>
-<td align="right">1.8</td>
+<td align="left">this one</td>
+<td align="left">1.8 minutes</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc (conditional probabilities), scaled true
 counts</td>
 <td align="left">L-BFGS, up to 500 evaluations</td>
-<td align="right">1.8</td>
+<td align="left">this one</td>
+<td align="left">1.8 minutes</td>
 </tr>
 <tr class="odd">
-<td align="left">misread.qc.DG (dichotomized Gaussians)</td>
-<td align="left">MCMCSA, 400 steps of 300 cells</td>
-<td align="right">1.5</td>
+<td align="left">misread.qc.DG (dichotomized Gaussians), one chain</td>
+<td align="left">MCMCSA, 4,500 steps of 3,000 cells</td>
+<td align="left">64-thread workstation, 16 forks</td>
+<td align="left">26 to 28 hours</td>
 </tr>
 </tbody>
 </table>
@@ -1390,7 +1557,7 @@ objective is run through an internal function, <span class="function">mQC_ecc_ja
 derivatives of the expected corrected counts, with scaled true counts
 and no empty sites; the simulation includes the fitted number of empty
 sites, scaled to <span class="math inline">300</span> cells.)</p>
-<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fitted_CP</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">)</span></span>
 <span><span class="va">STdata_mat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span></span>
 <span><span class="va">N_cells</span>    <span class="op">&lt;-</span> <span class="fl">300</span></span>
@@ -1445,22 +1612,16 @@ sites, scaled to <span class="math inline">300</span> cells.)</p>
 </tr>
 </tbody>
 </table>
-<p>A single DG simulation is much cheaper than a single CP evaluation,
-and the short chain above took about as long as a CP fit. The DG method
-is nonetheless the more expensive route to a usable fit, for two
-reasons. It needs far more units of work, as a random walk through more
-than eight hundred dimensions is a much less efficient search than
-gradient descent: the short DG chain above ran many hundreds of
-simulations and still fit the blanks far less well than either CP fit.
-(The longer chains run for the paper, of <span class="math inline">700</span> steps and <span class="math inline">500</span> cells, took three to five times as long
-as a CP fit to the same data and still fit the blanks much less well.)
-And the cost of a DG simulation is not fixed. It grows with the number
-of sites simulated, and so with <span class="code_variable">N_cells</span>, with the number of empty sites,
+<p>A single DG simulation is much cheaper than a single CP evaluation.
+The DG method is nonetheless by far the more expensive route to a fit,
+for two reasons. It needs far more units of work, as a random walk
+through more than eight hundred dimensions is a much less efficient
+search than gradient descent: each of the chains above ran tens of
+thousands of simulations, of ten times as many cells as the simulations
+timed here. And the cost of a DG simulation is not fixed. It grows with
+the number of sites simulated, and so with <span class="code_variable">N_cells</span>, with the number of empty sites,
 and with the flip rates being tried (the higher the flip rates, the more
-spots must be simulated to end up with the observed number decoded). A
-chain allowed to wander into high flip rates can spend minutes on a
-single simulation, which is why the settings above keep it on a short
-leash.</p>
+spots must be simulated to end up with the observed number decoded).</p>
 <h3>
 Memory
 </h3>
@@ -1471,7 +1632,7 @@ reads off the peak resident memory of that process. (It works on Mac and
 Linux.) To keep the measurement clean, each script runs a shortened
 version of the fit on a single fork, since peak memory does not depend
 on how long the optimizer or the chain runs.</p>
-<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">peak_memory_Mb</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">code</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">data_file</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".rds"</span><span class="op">)</span></span>
 <span>  <span class="va">script_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".R"</span><span class="op">)</span></span>
@@ -1493,7 +1654,7 @@ on how long the optimizer or the chain runs.</p>
 <span>    <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="va">kb</span> <span class="op">/</span> <span class="fl">2</span><span class="op">^</span><span class="fl">10</span><span class="op">)</span></span>
 <span>  <span class="op">}</span></span>
 <span><span class="op">}</span></span></code></pre></div>
-<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">memory</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  task <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>    <span class="st">"Load flipFISH and data only"</span>,</span>
@@ -1504,7 +1665,7 @@ on how long the optimizer or the chain runs.</p>
 <span>  peak_Mb <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"invisible(NULL)"</span><span class="op">)</span>,</span>
 <span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc(d$STdata, d$codebook, maxHam = 1, n_forks = 1, maxeval = 3, verbose = FALSE)"</span><span class="op">)</span>,</span>
-<span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, max_step_size = 0.02, verbose = FALSE)"</span><span class="op">)</span>,</span>
+<span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, verbose = FALSE)"</span><span class="op">)</span>,</span>
 <span>    <span class="fu">peak_memory_Mb</span><span class="op">(</span><span class="st">"qc &lt;- misread.qc(d$STdata, d$codebook, maxHam = 3, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)"</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span>
@@ -1517,19 +1678,19 @@ on how long the optimizer or the chain runs.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Load flipFISH and data only</td>
-<td align="right">156</td>
+<td align="right">154</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 1</td>
-<td align="right">318</td>
+<td align="right">276</td>
 </tr>
 <tr class="odd">
 <td align="left">misread.qc.DG, maxHam = 1, N_cells = 300</td>
-<td align="right">228</td>
+<td align="right">374</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 3</td>
-<td align="right">281</td>
+<td align="right">316</td>
 </tr>
 </tbody>
 </table>
@@ -1549,11 +1710,12 @@ table is not duplicated for each fork.</p>
 Which to use?
 </h2>
 <p>For estimating PPV, <span class="function">misread.qc</span>. It
-reaches a good fit faster, it is deterministic (the same input gives the
-same output, with no chain to tune or diagnose), it fits real data far
-more closely, it can fit the true counts where the DG method can only
-scale them, and it’s the method which was <a href="tutorial_benchmarks.html">tested against known ground
-truth</a>.</p>
+reaches a fit in minutes where the DG method takes a day or more, it is
+deterministic (the same input gives the same output, with no chain to
+tune or diagnose), and it’s the method which was <a href="tutorial_benchmarks.html">tested against known ground truth</a>.
+Chains of the DG method, run long enough and at the right temperatures,
+came close to its fit, but did not agree with one another closely enough
+to be reported as a fit in their own right.</p>
 <p>The DG method is the more literal model of the physical process, in
 which correlated luminance noise is thresholded into bits, and it makes
 no assumption about how the conditional probability of a flip depends on

@@ -94,13 +94,37 @@ devtools::test()
 
 flipFISH is computationally intense. Both of its methods estimate two
 flip rates per bit and two bit-flip correlations per pair of bits, so a
-28-bit codebook means 1,568 parameters, and each evaluation of either
-model touches every barcode in the codebook. On Mac and Linux this work
-is spread across process forks (see the n_forks argument); on a modern
-multi-core machine, fitting a full-size MERFISH run takes minutes with
-the conditional probability method (misread.qc) and tens of minutes with
-the dichotomized Gaussian method (misread.qc.DG). Memory use is modest:
-a few hundred Mb for a full-size codebook, most of it the table of
-correctable barcodes. The [tutorial comparing the two
+28-bit codebook means 812 parameters (813 with the number of empty
+sites), and each evaluation of either model touches every barcode in the
+codebook. On Mac and Linux this work is spread across process forks (see
+the n_forks argument); on a modern multi-core machine, fitting a
+full-size MERFISH run takes minutes with the conditional probability
+method (misread.qc) and tens of minutes with the dichotomized Gaussian
+method (misread.qc.DG). Memory use is modest: a few hundred Mb for a
+full-size codebook, most of it the table of correctable barcodes. The
+[tutorial comparing the two
 methods](https://oviedolab.org/flipFISH/articles/tutorial_methods.md)
 reports measured run times and memory use.
+
+## A rare crash on macOS when using several forks
+
+flipFISH spreads its work over process forks (the argument n_forks)
+through R’s own parallel package. On macOS, that package can
+occasionally crash or hang the R session while forking if another loaded
+package is running a background thread. We have seen it with the timer
+thread of the cli package, which is loaded with ggplot2 and so with
+flipFISH. In our tests it struck roughly once in a hundred runs of a
+script which forks heavily, and not at all with the thread switched off.
+The fault is not in flipFISH and does not alter results: a run either
+finishes or fails visibly, with a message such as “caught segfault”, or
+by hanging.
+
+To avoid it, do one of the following:
+
+- Set the environment variable CLI_NO_THREAD=1 before R starts, e.g., by
+  running a script as CLI_NO_THREAD=1 Rscript myscript.R, or by adding
+  the line CLI_NO_THREAD=1 to the file ~/.Renviron. This switches off
+  the timer behind some progress bars and nothing else.
+- Use n_forks = 1, which avoids forking at the cost of speed.
+
+We have not seen the fault on Linux.

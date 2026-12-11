@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -91,6 +91,42 @@
     
     
 <div class="section level2">
+<h2 id="version-1-2-december-11-2026">Version 1.2 (December 11, 2026)<a class="anchor" aria-label="anchor" href="#version-1-2-december-11-2026"></a>
+</h2>
+<ul>
+<li>
+<strong>The walk of <span class="function">misread.qc.DG</span> is
+rebuilt, and the rebuilt walk is the default.</strong> With the settings
+of versions 1.0 and 1.1, the walk’s temperatures were too high for it to
+lower its objective on a codebook of several hundred barcodes. The
+default walk is now the one run in the paper: fitted true counts; the
+objective weighted and normalized as in <span class="function">misread.qc</span>, with the same prior and dispersion
+penalties (weights of <span class="math inline">0.5</span>) and a blank
+weight of <span class="math inline">10</span>; each proposal compared
+with the current point on the same random numbers; temperatures set from
+the simulation noise, the number of parameters, and the prior; a random
+tenth of the bits and pairs perturbed at each step; proposals of
+standard deviation <span class="math inline">0.01</span> falling to
+<span class="math inline">0.002</span>; and a prior on correlations
+translated from that of <span class="function">misread.qc</span>
+(standard deviations of <span class="math inline">0.02</span>, <span class="math inline">0.01</span>, and <span class="math inline">0.001</span> for the three tiers). Each of these can
+be changed through the <span class="code_variable">control</span>, <span class="code_variable">weights</span>, and <span class="code_variable">fliprate_priors</span> arguments, and <span class="code_variable">control = list(legacy = TRUE)</span> gives the
+earlier walk. Results of <span class="function">misread.qc.DG</span>
+therefore differ from those of earlier versions. <span class="function">misread.qc</span> is unchanged.</li>
+<li>
+<span class="function">misread.qc.DG</span> returns the data term of
+its objective at each step (<span class="code_variable">msle_data</span>), the measured simulation noise
+(<span class="code_variable">noise_sd</span>), and the temperature and
+proposal size at each step. <span class="function">plot_MCMCsteps</span>
+traces the data term in its top panel.</li>
+<li>The <a href="tutorial_methods.html">methods tutorial</a> no longer
+runs a chain. It loads the four chains run for the paper (over a day
+each) and checks them against the three criteria fixed for them there.
+They met two and missed the third, agreement between chains, and are not
+reported as a fit.</li>
+</ul>
+</div>
+<div class="section level2">
 <h2 id="version-1-1-december-9-2026">Version 1.1 (December 9, 2026)<a class="anchor" aria-label="anchor" href="#version-1-1-december-9-2026"></a>
 </h2>
 <p>These changes were made after the first release, in the course of
@@ -137,19 +173,6 @@ were not, and it is offered as a diagnostic.</li>
 <li>Fitting uncorrected counts as well as corrected counts (<span class="code_variable">weights$erc</span> above zero) is not recommended
 at present: in the validation simulations it made estimates of PPV worse
 whenever background was not produced by the model itself.</li>
-<li>
-<span class="function">misread.qc.DG</span> takes a <span class="code_variable">control</span> argument, a list of options for its
-walk, none of which changes the default behavior: fitted true counts,
-the objective normalized as in <span class="function">misread.qc</span>,
-each proposal compared with the current point on the same random
-numbers, temperatures set from the simulation noise, the number of
-parameters and the prior, a fixed share of the parameters moved per
-step, and others (see the function’s help page). The result gains the
-data term of the objective at each step (<span class="code_variable">msle_data</span>) and the temperature and step
-size used. With the default settings the walk’s temperatures are too
-high for it to lower its objective on a codebook of several hundred
-barcodes; the options were built to correct that, and the methods
-tutorial describes what they achieved.</li>
 <li>On macOS, R’s own <span class="code_variable">parallel</span>
 package, through which flipFISH distributes work over process forks, can
 occasionally crash or hang when another package’s background thread is

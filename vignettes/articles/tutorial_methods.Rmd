@@ -117,7 +117,7 @@ Empty sites are simulated in just the same way as molecules. Their thresholds an
 
 Two adjustments are needed. The observed rate of a gene is the rate at which spots were decoded _as_ that gene, and some of those are background, so the background just simulated on its barcode, per cell, is subtracted from it first (with a floor of zero). And some of a gene's own spots are lost to bit flips, so the true rate must have been higher than what's left. The method estimates the proportion $d$ of spots which survive decoding as the probability of having no more flips than the decoder can always correct, treating the number of flips in a spot as Poisson-distributed with mean $m\bar{f}$, where $m$ is the number of bits in a barcode (as [above](#common-ground)) and $\bar{f}$ is the average flip rate over the bits of a typical barcode. The mean $\lambda_g$ is then set to the observed rate of gene $g$, less background, divided by $d$.
 
-Note that $d$ is the same for every gene, so the DG method takes true counts to be proportional to observed counts less background. In the terms introduced [below](#true-counts) for <span class = "function">misread.qc</span>, the true counts of the DG method are always scaled and never fitted. The two methods do differ in when the scaling factor is computed. With scaled true counts, <span class = "function">misread.qc</span> computes its factor once, before fitting, and holds it fixed. In the DG method the factor is $1/d$, and $d$ depends on the flip rates, so it's computed anew for every set of flip rates the search tries.
+That gives every gene the same factor, $1/d$, so these starting true counts are _scaled_, in the terms introduced [below](#true-counts) for <span class = "function">misread.qc</span>: proportional to observed counts less background. By default the DG method then _fits_ them, as <span class = "function">misread.qc</span> does. The simulation is run, and the rate of each gene is multiplied by the ratio of the hits it still needs (its observed count less the misreads and background which landed on its barcode) to the hits it got, or set to zero if it needs none; this is repeated, on the same random numbers, three times in all. (With <span class = "code_variable">control = list(fitted_true_counts = FALSE)</span> the true counts stay scaled, with the factor computed anew for every set of flip rates the search tries.)
 
 With true counts in hand, each spot is drawn and thresholded as described above, looked up in the correction table, and tallied.
 
@@ -125,11 +125,25 @@ With true counts in hand, each spot is drawn and thresholded as described above,
 
 A single simulation tells us what counts to expect from one particular set of flip rates and correlations. To find the flip rates and correlations which best explain the observed counts, <span class = "function">misread.qc.DG</span> runs a Markov chain Monte Carlo search with simulated annealing (MCMCSA). At each step of the chain:
 
-1. New values for the parameters are proposed, by adding Gaussian noise to the current values. (The number of empty sites is proposed on a log scale.)
-2. A full simulation is run with the proposed values, and scored by the mean squared log error (msle) between the simulated corrected counts and the observed ones. Blanks and genes need not count equally toward this score. Their relative weight follows a schedule set by <span class = "code_variable">weights\$max_blank</span> and <span class = "code_variable">weights\$min_blank</span>, described below.
+1. New values are proposed for a random tenth of the bits and of the pairs of bits, by adding Gaussian noise to their current values, and for the number of empty sites (on a log scale).
+2. A simulation is run with the proposed values, and another with the current values _on the same random numbers_, so that the two differ through their parameters and not through the luck of their draws. Each is scored by the mean squared log error (msle) between simulated and observed corrected counts, weighted and normalized as in <span class = "function">misread.qc</span>, plus the same prior and dispersion penalties. True counts are fitted, as in <span class = "function">misread.qc</span>: within each simulation, the rate of every gene is adjusted until its simulated count matches its observed count, so the score is carried almost entirely by the blanks.
 3. The proposal is accepted if its score is better than the current one. If it's worse by $\Delta$, it's accepted anyway with probability $\exp(-\Delta/T)$, for a "temperature" $T$. Otherwise the chain stays put and a new proposal is made.
 
-The chain has three phases. The first (<span class = "code_variable">FR_search</span>) is a rough search for the right overall level of the flip rates, in which simulated and observed counts are compared only by rank (the largest simulated count against the largest observed count, and so on). The chain is then restarted from a fresh draw for the second phase (<span class = "code_variable">burnin</span>), with the mean flip rates held at the level just found and counts compared gene by gene. Over the course of each of these two phases, three things fall steadily: the size of the proposals and the temperature, so that the chain explores widely at first and settles later, and the weight of a blank's count in the score, which runs from <span class = "code_variable">weights\$max_blank</span> down to <span class = "code_variable">weights\$min_blank</span>. Under the defaults, the blanks start out carrying all the weight, since it's the blank counts which say most about the overall level of the flip rates, and end up with each blank weighted about twice as heavily as each gene. (Setting <span class = "code_variable">weights\$min_blank</span> to $1$, its lowest allowed value, would end with blanks and genes weighted equally.) In the third phase (<span class = "code_variable">resamples</span>), all three are held fixed at their final values. Only the steps of this last phase are used for the results: each reported count and parameter is its median over these steps, and the confidence interval reported for PPV is the central 95% of the PPV values seen over them.
+The chain has three phases. The first (<span class = "code_variable">FR_search</span>) is a rough search for the right overall level of the flip rates, in which simulated and observed counts are compared only by rank (the largest simulated count against the largest observed count, and so on). The second (<span class = "code_variable">burnin</span>) starts where the first ended, with the correlations set back to zero and counts now compared barcode by barcode. In the third (<span class = "code_variable">resamples</span>) the temperature is held fixed. Only the steps of this last phase are used for the results: each reported count and parameter is its median over these steps, and the interval reported for PPV is the central 95% of the PPV values seen over them.
+
+The temperature is what makes or breaks a walk like this, and it's worth seeing why. A walk held at temperature $T$ doesn't sit at the minimum of its score. It sits above it, by about $T/2$ for every direction in which the score curves. With $812$ parameters, a temperature of even $0.006$ (about the size of the simulation noise in the score for these data) leaves the walk more than one unit above the minimum, when a good fit has a score near $0.05$. The prior penalty makes the same point exactly: a parameter about which the data say nothing gets spread by the walk to a variance of
+
+$$\frac{nT}{2w_{\mathrm{prior}}}$$
+
+in units of its prior variance, for $n$ the number of parameters and $w_{\mathrm{prior}}$ the weight on the prior penalty. So the temperature is set in three parts:
+
+- Over the flip-rate search, it falls from $5$ times to $0.5$ times the simulation noise of the score, which is measured at the start.
+- Over burn-in, it falls from $5$ times the noise (measured again) to $0.02/n$, at which the walk sits about $0.01$ above the minimum. Here the walk is an optimizer.
+- For resampling, it is held at $2w_{\mathrm{prior}}/n$, the one temperature at which the walk spreads an unconstrained parameter by exactly its prior. Here the walk is a sampler, and the score is expected to sit a little higher than where burn-in left it.
+
+The size of the proposals falls over each of the first two phases as well (from a standard deviation of $0.01$ to $0.002$, by default), and every ten steps or so it is nudged down if fewer than $20\%$ of proposals are being accepted, and up if more than $30\%$ are. The weight of a blank's count in the score is $10$, as in the conditional probability fits (strictly, it is capped at the number of genes per blank plus one, which for this codebook is $8.36$, at the start of each of the first two phases, and rises to $10$ over the phase).
+
+This is the walk as of version 1.2 of the package, and it is the one used in the paper. The walk of earlier versions (<span class = "code_variable">control = list(legacy = TRUE)</span>) took its temperatures from fixed defaults, $0.2$ falling to $0.01$, which are far above the differences in score that separate good parameters from poor ones for a codebook of this size. It accepted nearly every proposal and wandered, without lowering its score at all.
 
 <h2>The conditional probability method</h2>
 
@@ -416,7 +430,7 @@ cat(
 )
 ```
 
-The DG method always uses scaled true counts, so for a like-for-like comparison we also fit the CP method that way:
+True counts can be scaled instead of fitted (see [above](#true-counts)), and we also fit the CP method that way, for reference:
 
 ```{r fit_CP_scaled}
 time_CP_scaled <- system.time(
@@ -436,179 +450,231 @@ The two msle values are not comparable. With fitted true counts the genes are ma
 
 <h3>Fitting by simulation</h3>
 
-Now the same data with <span class = "function">misread.qc.DG</span>. The length of the chain is set by the number of steps in each of its three phases, and the size of each simulation by the number of cells, <span class = "code_variable">N_cells</span>. The settings here are modest, to keep the run time of this tutorial reasonable; the defaults are $1{,}000$ cells and $2{,}000$ steps.
+Now the same data with <span class = "function">misread.qc.DG</span>. Its defaults are the settings of the walk used in the paper, so the only things to choose are the length of the chain (the number of steps in each of its three phases) and the size of each simulation (the number of cells, <span class = "code_variable">N_cells</span>). This is the call for one of the paper's chains:
 
-The remaining settings are there to keep the chain well behaved, which with a full-size codebook takes some care. There are two hazards.
-
-The first is cost. The higher the flip rates being tried, the more spots are lost in decoding, and so the more true spots must be simulated to end up with the observed number decoded. Left to itself, a chain taking large steps will wander into high flip rates early on, where a single simulation can take minutes. So we keep its proposals small (<span class = "code_variable">max_step_size</span>, well under its default of $0.2$).
-
-The second is getting stuck. Because each score comes from a simulation, it's noisy, and a proposal which happens to score well by luck becomes the value to beat. Once the temperature has cooled, nearly every later proposal is rejected. So we keep the final temperature warmer than the default (<span class = "code_variable">min_temperature_scale</span>; with the values here the temperature falls from $0.2$ to $0.04$ rather than to $0.01$), and cap the number of proposals tried at any one step, after which the last one is accepted regardless (<span class = "code_variable">max_calls_per_step</span>).
-
-Finally, we give it the same tiered prior and the same prior and dispersion penalties used for the conditional probability fits.
-
-```{r fit_DG}
-time_DG <- system.time(
-  qc_DG <- misread.qc.DG(
-    STdata, codebook,
-    bit_org               = bit_org,
-    maxHam                = 1,
-    N_cells               = 300,
-    FR_search             = 100,
-    burnin                = 100,
-    resamples             = 200,
-    max_step_size         = 0.02,
-    min_temperature_scale = 2,
-    max_calls_per_step    = 10,
-    n_tracker_updates     = 8,
-    weights               = list(prior = 0.5, dispersion = 0.5)
-  )
+```{r fit_DG_call, eval = FALSE}
+qc_DG <- misread.qc.DG(
+  STdata, codebook,
+  bit_org   = bit_org,
+  maxHam    = 1,
+  N_cells   = 3000,
+  FR_search = 500,
+  burnin    = 3000,
+  resamples = 1000,
+  seed      = 101
 )
-cat("\n\nElapsed time (seconds):", round(time_DG[["elapsed"]]))
 ```
 
-The report shows the chain's progress. Note the acceptance rate. Each "call" is one full simulation, and a step is only complete when a proposal is accepted, so a chain with an acceptance rate of one in four runs four simulations per step.
+We don't run it here, because it takes over a day. Each step needs several simulations of $3{,}000$ cells (two for every proposal, each repeated to fit the true counts, and about four proposals for every one accepted), and there are $4{,}500$ steps. Four such chains were run for the paper, differing only in their seeds ($101$, $202$, $303$, and $404$), on sixteen forks each of a 64-thread workstation. Their results are stored alongside the source of this tutorial (in the folder vignettes/articles/dg_chains of the package's repository, not in the installed package), trimmed to keep them small: the PPV of every gene at every step is replaced by its mean over genes at each step. We load them:
 
-The first thing to check with any Markov chain is whether it settled. The function <span class = "function">plot_MCMCsteps</span> traces the chain's progress over its steps, with dashed lines marking the boundaries between its three phases:
+```{r load_DG}
+dg_seeds  <- c(101, 202, 303, 404)
+dg_chains <- lapply(dg_seeds, function(s) readRDS(sprintf("dg_chains/chain_%d.rds", s)))
+names(dg_chains) <- paste("Chain", 1:4)
+stopifnot(all(sapply(dg_chains, function(x) isTRUE(all.equal(x$STdata[rownames(STdata), "counts"], STdata$counts))))) # same data as above
+qc_DG <- dg_chains[[1]]
+cat("Hours per chain:", paste(round(sapply(dg_chains, function(x) x$minutes) / 60), collapse = ", "))
+```
 
-```{r plot_MCMCsteps, fig.height = 7}
+The first thing to check with any Markov chain is whether it settled. The function <span class = "function">plot_MCMCsteps</span> traces one chain's progress over its steps, with dashed lines marking the boundaries between its three phases:
+
+```{r plot_MCMCsteps_paper, fig.height = 7}
 plot_MCMCsteps(qc_DG) + white_bg
 ```
 
-The top panel shows the msle at each step, jumping when the chain is restarted (and the comparison of counts switches from rank-matched to gene-matched) for burn-in. Do not expect it to fall with the default settings used here. The default annealing temperatures (0.2 down to 0.01) are far larger than the differences in msle which separate good parameters from poor ones for a codebook of this size, so the chain accepts nearly every proposal and wanders; the value traced also includes the penalties, which make up most of it. A walk which does descend needs the options of the `control` argument of <span class = "function">misread.qc.DG</span> (temperatures set from the simulation noise, the number of parameters and the prior; each proposal compared with the current point on the same random numbers; fitted true counts; a fixed share of the parameters moved per step). With those options, on the data of the paper, chains of 4,500 steps at 3,000 cells brought the data term (returned as `msle_data`) down to the level of the CP fit and gave estimates close to it, but took over a day each and did not agree with one another closely enough to be reported as a fit. A chain which has settled is flat and stationary in every panel to the right of the second dashed line, as the steps there are the only ones used for the results. If the traces are still trending there, the chain needs to be longer. This is a short chain, kept short so that this tutorial builds in reasonable time, and what follows should be read with that in mind.
+The top panel shows the data term of the score, i.e., the score without its penalties. During the flip-rate search it is low and means little, as counts are matched by rank. It jumps when burn-in begins and counts are matched barcode by barcode, and then falls steadily as the walk cools. Here are all four chains together over burn-in and resampling, on a log scale:
 
-One number deserves a look before any other, the number of empty sites the chain ended up with:
-
-```{r empty_sites_DG}
+```{r plot_DG_chains, fig.width = 7.5, fig.height = 4}
+trace_df <- do.call(rbind, lapply(names(dg_chains), function(n) {
+  x <- dg_chains[[n]]
+  data.frame(chain = n, step = seq_along(x$msle_data), data_term = x$msle_data)
+}))
+trace_df <- trace_df[trace_df$step > qc_DG$settings$FR_search, ]
+# The same quantity for the CP fit: squared log error of expected against observed corrected counts, blanks weighted 10
+is_blank_bc  <- grepl("Blank", rownames(qc_CP$erctc_plus))
+w_bc         <- ifelse(is_blank_bc, 10, 1)
+cp_data_term <- sum(w_bc * (log1p(qc_CP$erctc_plus$ecc) - log1p(STdata[rownames(qc_CP$erctc_plus), "counts"]))^2) / sum(w_bc)
+ggplot(trace_df, aes(x = step, y = data_term, color = chain)) +
+  geom_line(linewidth = 0.3, alpha = 0.8) +
+  geom_vline(xintercept = qc_DG$settings$FR_search + qc_DG$settings$burnin + 0.5, linetype = "dashed") +
+  geom_hline(yintercept = cp_data_term, linetype = "dotted") +
+  scale_y_log10() +
+  labs(
+    title = "Data term of the score, four chains",
+    x     = "Step",
+    y     = "msle (data term)",
+    color = NULL
+  ) +
+  theme_minimal() + white_bg
 cat(
-  "Empty sites, CP fit:  ", format(round(qc_CP$empty_sites), big.mark = ","),
-  "\nEmpty sites, DG chain:", format(round(qc_DG$empty_sites), big.mark = ","), "(median over the resampling phase)"
+  "Data term of the CP fit:", round(cp_data_term, 3),
+  "\nData term of the DG chains, median over the last 50 steps of burn-in:",
+  paste(round(sapply(dg_chains, function(x) median(x$msle_data[qc_DG$settings$FR_search + qc_DG$settings$burnin - 49:0])), 3), collapse = ", "),
+  "\nData term of the DG chains, median over resampling:",
+  paste(round(sapply(dg_chains, function(x) median(tail(x$msle_data, qc_DG$settings$resamples))), 3), collapse = ", ")
 )
 ```
 
-```{r empty_sites_DG_numbers, echo = FALSE}
-dg_bg_share <- sum(qc_DG$background$ebc[grepl("Blank", rownames(qc_DG$background))]) / sum(qc_DG$erctc_plus$ecc[grepl("Blank", rownames(qc_DG$erctc_plus))])
-cp_bg_share <- sum(qc_CP$background$ebc[grepl("Blank", rownames(qc_CP$background))]) / sum(qc_CP$erctc_plus$ecc[grepl("Blank", rownames(qc_CP$erctc_plus))])
+The dotted line is the same quantity for the conditional probability fit above, computed from its expected counts (it is exact, where the chains' values come from simulations of $3{,}000$ cells and so carry sampling noise of their own). The chains come down to within about $0.01$ of it by the end of burn-in, and sit a little higher through resampling, as the warmer temperature of that phase implies.
+
+<h3 id="dg-criteria">Did the chains pass?</h3>
+
+For the paper, three criteria were fixed before the four chains were run, all of which had to be met for the result to be reported as a fit of the dichotomized Gaussian method. They make a good checklist for any run of this method. Each uses the simulation noise of the data term, which the function measures at the start of burn-in and returns as the second element of <span class = "code_variable">noise_sd</span>.
+
+1. _Descent._ In every chain, the median data term over the last $50$ steps of burn-in is below its median over the first $50$ by more than five times the noise.
+2. _No trend in resampling._ In every chain, its medians over the first and last thirds of resampling differ by less than twice the noise.
+3. _Chains agree._ The standard deviation across the chains of a gene's estimated PPV is at most $0.05$ for at least $95\%$ of genes.
+
+```{r DG_criteria}
+st       <- qc_DG$settings
+burn     <- st$FR_search + seq_len(st$burnin)
+resamp   <- st$FR_search + st$burnin + seq_len(st$resamples)
+third    <- floor(st$resamples / 3)
+criteria <- t(sapply(dg_chains, function(x) {
+  m <- x$msle_data
+  c(
+    start_burnin = median(m[head(burn, 50)]),
+    end_burnin   = median(m[tail(burn, 50)]),
+    descent      = (median(m[head(burn, 50)]) - median(m[tail(burn, 50)])) / x$noise_sd[2],
+    trend        = (median(m[tail(resamp, third)]) - median(m[head(resamp, third)])) / x$noise_sd[2]
+  )
+}))
+knitr::kable(
+  data.frame(chain = rownames(criteria), criteria), digits = c(0, 3, 3, 1, 1), row.names = FALSE,
+  col.names = c("Chain", "Data term, start of burn-in", "Data term, end of burn-in", "Descent (in units of noise; must exceed 5)", "Change over resampling (in units of noise; must be within 2)")
+)
+genes     <- rownames(qc_CP$erctc_plus)[!grepl("Blank", rownames(qc_CP$erctc_plus))]
+ppv_DG    <- sapply(dg_chains, function(x) x$erctc_plus[genes, "PPV"])
+sd_chains <- apply(ppv_DG, 1, sd)
+cat(
+  "Criterion 1 met:", all(criteria[, "descent"] > 5),
+  "\nCriterion 2 met:", all(abs(criteria[, "trend"]) < 2),
+  "\nCriterion 3 met:", mean(sd_chains <= 0.05) >= 0.95,
+  "\n  Genes with a standard deviation across chains of at most 0.05:", sum(sd_chains <= 0.05), "of", length(sd_chains),
+  paste0("(", round(100 * mean(sd_chains <= 0.05)), "%)"),
+  "\n  Median standard deviation:", round(median(sd_chains), 3), " 95th percentile:", round(quantile(sd_chains, 0.95), 3)
+)
 ```
 
-The CP fit attributes `r round(100 * cp_bg_share)`% of the blank spots to background. In the DG chain the figure is `r round(100 * dg_bg_share)`%. In the longer chains run for the paper, the number of empty sites drifted toward zero, leaving the chain to explain the blanks by misreads alone, with flip rates raised to supply them. Whether a chain keeps hold of the background is worth checking whenever this method is used.
-
-The other plotting functions work on the output of <span class = "function">misread.qc.DG</span> just as they do on the output of <span class = "function">misread.qc</span>. For example, here are the simulated counts against the observed ones:
-
-```{r plot_counts_DG}
-plot_counts(qc_DG) + white_bg
-```
-
-One difference to keep in mind when reading this plot is that its counts are on the scale of the simulation, here $300$ cells, not the scale of the original data. The observed counts shown are each barcode's observed rate per cell multiplied by <span class = "code_variable">N_cells</span>. On this scale many blanks have counts in the single digits, which is the main source of noise in the DG method. A good fit would track the observed blank counts from blank to blank (compare the same plot for a conditional probability fit in the [basic demo](tutorial_basic.html#did-the-model-fit)).
+The first two criteria are met, and the third is not: the chains descend and hold steady, but they don't agree with one another closely enough. By the rule fixed beforehand, then, the paper does not report these chains as a fit of the dichotomized Gaussian method, and their estimates should not be used as one. What follows describes what the chains found, with that caution.
 
 <h3>Comparing the estimates</h3>
 
-Start with the flip rates, bit by bit, setting the DG chain against the CP fit with scaled true counts:
+Each chain, taken singly, is close to the conditional probability fit:
 
-```{r compare_fliprates, fig.width = 8, fig.height = 4}
-is_rate <- grepl("^rate", names(qc_CP$fliprates))
-fr_df <- data.frame(
-  CP        = qc_CP_scaled$fliprates[is_rate],
-  CP_fitted = qc_CP$fliprates[is_rate],
-  DG        = qc_DG$fliprates[is_rate],
-  type      = ifelse(grepl("rate10", names(qc_CP$fliprates)[is_rate]), "1>0 flips", "0>1 flips")
+```{r compare_table}
+blank_names <- rownames(qc_CP$erctc_plus)[grepl("Blank", rownames(qc_CP$erctc_plus))]
+is_rate     <- grepl("^rate", names(qc_CP$fliprates))
+is10        <- grepl("rate10", names(qc_CP$fliprates)[is_rate])
+bg_share    <- function(x) sum(x$background[blank_names, "ebc"]) / sum(x$erctc_plus[blank_names, "ecc"])
+ppv_CP      <- qc_CP$erctc_plus[genes, "PPV"]
+fit_row <- function(x, is_DG) {
+  obs <- if (is_DG) STdata[blank_names, "rates"] * x$settings$N_cells else STdata[blank_names, "counts"]
+  ppv <- x$erctc_plus[genes, "PPV"]
+  fr  <- x$fliprates[is_rate]
+  c(
+    mean_f10      = mean(fr[is10]),
+    mean_f01      = mean(fr[!is10]),
+    empty_sites_M = x$empty_sites / 1e6,
+    bg_share      = bg_share(x),
+    blank_fit     = cor(log1p(obs), log1p(x$erctc_plus[blank_names, "ecc"])),
+    median_PPV    = median(ppv, na.rm = TRUE),
+    n_PPV_0.8     = sum(ppv >= 0.8, na.rm = TRUE),
+    r_f10         = cor(fr[is10], qc_CP$fliprates[is_rate][is10]),
+    r_f01         = cor(fr[!is10], qc_CP$fliprates[is_rate][!is10]),
+    rho_PPV       = cor(ppv, ppv_CP, use = "complete.obs", method = "spearman"),
+    mad_PPV       = mean(abs(ppv - ppv_CP), na.rm = TRUE)
+  )
+}
+fit_tab <- cbind("CP fit" = fit_row(qc_CP, FALSE), sapply(dg_chains, fit_row, is_DG = TRUE))
+rownames(fit_tab) <- c(
+  "Mean 1>0 flip rate", "Mean 0>1 flip rate", "Empty sites (millions)", "Background, share of blank counts", "Blank fit (r)",
+  "Median PPV", "Genes with PPV of at least 0.8", "1>0 rates against CP fit, r across bits", "0>1 rates against CP fit, r across bits",
+  "PPV against CP fit, Spearman correlation", "PPV against CP fit, mean absolute difference"
 )
-ggplot(fr_df, aes(x = CP, y = DG)) +
+fit_tab[8:11, "CP fit"] <- NA
+fit_show <- apply(fit_tab, 2, function(v) ifelse(is.na(v), "", formatC(v, format = "f", digits = 3)))
+fit_show[7, ] <- formatC(fit_tab[7, ], format = "d")
+knitr::kable(data.frame(Quantity = rownames(fit_tab), fit_show, check.names = FALSE), row.names = FALSE, align = c("l", rep("r", ncol(fit_show))))
+```
+
+("Blank fit" is the correlation, across the blanks, between observed log counts and those the model expects or simulates.) Every chain orders the genes almost exactly as the CP fit does, with estimates of PPV that differ from its by a few hundredths on average, and reproduces the blank counts about as well. Here is PPV gene by gene, the mean of the four chains against the CP fit, and then two of the chains against each other:
+
+```{r compare_PPV, fig.width = 8, fig.height = 4.3}
+ppv_df <- rbind(
+  data.frame(x = ppv_CP, y = rowMeans(ppv_DG), panel = "Mean of four DG chains (y) against CP fit (x)"),
+  data.frame(x = ppv_DG[, "Chain 2"], y = ppv_DG[, "Chain 3"], panel = "DG chain 3 (y) against DG chain 2 (x)")
+)
+ppv_df$panel <- factor(ppv_df$panel, levels = unique(ppv_df$panel))
+ggplot(ppv_df, aes(x = x, y = y)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  geom_point(size = 2, color = "skyblue4") +
-  facet_wrap(~ type) +
-  coord_equal(xlim = c(0, max(fr_df$CP, fr_df$DG)), ylim = c(0, max(fr_df$CP, fr_df$DG))) +
-  labs(
-    title = "Estimated flip rates, by bit",
-    x     = "Conditional probability method (scaled true counts)",
-    y     = "Dichotomized Gaussian method"
-  ) +
+  geom_point(size = 1, alpha = 0.6, color = "skyblue4") +
+  facet_wrap(~ panel) +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+  labs(title = "Estimated PPV, by gene barcode", x = "Estimated PPV", y = "Estimated PPV") +
   theme_minimal() + white_bg
-is10 <- fr_df$type == "1>0 flips"
+mean_DG <- rowMeans(ppv_DG)
 cat(
-  "Mean 1>0 flip rate:  CP fitted", round(mean(fr_df$CP_fitted[is10]), 3), " CP scaled", round(mean(fr_df$CP[is10]), 3), " DG", round(mean(fr_df$DG[is10]), 3),
-  "\nMean 0>1 flip rate:  CP fitted", round(mean(fr_df$CP_fitted[!is10]), 3), " CP scaled", round(mean(fr_df$CP[!is10]), 3), " DG", round(mean(fr_df$DG[!is10]), 3),
-  "\nCorrelation across bits, 1>0:  DG with CP scaled", round(cor(fr_df$CP[is10], fr_df$DG[is10]), 2), "  CP fitted with CP scaled", round(cor(fr_df$CP[is10], fr_df$CP_fitted[is10]), 2),
-  "\nCorrelation across bits, 0>1:  DG with CP scaled", round(cor(fr_df$CP[!is10], fr_df$DG[!is10]), 2), "  CP fitted with CP scaled", round(cor(fr_df$CP[!is10], fr_df$CP_fitted[!is10]), 2)
+  "Median standard deviation across chains, by the mean estimate of the four:",
+  "\n  at least 0.8:", round(median(sd_chains[mean_DG >= 0.8]), 3),
+  "\n  0.2 to 0.8:  ", round(median(sd_chains[mean_DG >= 0.2 & mean_DG < 0.8]), 3),
+  "\n  below 0.2:   ", round(median(sd_chains[mean_DG < 0.2]), 3),
+  "\nGenes with PPV of at least 0.8 in all four chains:", sum(rowSums(ppv_DG >= 0.8) == 4), " in at least one:", sum(rowSums(ppv_DG >= 0.8) >= 1)
 )
 ```
 
-And then the quantity of interest, PPV, gene by gene, pair by pair across the three fits:
+Two cautions about this agreement. First, it is not independent confirmation of the estimates. The two methods were given the same data, the same prior on flip rates, the same weights, and the same way of fitting true counts; what differs is the model of a site and the means of fitting it. Second, the chains disagree with one another where it matters most. For genes of high precision they agree to within a hundredth, but for genes of middling and low precision the estimates of different chains differ by about $0.05$ as a matter of course (chains 2 and 3, plotted above, are the two furthest apart in their account of the background).
 
-```{r compare_PPV, fig.width = 6.5, fig.height = 6}
-genes  <- rownames(qc_CP$erctc_plus)[!grepl("Blank", rownames(qc_CP$erctc_plus))]
-ppv_df <- data.frame(
-  CP        = qc_CP_scaled$erctc_plus[genes, "PPV"],
-  CP_fitted = qc_CP$erctc_plus[genes, "PPV"],
-  DG        = qc_DG$erctc_plus[genes, "PPV"],
-  count     = STdata[genes, "counts"]
-)
-ggplot(ppv_df, aes(x = CP, y = DG, color = log10(count))) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
-  geom_point(size = 1.2, alpha = 0.7) +
-  scale_color_viridis_c() +
-  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
-  labs(
-    title = "Estimated PPV, by gene barcode",
-    x     = "Conditional probability method (scaled true counts)",
-    y     = "Dichotomized Gaussian method",
-    color = "Observed\ncount (log10)"
-  ) +
-  theme_minimal() + white_bg
+That account is the other thing the chains don't agree on. They end with quite different numbers of empty sites, all below the number in the CP fit, and so attribute different shares of the blank counts to background:
+
+```{r empty_sites_DG}
+knitr::kable(data.frame(
+  fit         = colnames(fit_tab),
+  empty_sites = format(round(fit_tab["Empty sites (millions)", ] * 1e6), big.mark = ","),
+  bg_share    = paste0(round(100 * fit_tab["Background, share of blank counts", ]), "%"),
+  f10         = round(fit_tab["Mean 1>0 flip rate", ], 3)
+), row.names = FALSE, col.names = c("Fit", "Empty sites", "Blank counts attributed to background", "Mean 1>0 flip rate"))
+```
+
+The chains with fewer empty sites have the higher $1\rightarrow 0$ flip rates, and all four reach nearly the same value of the data term. Four chains make a pattern, not a test, but it is what one would see if the counts pinned down the total of false spots on the blanks better than its division between background and misreads. Whether a chain keeps hold of the background, and whether chains from different seeds agree on it, is worth checking whenever this method is used.
+
+One more caution, about the intervals. Successive steps of a random walk are strongly dependent, and the $1{,}000$ resamples of one of these chains carry the information of about ten independent draws for a typical gene. The intervals which <span class = "function">misread.qc.DG</span> reports for PPV are quantiles over those resamples, and can't be relied on at this length.
+
+The other plotting functions work on the output of <span class = "function">misread.qc.DG</span> just as they do on the output of <span class = "function">misread.qc</span>. For example, here are the simulated counts of the first chain against the observed ones:
+
+```{r plot_counts_DG_paper}
+plot_counts(qc_DG) + white_bg
+```
+
+One difference to keep in mind when reading this plot is that its counts are on the scale of the simulation, here $3{,}000$ cells, not the scale of the original data (about $4{,}900$ cells). The observed counts shown are each barcode's observed rate per cell multiplied by <span class = "code_variable">N_cells</span>. With fitted true counts the genes sit on the diagonal by construction, as they do for the conditional probability fit in the [basic demo](tutorial_basic.html#did-the-model-fit), and the fit is to be judged by the blanks.
+
+```{r compare_numbers, echo = FALSE}
 pair_summary <- function(x, y) c(
   spearman      = cor(x, y, use = "complete.obs", method = "spearman"),
   mean_abs_diff = mean(abs(x - y), na.rm = TRUE),
   mean_diff     = mean(y - x, na.rm = TRUE)
 )
-pairs_tab <- rbind(
-  "CP fitted, then CP scaled"   = pair_summary(ppv_df$CP_fitted, ppv_df$CP),
-  "CP scaled, then DG (scaled)" = pair_summary(ppv_df$CP, ppv_df$DG),
-  "CP fitted, then DG (scaled)" = pair_summary(ppv_df$CP_fitted, ppv_df$DG)
-)
-knitr::kable(
-  data.frame(pair = rownames(pairs_tab), pairs_tab), digits = 3, row.names = FALSE,
-  col.names = c("Pair of fits", "Spearman correlation", "Mean absolute difference", "Mean difference (second minus first)")
-)
-cat(
-  "Median PPV:  CP fitted", round(median(ppv_df$CP_fitted), 3), " CP scaled", round(median(ppv_df$CP), 3), " DG", round(median(ppv_df$DG, na.rm = TRUE), 3),
-  "\nGenes with PPV of at least 0.8:  CP fitted", sum(ppv_df$CP_fitted >= 0.8), " CP scaled", sum(ppv_df$CP >= 0.8), " DG", sum(ppv_df$DG >= 0.8, na.rm = TRUE),
-  "\nGenes given a true count of zero by the fitted option:", sum(qc_CP$STdata$count_true[!grepl("Blank", qc_CP$STdata$species)] == 0)
-)
+ppv_CS            <- qc_CP_scaled$erctc_plus[genes, "PPV"]
+rho_scaled_fitted <- pair_summary(ppv_CP, ppv_CS)[["spearman"]]
+shift_scaled      <- pair_summary(ppv_CP, ppv_CS)[["mean_diff"]]
 ```
-
-```{r compare_numbers, echo = FALSE}
-rho_methods  <- pairs_tab[2, "spearman"]
-mad_methods  <- pairs_tab[2, "mean_abs_diff"]
-diff_methods <- pairs_tab[2, "mean_diff"]
-rho_CP_count <- cor(ppv_df$CP, ppv_df$count, method = "spearman")
-rho_DG_count <- cor(ppv_df$DG, ppv_df$count, use = "complete.obs", method = "spearman")
-blank_names  <- rownames(qc_CP$erctc_plus)[grepl("Blank", rownames(qc_CP$erctc_plus))]
-blank_fit_CP <- cor(log1p(STdata[blank_names, "counts"]), log1p(qc_CP$erctc_plus[blank_names, "ecc"]))
-blank_fit_CS <- cor(log1p(STdata[blank_names, "counts"]), log1p(qc_CP_scaled$erctc_plus[blank_names, "ecc"]))
-blank_fit_DG <- cor(log1p(STdata[blank_names, "rates"] * qc_DG$settings$N_cells), log1p(qc_DG$erctc_plus[blank_names, "ecc"]))
-rho_scaled_fitted <- pairs_tab[1, "spearman"]
-shift_scaled      <- pairs_tab[1, "mean_diff"]
-r10_methods <- cor(fr_df$CP[is10], fr_df$DG[is10])
-r01_methods <- cor(fr_df$CP[!is10], fr_df$DG[!is10])
-```
-
-The two methods agree about which genes are decoded more precisely than which: the estimates of the DG chain and of the CP fit with scaled true counts have a rank correlation of `r round(rho_methods, 2)`. They agree less well about the values, which differ by `r round(mad_methods, 2)` on average (the DG chain's being `r if (diff_methods > 0) "higher" else "lower"` by `r round(abs(diff_methods), 2)` on average). About the flip rates of individual bits they agree less well still: across bits, the correlation between the two sets of estimates is `r round(r10_methods, 2)` for $1\rightarrow 0$ flips and `r round(r01_methods, 2)` for $0\rightarrow 1$ flips.
-
-Some care is needed in reading even the agreement there is. Precision rises with expression level, and any sensible model will pick that up. Both sets of estimates are strongly rank-correlated with observed count (`r round(rho_CP_count, 2)` for the CP fit, `r round(rho_DG_count, 2)` for the DG chain), which accounts for much of their correlation with each other.
-
-Nor is this a disagreement between two equally good fits. Across the blanks, the correlation between observed log counts and those the CP model expects is `r round(blank_fit_CS, 2)` with scaled true counts and `r round(blank_fit_CP, 2)` with fitted. For the DG chain it is `r round(blank_fit_DG, 2)`. A longer chain with more cells per simulation will do better than the short one run here, but in our experience not enough better to close that gap in a practical amount of time: on this codebook, chains of nearly twice this length with more cells per simulation still fit the blanks far less well than the CP model does in a few minutes.
 
 As for the two CP fits, they order the genes almost identically (a rank correlation of `r round(rho_scaled_fitted, 2)`) and differ in level, with scaled true counts giving estimates which are `r if (shift_scaled > 0) "higher" else "lower"` by `r round(abs(shift_scaled), 2)` on average. Which level is nearer the truth is not something real data can settle. The [benchmarking tutorial](tutorial_benchmarks.html) takes it up with simulations.
 
 <h2>Benchmarks</h2>
 
-How do the two methods compare in cost? The fits above give one data point each, on the machine used to build this tutorial. (The fits were made one after another, with other work possibly running on the machine, so their times are a rough guide only.)
+How do the two methods compare in cost? The fits above give one data point each. The conditional probability fits were made on the machine used to build this tutorial (one after another, with other work possibly running, so their times are a rough guide only); the chains of the dichotomized Gaussian method were run for the paper on a workstation.
 
 ```{r benchmark_fits}
 knitr::kable(data.frame(
-  method  = c("misread.qc (conditional probabilities), fitted true counts", "misread.qc (conditional probabilities), scaled true counts", "misread.qc.DG (dichotomized Gaussians)"),
-  work    = c("L-BFGS, up to 500 evaluations", "L-BFGS, up to 500 evaluations", "MCMCSA, 400 steps of 300 cells"),
-  elapsed = c(time_CP[["elapsed"]], time_CP_scaled[["elapsed"]], time_DG[["elapsed"]]) / 60
-), digits = 1, col.names = c("Method", "Work done", "Elapsed time (minutes)"))
+  method  = c("misread.qc (conditional probabilities), fitted true counts", "misread.qc (conditional probabilities), scaled true counts", "misread.qc.DG (dichotomized Gaussians), one chain"),
+  work    = c("L-BFGS, up to 500 evaluations", "L-BFGS, up to 500 evaluations", "MCMCSA, 4,500 steps of 3,000 cells"),
+  machine = c("this one", "this one", "64-thread workstation, 16 forks"),
+  elapsed = c(
+    paste(round(time_CP[["elapsed"]] / 60, 1), "minutes"), paste(round(time_CP_scaled[["elapsed"]] / 60, 1), "minutes"),
+    paste(paste(range(round(sapply(dg_chains, function(x) x$minutes) / 60)), collapse = " to "), "hours")
+  )
+), col.names = c("Method", "Work done", "Machine", "Elapsed time"))
 ```
 
 <h3>Run time and forking</h3>
@@ -638,7 +704,7 @@ knitr::kable(
 )
 ```
 
-A single DG simulation is much cheaper than a single CP evaluation, and the short chain above took about as long as a CP fit. The DG method is nonetheless the more expensive route to a usable fit, for two reasons. It needs far more units of work, as a random walk through more than eight hundred dimensions is a much less efficient search than gradient descent: the short DG chain above ran many hundreds of simulations and still fit the blanks far less well than either CP fit. (The longer chains run for the paper, of $700$ steps and $500$ cells, took three to five times as long as a CP fit to the same data and still fit the blanks much less well.) And the cost of a DG simulation is not fixed. It grows with the number of sites simulated, and so with <span class = "code_variable">N_cells</span>, with the number of empty sites, and with the flip rates being tried (the higher the flip rates, the more spots must be simulated to end up with the observed number decoded). A chain allowed to wander into high flip rates can spend minutes on a single simulation, which is why the settings above keep it on a short leash.
+A single DG simulation is much cheaper than a single CP evaluation. The DG method is nonetheless by far the more expensive route to a fit, for two reasons. It needs far more units of work, as a random walk through more than eight hundred dimensions is a much less efficient search than gradient descent: each of the chains above ran tens of thousands of simulations, of ten times as many cells as the simulations timed here. And the cost of a DG simulation is not fixed. It grows with the number of sites simulated, and so with <span class = "code_variable">N_cells</span>, with the number of empty sites, and with the flip rates being tried (the higher the flip rates, the more spots must be simulated to end up with the observed number decoded).
 
 <h3>Memory</h3>
 
@@ -679,7 +745,7 @@ memory <- data.frame(
   peak_Mb = c(
     peak_memory_Mb("invisible(NULL)"),
     peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 1, n_forks = 1, maxeval = 3, verbose = FALSE)"),
-    peak_memory_Mb("qc <- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, max_step_size = 0.02, verbose = FALSE)"),
+    peak_memory_Mb("qc <- misread.qc.DG(d$STdata, d$codebook, maxHam = 1, n_forks = 1, N_cells = 300, FR_search = 2, burnin = 2, resamples = 2, max_calls_per_step = 3, verbose = FALSE)"),
     peak_memory_Mb("qc <- misread.qc(d$STdata, d$codebook, maxHam = 3, n_forks = 1, max_flips = 4, maxeval = 1, verbose = FALSE)")
   )
 )
@@ -690,6 +756,6 @@ Neither method is memory-hungry. Subtracting the first row, which is the cost of
 
 <h2>Which to use?</h2>
 
-For estimating PPV, <span class = "function">misread.qc</span>. It reaches a good fit faster, it is deterministic (the same input gives the same output, with no chain to tune or diagnose), it fits real data far more closely, it can fit the true counts where the DG method can only scale them, and it's the method which was [tested against known ground truth](tutorial_benchmarks.html). 
+For estimating PPV, <span class = "function">misread.qc</span>. It reaches a fit in minutes where the DG method takes a day or more, it is deterministic (the same input gives the same output, with no chain to tune or diagnose), and it's the method which was [tested against known ground truth](tutorial_benchmarks.html). Chains of the DG method, run long enough and at the right temperatures, came close to its fit, but did not agree with one another closely enough to be reported as a fit in their own right.
 
 The DG method is the more literal model of the physical process, in which correlated luminance noise is thresholded into bits, and it makes no assumption about how the conditional probability of a flip depends on earlier flips. Its weakness is the search: a random walk through this many dimensions, steered by a noisy and expensive score. Where it earns its place is as an independent check. The two models agree exactly when bits flip independently, for molecules and for empty sites alike, which is a strong test of both, and a simulation of dichotomized Gaussian spots is a way of generating data with known truth which the conditional probability model did not itself produce. 

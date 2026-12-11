@@ -1040,11 +1040,12 @@ plot_MCMCsteps <- function(
    
     # Assemble traces, one row per step and panel
     n_steps     <- length(qc$msle)
-    panel_names <- c("msle", "Mean flip rate (1>0)", "Mean flip rate (0>1)", "Mean PPV (genes)")
+    has_data    <- !is.null(qc$msle_data) && length(qc$msle_data) == n_steps
+    panel_names <- c(if (has_data) "msle (data term)" else "msle", "Mean flip rate (1>0)", "Mean flip rate (0>1)", "Mean PPV (genes)")
     df <- data.frame(
       step  = rep(seq_len(n_steps), times = 4),
       value = c(
-        qc$msle,
+        if (has_data) qc$msle_data else qc$msle,
         qc$rate10_mean_by_step,
         qc$rate01_mean_by_step,
         rowMeans(as.matrix(qc$PPV_by_step), na.rm = TRUE)

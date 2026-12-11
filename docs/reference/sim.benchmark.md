@@ -9,10 +9,17 @@ stipulated values are drawn with their own fixed random seed, so that
 they are never the same draw as one made inside the fits (the draw
 behind the scaling factor of scaled true counts, or the optimizer's
 starting point), even when `stip_fliprate_priors` and `fliprate_priors`
-are the same. In the simulations, each gene's observed count is taken as
-its true count and each blank's true count is zero; `fitted_true_counts`
-sets how the fits to the simulated data handle true counts, exactly as
-in `misread.qc`.
+are the same. In the simulations, the count given for each gene in
+`STdata` is taken as its true count and each blank's true count is zero.
+If `STdata` holds the counts of a real run, then, no simulated gene is
+absent and a gene with a low count is truly expressed at a low level by
+construction, which makes the benchmark uninformative about the
+estimates for low-count genes; to test those, pass an `STdata` whose
+gene counts are a truth stipulated independently of any observed counts,
+with some genes at zero (the benchmarking tutorial shows how). The
+blanks' counts in `STdata` are used only to set the default number of
+empty sites. Also, `fitted_true_counts` sets how the fits to the
+simulated data handle true counts, exactly as in `misread.qc`.
 
 ## Usage
 
@@ -31,8 +38,10 @@ sim.benchmark(
   fliprate_priors = list(),
   stip_fliprate_priors = list(),
   weights = list(),
-  fitted_true_counts = FALSE,
-  verbose = TRUE
+  fitted_true_counts = TRUE,
+  verbose = TRUE,
+  empty_sites = TRUE,
+  stip_empty_sites = NULL
 )
 ```
 
@@ -86,7 +95,15 @@ sim.benchmark(
   ([`parallel::detectCores()`](https://rdrr.io/r/parallel/detectCores.html),
   floored, minimum 1) on Mac/Linux, or 1 on Windows. Must be 1 on
   Windows; can be set higher than the default on Mac and Linux, up to
-  the detected core count.
+  the detected core count. Forking goes through R's own `parallel`
+  package. On macOS that package can, rarely, crash or hang the R
+  session while forking if another loaded package is running a
+  background thread (seen with the timer thread of the `cli` package,
+  which is loaded with ggplot2, and so with flipFISH). The fault is not
+  in flipFISH and does not alter results: a run either finishes or fails
+  visibly. To avoid it, set the environment variable `CLI_NO_THREAD=1`
+  before starting R (e.g., `CLI_NO_THREAD=1 Rscript myscript.R`, or a
+  line `CLI_NO_THREAD=1` in `~/.Renviron`), or use `n_forks = 1`.
 
 - max_flips:
 
@@ -182,19 +199,46 @@ sim.benchmark(
 - fitted_true_counts:
 
   Logical; how the true count of each gene is handled (see the "True
-  counts" section below). If `FALSE` (the default), true counts are
-  *scaled*: set once, before fitting, to the observed corrected count
-  times a single factor shared by all genes. If `TRUE`, true counts are
+  counts" section below). If `TRUE` (the default), true counts are
   *fitted*: solved for at every objective evaluation so that each gene's
   expected corrected count equals its observed corrected count, with a
   true count of zero for any gene whose observed count is already
-  exceeded by the misreads expected from other genes. Blanks have a true
-  count of zero either way.
+  exceeded by the misreads and background expected on its barcode. If
+  `FALSE`, true counts are *scaled*: the observed corrected count, less
+  expected background, times a single factor shared by all genes and set
+  once, before fitting. Blanks have a true count of zero either way.
+  (The default was `FALSE` until December 2026.)
 
 - verbose:
 
   Logical; if `TRUE` (the default), progress reports are printed to the
   console. Set to `FALSE` to run silently.
+
+- empty_sites:
+
+  Logical; whether to model background, i.e., spots which come from no
+  transcript at all (see the "Background from empty sites" section
+  below). If `TRUE` (the default), sites with no transcript are added as
+  one more source of spots, which adds one parameter to the fit: the
+  number of empty sites. If `FALSE`, every spot is taken to come from a
+  transcript, so that every spot on a blank is a misread.
+
+- stip_empty_sites:
+
+  Number of empty sites in the simulated truth, i.e., of sites with no
+  transcript, which are read as bit flips from all zeros and yield
+  background spots on whatever barcode their read is corrected to (see
+  the "Background from empty sites" section of
+  [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)).
+  The default, `NULL`, sets the number from the data: it is the number
+  at which, under the stipulated flip rates and correlations, the blanks
+  are expected to total what was observed, i.e., the observed blank
+  total less the misreads expected on blanks, divided by the probability
+  that an empty site is decoded as a blank (zero if misreads alone
+  already reach the observed total). The number used is returned as
+  `empty_sites_stip`. Supply 0 to simulate no background, so that every
+  simulated spot comes from a transcript. Whether the *fit* models empty
+  sites is set separately, by `empty_sites`.
 
 ## Value
 
@@ -239,6 +283,21 @@ first, then blanks, each sorted by decreasing rate.
   analytically implied by `fr__est`, for each barcode (columns) in each
   simulation (rows).
 
+- `empty_sites_stip`, `ebc_exp`: The stipulated number of empty sites,
+  and a vector giving the background count analytically expected for
+  each barcode given it and `fr_stip` (included in `erc_exp` and
+  `ecc_exp`).
+
+- `obc_sim`: Integer matrix giving the background count observed for
+  each barcode (columns) in each simulation (rows), i.e., the spots
+  which came from simulated empty sites (included in `orc_sim` and
+  `occ_sim`).
+
+- `ebc_est`, `empty_sites_est`: A matrix giving the background count
+  implied by the fit for each barcode (columns) in each simulation
+  (rows), and a vector giving the fitted number of empty sites in each
+  simulation; `NA` when `empty_sites = FALSE`.
+
 - `msle_est`: A vector giving, for each simulation, the minimal mean
   squared log error found by `misread.qc`.
 
@@ -254,55 +313,63 @@ first, then blanks, each sorted by decreasing rate.
 Blanks have a true count of zero. For genes there are two options, set
 by `fitted_true_counts`:
 
-- **Scaled true counts** (`FALSE`, the default): each gene's true count
-  is its observed corrected count times a single factor, the same for
-  every gene, which allows for the spots lost in decoding. The factor is
-  computed once, before fitting, from one draw of flip rates from
+- **Fitted true counts** (`TRUE`, the default): at every evaluation of
+  the objective, each gene's true count is solved for as the
+  non-negative value at which its expected corrected count equals its
+  observed corrected count, given the current flip rates, correlations,
+  and number of empty sites. A gene whose observed count is already
+  exceeded by the misreads expected from the other genes, together with
+  the background expected on its barcode, gets a true count of zero, and
+  hence a PPV of zero. Gene counts are then matched exactly (or
+  overshot, for genes with a true count of zero), so the flip rates and
+  correlations are informed by the blanks and by the zero-count genes;
+  up-weighting blanks (`weights$blank`) matters correspondingly more.
+  The gradient used by L-BFGS accounts for the movement of the true
+  counts with the parameters.
+
+- **Scaled true counts** (`FALSE`): each gene's true count is its
+  observed corrected count, less the background expected on its barcode
+  (floored at zero), times a single factor, the same for every gene,
+  which allows for the spots lost in decoding. The factor is computed
+  once, before fitting, from one draw of flip rates from
   `fliprate_priors` (made with a fixed random seed, so that results are
   reproducible). True counts are thus assumed proportional to observed
-  counts. For a gene which is absent or nearly absent from the tissue
-  this assumption fails: its observed count, made up largely of misreads
-  from other genes, is taken as evidence of true expression, and its PPV
-  is overstated (typically coming out near 0.4 to 0.5 for a gene with a
-  count at the level of the blanks).
+  counts less background, and the overall level of misread loss, and
+  with it the overall level of the fitted flip rates, is fixed in
+  advance by that one draw, whatever the data say. For a gene which is
+  absent or nearly absent from the tissue the assumption of
+  proportionality fails: its observed count, made up of misreads and
+  background, is taken as evidence of true expression, and its PPV is
+  overstated.
 
-- **Fitted true counts** (`TRUE`): at every evaluation of the objective,
-  each gene's true count is solved for as the non-negative value at
-  which its expected corrected count equals its observed corrected
-  count, given the current flip rates and correlations. A gene whose
-  observed count is already exceeded by the misreads expected from the
-  other genes gets a true count of zero, and hence a PPV of zero. Gene
-  counts are then matched exactly (or overshot, for genes with a true
-  count of zero), so the flip rates and correlations are informed by the
-  blanks and by the zero-count genes; up-weighting blanks
-  (`weights$blank`) matters correspondingly more. The gradient used by
-  L-BFGS accounts for the movement of the true counts with the
-  parameters. Each evaluation costs about one and a half times as much,
-  and fits took about one and a half to three times as long in
-  development.
-
-In simulations on the 28-bit/819-barcode codebook used in development,
-fitted true counts gave lower error in PPV, removed most of an upward
-bias in PPV, and gave much lower PPV (0.1 to 0.2 on average, and often
-exactly zero) for genes with no true expression, where scaled true
-counts gave about 0.5. Three cautions apply. First, under either option,
-a gene with only a few spots, or with a count at or below the level of
-the blanks, can occasionally receive a high PPV, when the model happens
-to expect very few misreads for its barcode; a high PPV should not be
-trusted for a gene whose count does not clearly exceed the blanks.
-Second, fitted true counts trade bias for variance: in the same
-simulations their estimates varied one and a half to two times as much
-from one simulated run to the next, although their error in a single run
-was still the lower. Third, fitted true counts make PPV more sensitive
-to which blank barcodes are available. With scaled true counts, the
-overall level of misread loss, and with it the overall level of the
-fitted flip rates, is fixed in advance by the scaling factor, whatever
-the data say; what the fit recovers is the pattern of flip rates across
-bits. With fitted true counts the level is estimated from the data, and
-was recovered more closely in simulation, though total true counts were
-still off by a quarter to a half. The true counts themselves
-(`count_true` in the returned `STdata`) should be read as rough under
-either option. The DG method
+Fitted true counts became the default in December 2026. They are the
+option under which the method was validated: in simulations on the
+28-bit/819-barcode codebook used in development, with truth set
+independently of the observed counts and with background, a cutoff of
+0.8 on PPV estimated with fitted true counts separated low-count genes
+of high and low true PPV, which no cutoff on count can do, when the data
+were simulated from the model itself, and, for fits to corrected counts
+alone, when background was simulated in a way the model does not
+describe. Scaled true counts were the original option and are kept for
+comparison; on real data they gave PPV higher by about 0.07 on average,
+nearly all of it among genes with counts at or below that of the most
+numerous blank. Four cautions apply. First, a gene with a count at or
+below the level of the blanks can still receive a PPV which is too high:
+in the harder simulations estimates for such genes ran high, and in one,
+built on a decoder and filter unlike anything the model describes,
+nearly as many truly bad as truly good low-count genes had an estimate
+of 0.8 or more. Second, with fitted true counts the gene counts leave no
+residual, so the parameters rest on the blanks and the zero-count genes,
+and PPV is more sensitive to the weight on the blanks and to which
+blanks are available than with scaled true counts. Third, the overall
+level of the flip rates is held by the prior more than by the counts
+under either option. Fourth, fitting uncorrected counts as well
+(`weights$erc` above zero) made the estimates worse, not better,
+whenever background was not simulated from the model itself, because
+background is decoded as an exact read far more often than the model
+allows; fitting corrected counts alone is recommended. The true counts
+themselves (`count_true` in the returned `STdata`) should be read as
+rough under either option. The DG method
 ([`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md))
 always uses scaled true counts.
 
@@ -313,13 +380,15 @@ structured prior list on flip rates and bit-flip correlations (mirrors
 the C++ `FlipRatePriors` struct, plus possibly additional terms to
 construct `sdcorr_pairs` from `bit_org`), with elements:
 
-- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.01.
+- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.10.
 
 - `expected01`: Expected rate at which 0 bits flip to 1s. Default 0.05.
 
-- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.
+- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate, on the scale
+  of the rate itself. Default 0.05.
 
-- `sd01`: sd of the 0-to-1 flip rate. Default 0.2.
+- `sd01`: sd of the 0-to-1 flip rate, on the scale of the rate itself.
+  Default 0.025.
 
 - `expectedcorr`: Expected baseline flip-correlation between bits,
   before considering channels and rounds. Default 0.0.
@@ -353,11 +422,18 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
 Any element omitted from the supplied list falls back to its default.
 These values are used as the Gaussian prior-penalty term (when
 `weights$prior` or `weights$dispersion` are non-zero) and to draw the
-initial parameter point(s) before fitting begins. When `bit_org` is also
-supplied, `latent_bit_round` and `latent_bit_channel` will be extracted
-automatically and `sdcorr_pairs` will be automatically built from these
-two factors plus the values for `sd_round`, `sd_channel`, and `sd_other`
-(see
+initial parameter point(s) before fitting begins. Flip rates are on one
+scale in both uses: the penalty is Gaussian on the rate itself, with
+mean `expected10` (`expected01`) and standard deviation `sd10` (`sd01`),
+and random draws are made as squares of Gaussians parameterized so that
+the drawn rates have that same mean and standard deviation (a standard
+deviation above \\\sqrt{2}\\ times the mean is drawn as that limit). The
+default means follow published estimates for MERFISH, in which 1-to-0
+flips are about twice as frequent as 0-to-1 flips. When `bit_org` is
+also supplied, `latent_bit_round` and `latent_bit_channel` will be
+extracted automatically and `sdcorr_pairs` will be automatically built
+from these two factors plus the values for `sd_round`, `sd_channel`, and
+`sd_other` (see
 [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md)).
 
 ## Examples
@@ -384,22 +460,18 @@ bm <- sim.benchmark(
   n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE
 )
 bm$fr_stip
-#>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
-#>  0.0080732944  0.1014998414  0.0081809730  0.0148897114  0.0003119317 
-#>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
-#>  0.0144366739  0.1186866964  0.0389377196  0.0000508408  0.0939051181 
-#>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
-#>  0.1148904211  0.1740728678 -0.1740977579  0.0802259689 -0.1189334848 
-#>        corr_4        corr_5        corr_6        corr_7        corr_8 
-#>  0.0364527790 -0.3870104011  0.0448270798  0.3851184875 -0.2725733210 
-#>        corr_9       corr_10       corr_11       corr_12       corr_13 
-#>  0.1689766021  0.1155603462 -0.0627349549 -0.0046544676  0.0192313380 
-#>       corr_14       corr_15       corr_16       corr_17       corr_18 
-#>  0.0286313926 -0.0826901854  0.1643831218  0.0364762372  0.0623909330 
-#>       corr_19       corr_20       corr_21       corr_22       corr_23 
-#> -0.0545631663  0.1979376719  0.0826849024  0.3006122606  0.2788161143 
-#>       corr_24       corr_25       corr_26       corr_27       corr_28 
-#> -0.1830688159 -0.1948577568  0.1249692173 -0.0685914353  0.0764213681 
-#>       corr_29       corr_30 
-#> -0.3319440399  0.0282127148 
+#>  rate10_bit1  rate10_bit2  rate10_bit3  rate10_bit4  rate10_bit5  rate10_bit6 
+#>  0.088619092  0.231857708  0.088905078  0.104681106  0.057443633  0.103710540 
+#>  rate01_bit1  rate01_bit2  rate01_bit3  rate01_bit4  rate01_bit5  rate01_bit6 
+#>  0.062809332  0.043596706  0.022712047  0.057504491  0.062020767  0.073591522 
+#>       corr_1       corr_2       corr_3       corr_4       corr_5       corr_6 
+#> -0.174097758  0.080225969 -0.118933485  0.036452779 -0.387010401  0.044827080 
+#>       corr_7       corr_8       corr_9      corr_10      corr_11      corr_12 
+#>  0.385118488 -0.272573321  0.168976602  0.115560346 -0.062734955 -0.004654468 
+#>      corr_13      corr_14      corr_15      corr_16      corr_17      corr_18 
+#>  0.019231338  0.028631393 -0.082690185  0.164383122  0.036476237  0.062390933 
+#>      corr_19      corr_20      corr_21      corr_22      corr_23      corr_24 
+#> -0.054563166  0.197937672  0.082684902  0.300612261  0.278816114 -0.183068816 
+#>      corr_25      corr_26      corr_27      corr_28      corr_29      corr_30 
+#> -0.194857757  0.124969217 -0.068591435  0.076421368 -0.331944040  0.028212715 
 ```

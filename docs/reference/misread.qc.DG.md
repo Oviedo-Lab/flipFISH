@@ -4,15 +4,10 @@
 ("dichotomized Gaussians"), decoded and compared against `STdata`'s
 observed barcode counts via a Markov Chain Monte Carlo with Simulated
 Annealing (MCMCSA) search over bit-flip rates and bit-flip correlations.
-The random-walk and annealing schedules use a two-phase
-flip-rate-search-then-burn-in design, stochastic bit/pair pruning, and
-burn-in mean-rate enforcement. True counts under this method are always
-scaled: each gene's true rate is its observed rate divided by the
-proportion of spots expected to survive decoding at the current flip
-rates, the same proportion for every gene. There is no counterpart here
-of
-[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)'s
-`fitted_true_counts`.
+The walk has three phases: a flip-rate search, in which simulated and
+observed counts are compared by rank; burn-in, which cools the walk
+until it ends near a minimum of its objective; and resampling, whose
+steps are summarized in the results.
 
 ## Usage
 
@@ -28,8 +23,8 @@ misread.qc.DG(
   burnin = NULL,
   FR_search = NULL,
   max_calls_per_step = 0,
-  max_step_size = 0.2,
-  min_step_size_divider = 10,
+  max_step_size = 0.01,
+  min_step_size_divider = 5,
   max_temperature = 0.2,
   min_temperature_scale = 0.5,
   n_tracker_updates = 100,
@@ -37,7 +32,9 @@ misread.qc.DG(
   fliprate_priors = list(),
   weights = list(),
   seed = 726354819,
-  verbose = TRUE
+  verbose = TRUE,
+  empty_sites = TRUE,
+  control = list()
 )
 ```
 
@@ -86,7 +83,15 @@ misread.qc.DG(
   ([`parallel::detectCores()`](https://rdrr.io/r/parallel/detectCores.html),
   floored, minimum 1) on Mac/Linux, or 1 on Windows. Must be 1 on
   Windows; can be set higher than the default on Mac and Linux, up to
-  the detected core count.
+  the detected core count. Forking goes through R's own `parallel`
+  package. On macOS that package can, rarely, crash or hang the R
+  session while forking if another loaded package is running a
+  background thread (seen with the timer thread of the `cli` package,
+  which is loaded with ggplot2, and so with flipFISH). The fault is not
+  in flipFISH and does not alter results: a run either finishes or fails
+  visibly. To avoid it, set the environment variable `CLI_NO_THREAD=1`
+  before starting R (e.g., `CLI_NO_THREAD=1 Rscript myscript.R`, or a
+  line `CLI_NO_THREAD=1` in `~/.Renviron`), or use `n_forks = 1`.
 
 - maxHam:
 
@@ -143,21 +148,28 @@ misread.qc.DG(
 
 - max_step_size:
 
-  Size of the largest per-step Gaussian proposal in the random walk.
-  Default 0.2.
+  Standard deviation of the largest Gaussian proposal for a flip rate;
+  proposals for correlations are scaled by the pair's prior standard
+  deviation relative to the largest, and the logarithm of the number of
+  empty sites takes the flip-rate step. Default 0.01 (0.2 under
+  `control$legacy`).
 
 - min_step_size_divider:
 
-  Step size is scaled down linearly to
-  `max_step_size/min_step_size_divider` over burn-in. Default 10.
+  The proposal size falls linearly to
+  `max_step_size/min_step_size_divider` over the flip-rate search, and
+  again over burn-in. Default 5 (10 under `control$legacy`).
 
 - max_temperature:
 
-  Simulated-annealing temperature at the start of the walk. Default 0.2.
+  Simulated-annealing temperature at the start of the walk, used only if
+  `control$noise_temperature` is `FALSE` (as it is under
+  `control$legacy`). Default 0.2.
 
 - min_temperature_scale:
 
-  Temperature is scaled down linearly to
+  Used only with `max_temperature`: the temperature is scaled down
+  linearly to
   `max_temperature/(min_step_size_divider/min_temperature_scale)` over
   burn-in. Default 0.5.
 
@@ -187,19 +199,22 @@ misread.qc.DG(
 - weights:
 
   List with elements `max_blank`, `min_blank`, `prior`, `dispersion`,
-  `feasibility`: `max_blank` and `min_blank` specify the weight given to
-  blanks (vs. genes) in the fit objective, scheduled from `max_blank` at
-  the start of `FR_search` down to `min_blank` (its final, held value)
-  by the end of burn-in – defaults are `N_genes/N_blanks + 1` and 2,
-  respectively, as `FR_search` needs a strong blank signal early on to
-  find a reasonable flip rate; The weights `prior`, `dispersion`, and
-  `feasibility` all default to 0. The weights `prior` and `dispersion`
-  are the same Gaussian-prior and dispersion penalty `misread.qc` uses
-  (added to the simulated-annealing energy); `feasibility` penalizes the
-  matrices `corr1` and `corr2` for requiring a large correction before
-  they could be realized as an actual (PSD) per-barcode Gaussian
-  correlation structure, mirroring `misread.qc`'s own `feasibility`
-  weight so the two methods' fitted correlations stay comparable.
+  `feasibility`. `max_blank` and `min_blank` give the weight on blanks
+  in the objective, which runs linearly from `max_blank` to `min_blank`
+  over the flip-rate search, again over burn-in, and is held at
+  `min_blank` for resampling. Both default to 10, but `max_blank` is
+  capped at `N_genes/N_blanks + 1`, so with fewer than nine genes per
+  blank the weight rises to 10 within each of the first two phases (from
+  8.36 for the codebook of the paper). `prior` and `dispersion`, both
+  0.5 by default, are the weights of the same Gaussian-prior and
+  dispersion penalties as in
+  [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md);
+  the default temperature of the resampling phase is set from `prior`,
+  and with `prior = 0` it stays at the temperature at which burn-in
+  ended. `feasibility` (default 0) penalizes correlations which need a
+  large correction before they can be realized as a Gaussian correlation
+  structure. Under `control$legacy` the defaults are
+  `N_genes/N_blanks + 1`, 2, 0, 0 and 0.
 
 - seed:
 
@@ -217,6 +232,72 @@ misread.qc.DG(
 
   Logical; if `TRUE` (the default), progress reports are printed to the
   console. Set to `FALSE` to run silently.
+
+- empty_sites:
+
+  Logical; whether to model background from empty sites (see the
+  "Background from empty sites" section of
+  [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)).
+  If `TRUE` (the default), empty sites are simulated at every step, in
+  the number currently proposed for the run scaled to `N_cells`, and the
+  true rate of each gene is its observed rate less the rate of
+  background simulated on its barcode. If `FALSE`, every simulated spot
+  comes from a transcript.
+
+- control:
+
+  List of options for the walk; any not given takes the default stated
+  here, which is the setting used in the paper. `legacy` (logical): if
+  `TRUE`, the walk is that of versions 1.0 and 1.1: every option below
+  is off or at its earlier value unless given explicitly (scaled true
+  counts, the earlier weighting of the msle, no shared random numbers,
+  temperatures from `max_temperature`, a fresh prior draw and held mean
+  flip rates at burn-in, a rising number of parameters perturbed, and a
+  step for empty sites ten times the flip-rate step), and the defaults
+  of `max_step_size`, `min_step_size_divider`, `weights` and
+  `fliprate_priors` are the earlier ones. `fitted_true_counts` (default
+  `TRUE`): fit each gene's true rate at every simulation, by repeating
+  the simulation on the same random numbers and rescaling the rate until
+  the gene's simulated count matches its observed count, with a rate of
+  zero for a gene whose observed count is already covered by simulated
+  misreads and background (the counterpart of
+  [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)'s
+  fitted true counts); if `FALSE`, true counts are scaled.
+  `n_true_count_iter` (default 3): the number of simulations per
+  evaluation with fitted true counts. `cp_objective` (default `TRUE`):
+  weight and normalize the msle as
+  [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)
+  does (gene weight 1, blank weight as set by `weights`, divided by the
+  sum of the weights), so that the two methods' values are on one scale.
+  `shared_seed` (default `TRUE`): compare each proposal with the current
+  point simulated afresh on the same random numbers as the proposal (two
+  evaluations per proposal), in place of the value the current point
+  received when it was accepted. `noise_temperature` (default `TRUE`):
+  set temperatures from the simulation noise of the data term, measured
+  over `n_noise_sims` (default 10) simulations at the start of the
+  flip-rate search and again at the start of burn-in, falling from
+  `temp_start_mult` (default 5) to `temp_end_mult` (default 0.5) times
+  it within a phase; `max_temperature` and `min_temperature_scale` are
+  then ignored. `temp_log_ramp` (default `TRUE`): the temperature falls
+  geometrically within a phase, not linearly. `burnin_temp_end` (default
+  \\0.02/n\\, for \\n\\ the number of flip rates and correlations): the
+  temperature at the end of burn-in. `resample_temp_prior` (default
+  `TRUE`): hold the resampling phase at a temperature of \\2
+  w\_{prior}/n\\. `adapt_temperature` (default `FALSE`): if `FALSE`, the
+  periodic check of the acceptance rate changes the proposal size only
+  (down 10% under an acceptance rate of 0.2, up 10% over 0.3) and never
+  the temperature. `adapt_every` (default 10): about how many steps pass
+  between those checks; 0 ties them to the progress reports.
+  `burnin_from_search` (default `TRUE`): burn-in starts where the
+  flip-rate search ended, with every correlation set to zero, in place
+  of a fresh draw from the prior. `hold_burnin_means` (default `FALSE`):
+  if `TRUE`, every burn-in proposal is shifted so that its mean flip
+  rates equal those found by the search. `move_fraction` (default 0.1):
+  the share of the bits, and of the bit pairs, perturbed in each
+  proposal, chosen at random each time; unset, the number perturbed
+  rises within each phase from one to all. `bg_step_factor` (default 1):
+  the proposal size for the logarithm of the number of empty sites, as a
+  multiple of the flip-rate step.
 
 ## Value
 
@@ -264,6 +345,15 @@ A list giving:
   single `msle`, but across the whole walk rather than only at
   convergence.
 
+- `msle_data`: the data term of `msle` at each step, i.e. the objective
+  less its penalties. `noise_sd`: the standard deviation of the data
+  term over repeated simulations, measured at the start of the flip-rate
+  search and of burn-in (`NA` if not measured). `temperature_by_step`,
+  `step_size_by_step`: the temperature and proposal size at each step,
+  after any adjustment. `empty_sites`, `empty_sites_by_step`,
+  `background`: the estimated number of empty sites, its value at each
+  step, and the background count simulated on each barcode.
+
 - `PPV_by_step`: a data frame, one row per accepted MCMCSA step and one
   column per gene barcode, of the simulated PPV for that barcode at that
   step – `misread.qc.DG()`-specific;
@@ -282,6 +372,59 @@ A list giving:
   simulated cells, so the matching observed count for a barcode is its
   `rates` value times `N_cells`.
 
+## Details
+
+From version 1.2 the default walk is the one built for, and run in, the
+paper describing flipFISH, with the settings used there; it is described
+in the section "The walk" below. Only the length of the chain and the
+number of simulated cells are left to the user, and the defaults for
+those are short: the chains of the paper had `FR_search = 500`,
+`burnin = 3000`, `resamples = 1000` and `N_cells = 3000`, and took over
+a day each for a codebook of 28 bits and 819 barcodes. Even so, four
+such chains did not agree with one another closely enough to meet the
+criterion set for them, and
+[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)
+remains the recommended way to estimate PPV. The walk of versions 1.0
+and 1.1 is available with `control = list(legacy = TRUE)`; its
+temperatures are too high for it to lower its objective on a codebook of
+several hundred barcodes.
+
+## The walk
+
+Each proposal perturbs a random tenth of the bits and of the bit pairs,
+and the logarithm of the number of empty sites. It is compared with the
+current point simulated on the same random numbers, and accepted with
+probability \\\min(1, \exp(-\Delta E/T))\\, for \\\Delta E\\ the
+difference in the penalized objective and \\T\\ the temperature. A walk
+held at temperature \\T\\ over \\n\\ parameters does not sit at the
+minimum of its objective but about \\T/2\\ above it for each direction
+in which the objective curves, and it spreads a parameter the data say
+nothing about to a variance of \\nT/(2 w\_{prior})\\, in units of that
+parameter's prior variance. A temperature merely of the size of the
+simulation noise therefore leaves a walk over several hundred parameters
+far above its minimum. So burn-in cools to \\0.02/n\\, at which the walk
+sits about 0.01 above the minimum and acts as an optimizer, and
+resampling is held at \\2 w\_{prior}/n\\, the one temperature at which
+the walk spreads an unconstrained parameter by exactly its prior. The
+data term of the objective is thus expected to be somewhat higher in
+resampling than at the end of burn-in.
+
+The default prior on correlations differs from that of
+[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md),
+because a correlation means a different thing in each method (a
+correlation between reads here; a change in the conditional probability
+of a flip there). The defaults here (a standard deviation of 0.02, or
+0.02, 0.01 and 0.001 for the three tiers when `bit_org` is given) are
+those of
+[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)
+(0.2; 0.2, 0.1 and 0.01) translated to correlations between reads at the
+prior's mean flip rates, and rounded.
+
+Check a chain before using it: the data term (`msle_data`) should fall
+over burn-in and show no trend over resampling, and chains run from
+several seeds should agree. Successive resamples are strongly dependent,
+so the intervals on PPV are unreliable for short chains.
+
 ## Flip-rate priors
 
 `fliprate_priors` (and, where applicable, `stip_fliprate_priors`) is a
@@ -289,13 +432,15 @@ structured prior list on flip rates and bit-flip correlations (mirrors
 the C++ `FlipRatePriors` struct, plus possibly additional terms to
 construct `sdcorr_pairs` from `bit_org`), with elements:
 
-- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.01.
+- `expected10`: Expected rate at which 1 bits flip to 0s. Default 0.10.
 
 - `expected01`: Expected rate at which 0 bits flip to 1s. Default 0.05.
 
-- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate. Default 0.1.
+- `sd10`: Standard deviation (sd) of the 1-to-0 flip rate, on the scale
+  of the rate itself. Default 0.05.
 
-- `sd01`: sd of the 0-to-1 flip rate. Default 0.2.
+- `sd01`: sd of the 0-to-1 flip rate, on the scale of the rate itself.
+  Default 0.025.
 
 - `expectedcorr`: Expected baseline flip-correlation between bits,
   before considering channels and rounds. Default 0.0.
@@ -329,11 +474,18 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
 Any element omitted from the supplied list falls back to its default.
 These values are used as the Gaussian prior-penalty term (when
 `weights$prior` or `weights$dispersion` are non-zero) and to draw the
-initial parameter point(s) before fitting begins. When `bit_org` is also
-supplied, `latent_bit_round` and `latent_bit_channel` will be extracted
-automatically and `sdcorr_pairs` will be automatically built from these
-two factors plus the values for `sd_round`, `sd_channel`, and `sd_other`
-(see
+initial parameter point(s) before fitting begins. Flip rates are on one
+scale in both uses: the penalty is Gaussian on the rate itself, with
+mean `expected10` (`expected01`) and standard deviation `sd10` (`sd01`),
+and random draws are made as squares of Gaussians parameterized so that
+the drawn rates have that same mean and standard deviation (a standard
+deviation above \\\sqrt{2}\\ times the mean is drawn as that limit). The
+default means follow published estimates for MERFISH, in which 1-to-0
+flips are about twice as frequent as 0-to-1 flips. When `bit_org` is
+also supplied, `latent_bit_round` and `latent_bit_channel` will be
+extracted automatically and `sdcorr_pairs` will be automatically built
+from these two factors plus the values for `sd_round`, `sd_channel`, and
+`sd_other` (see
 [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md)).
 
 ## Examples
@@ -362,18 +514,22 @@ dg <- misread.qc.DG(
   n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10, verbose = FALSE
 )
 dg$fliprates
-#>  rate10_bit1  rate10_bit2  rate10_bit3  rate10_bit4  rate10_bit5  rate10_bit6 
-#>  0.023170677  0.072697307  0.054639294  0.194821013  0.051685222  0.141431265 
-#>  rate01_bit1  rate01_bit2  rate01_bit3  rate01_bit4  rate01_bit5  rate01_bit6 
-#>  0.094406340  0.175989655  0.084519804  0.036115098  0.139174614  0.102179458 
-#>       corr_1       corr_2       corr_3       corr_4       corr_5       corr_6 
-#>  0.107018551  0.002269239  0.155887527  0.183489101 -0.260752566 -0.254003493 
-#>       corr_7       corr_8       corr_9      corr_10      corr_11      corr_12 
-#>  0.299032031  0.175419513 -0.065719541 -0.097165096 -0.013303157  0.002007052 
-#>      corr_13      corr_14      corr_15      corr_16      corr_17      corr_18 
-#> -0.052069150 -0.298899300 -0.071938468 -0.098899588  0.173350729  0.255837868 
-#>      corr_19      corr_20      corr_21      corr_22      corr_23      corr_24 
-#> -0.263693248 -0.064505363 -0.154518947 -0.338091383  0.010145720  0.013282629 
-#>      corr_25      corr_26      corr_27      corr_28      corr_29      corr_30 
-#> -0.157816041  0.077812714 -0.093919663  0.270660072  0.225637460  0.055529263 
+#>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
+#>  0.0526339635  0.1233732219  0.1057081531  0.1271719005  0.0817820733 
+#>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
+#>  0.0978294808  0.0258470259  0.0426056357  0.0185386066  0.0095452737 
+#>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
+#>  0.1256825979  0.0299328578  0.0019974999  0.0000000000  0.0000000000 
+#>        corr_4        corr_5        corr_6        corr_7        corr_8 
+#>  0.0000000000 -0.0029570787  0.0000000000  0.0000000000  0.0000000000 
+#>        corr_9       corr_10       corr_11       corr_12       corr_13 
+#>  0.0000000000  0.0000000000  0.0000000000 -0.0150419161 -0.0187260836 
+#>       corr_14       corr_15       corr_16       corr_17       corr_18 
+#>  0.0000000000  0.0028806906  0.0015218939  0.0000000000  0.0000000000 
+#>       corr_19       corr_20       corr_21       corr_22       corr_23 
+#>  0.0000000000  0.0002006676  0.0000000000  0.0000000000  0.0000000000 
+#>       corr_24       corr_25       corr_26       corr_27       corr_28 
+#>  0.0000000000  0.0000000000  0.0000000000 -0.0058698742 -0.0047718352 
+#>       corr_29       corr_30 
+#>  0.0000000000  0.0010612779 
 ```
