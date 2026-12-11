@@ -53,7 +53,7 @@ test_that("the search switches run, and temperatures follow the measured noise w
   res <- misread.qc.DG(
     as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 4, burnin = 6, resamples = 4,
     n_tracker_updates = 3, max_step_size = 0.01, min_step_size_divider = 5, verbose = FALSE, weights = list(max_blank = 10, min_blank = 10),
-    control = list(fitted_true_counts = TRUE, n_true_count_iter = 1, cp_objective = TRUE, shared_seed = TRUE, noise_temperature = TRUE,
+    control = list(legacy = TRUE, fitted_true_counts = TRUE, n_true_count_iter = 1, cp_objective = TRUE, shared_seed = TRUE, noise_temperature = TRUE,
                    n_noise_sims = 4, adapt_temperature = FALSE, burnin_from_search = TRUE, bg_step_factor = 1)
   )
   expect_true(all(is.finite(res$noise_sd)) && all(res$noise_sd > 0))
@@ -70,7 +70,7 @@ test_that("burn-in can cool to a set temperature and resampling be held at the p
     as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 4, burnin = 6, resamples = 4,
     n_tracker_updates = 3, max_step_size = 0.01, min_step_size_divider = 5, max_calls_per_step = 5, verbose = FALSE,
     weights = list(prior = 0.5, dispersion = 0.5, max_blank = 10, min_blank = 10),
-    control = list(fitted_true_counts = TRUE, n_true_count_iter = 1, cp_objective = TRUE, shared_seed = TRUE, noise_temperature = TRUE,
+    control = list(legacy = TRUE, fitted_true_counts = TRUE, n_true_count_iter = 1, cp_objective = TRUE, shared_seed = TRUE, noise_temperature = TRUE,
                    n_noise_sims = 4, adapt_temperature = FALSE, burnin_from_search = TRUE, bg_step_factor = 1,
                    temp_log_ramp = TRUE, burnin_temp_end = 1e-5, resample_temp_prior = TRUE)
   )
@@ -83,9 +83,26 @@ test_that("burn-in can cool to a set temperature and resampling be held at the p
 test_that("a fixed share of the parameters can be proposed, with burn-in means free", {
   args <- list(as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 3, burnin = 4, resamples = 3,
                n_tracker_updates = 0, max_calls_per_step = 3, verbose = FALSE, seed = 5)
-  r0 <- do.call(misread.qc.DG, args)
-  r1 <- do.call(misread.qc.DG, c(args, list(control = list(move_fraction = 0.25, hold_burnin_means = FALSE))))
+  r0 <- do.call(misread.qc.DG, c(args, list(control = list(legacy = TRUE))))
+  r1 <- do.call(misread.qc.DG, c(args, list(control = list(legacy = TRUE, move_fraction = 0.25, hold_burnin_means = FALSE))))
   expect_true(all(is.finite(r1$msle)))
   expect_false(isTRUE(all.equal(r0$fliprates, r1$fliprates)))
   expect_gt(sd(r1$rate10_mean_by_step[4:7]), 0)   # burn-in means free to move
+})
+
+test_that("the default walk is the paper's, and legacy gives the earlier one", {
+  args <- list(as.data.frame(X), as.data.frame(cb), maxHam = 1, n_forks = 1, N_cells = 100, FR_search = 10, burnin = 10, resamples = 10, max_calls_per_step = 5, verbose = FALSE, seed = 7)
+  d <- do.call(misread.qc.DG, args)
+  e <- do.call(misread.qc.DG, c(args, list(max_step_size = 0.01, min_step_size_divider = 5,
+    fliprate_priors = list(sdcorr = 0.02, sd_round = 0.02, sd_channel = 0.01, sd_other = 0.001), weights = list(prior = 0.5, dispersion = 0.5, max_blank = 10, min_blank = 10),
+    control = list(legacy = TRUE, fitted_true_counts = TRUE, n_true_count_iter = 3, cp_objective = TRUE, shared_seed = TRUE, noise_temperature = TRUE, temp_start_mult = 5, temp_end_mult = 0.5,
+                   n_noise_sims = 10, adapt_temperature = FALSE, adapt_every = 10, burnin_from_search = TRUE, bg_step_factor = 1, temp_log_ramp = TRUE, burnin_temp_end = 0.02 / 72,
+                   resample_temp_prior = TRUE, move_fraction = 0.1, hold_burnin_means = FALSE))))
+  expect_identical(d$fliprates, e$fliprates); expect_identical(d$msle_data, e$msle_data)
+  n_par <- 8 * 9
+  expect_equal(d$temperature_by_step[20], 0.02 / n_par); expect_equal(d$temperature_by_step[21:30], rep(2 * 0.5 / n_par, 10))
+  l <- do.call(misread.qc.DG, c(args, list(control = list(legacy = TRUE))))
+  expect_equal(l$temperature_by_step[1], 0.2); expect_true(all(is.na(l$noise_sd)))
+  expect_false(isTRUE(all.equal(d$fliprates, l$fliprates)))
+  expect_error(misread.qc.DG(as.data.frame(X), as.data.frame(cb), control = "legacy"), "control must be a list")
 })

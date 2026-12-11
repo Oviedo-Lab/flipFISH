@@ -4430,6 +4430,7 @@ List mQC_DG(
     bool   ctl_log_ramp      = control.containsElementNamed("temp_log_ramp")      ? as<bool>(control["temp_log_ramp"])        : false;   // temperatures fall geometrically within a phase, not linearly
     double ctl_move_frac     = control.containsElementNamed("move_fraction")      ? as<double>(control["move_fraction"])      : NA_REAL; // fraction of bits and of bit pairs proposed at every step (in place of the rising schedule)
     bool   ctl_hold_means    = control.containsElementNamed("hold_burnin_means")  ? as<bool>(control["hold_burnin_means"])    : true;    // false: burn-in may move the mean flip rates the search found
+    int    ctl_adapt_every   = control.containsElementNamed("adapt_every")        ? as<int>(control["adapt_every"])           : 0;       // steps between acceptance-rate checks; 0: checked at the progress reports
     int    ctl_n_noise       = control.containsElementNamed("n_noise_sims")       ? as<int>(control["n_noise_sims"])          : 10;
     bool   ctl_adapt_temp    = control.containsElementNamed("adapt_temperature")  ? as<bool>(control["adapt_temperature"])    : true;  // false: the acceptance-rate check changes step sizes only
     bool   ctl_burnin_search = control.containsElementNamed("burnin_from_search") ? as<bool>(control["burnin_from_search"])   : false; // burn-in starts from the search's end point (correlations zeroed), not a fresh prior draw
@@ -4584,6 +4585,7 @@ List mQC_DG(
     // Set up for walk
     ff_out() << "\n\nRunning Markov chain steps: \n\nRunning initial steps ..." << std::endl;
     int          step = 0, ctr = 0, last_step = 0, last_ctr = 0; // Initialize counters
+    double       last_acceptance        = NA_REAL;                // acceptance rate at the most recent check
     int          attempts_this_step     = 0;                     // resets whenever step advances; see max_calls_per_step above
     bool         maintain_gene_identity = false;                 // see below
     double       rate10_mean            = NA_REAL; 
@@ -4611,6 +4613,17 @@ List mQC_DG(
      * loose shape-only objective is used to find reasonable flip rates quickly, while the stricter
      * gene-matched objective is used once burn-in/resampling need faithful per-gene fits.
      */
+   
+    // Steps at which the acceptance rate is checked and the proposal size adjusted, when control$adapt_every is
+    // set: n_steps / adapt_every + 1 points evenly spaced from the first step to the last (so about every adapt_every
+    // steps), as the progress reports are spaced, and independent of how many progress reports are asked for.
+    Vint adapt_tracker = Vint();
+    if (ctl_adapt_every > 0) {
+      int n_adapt = n_steps / ctl_adapt_every + 1;
+      Vdbl pt = lin_seq(1.0, static_cast<double>(n_steps), n_adapt);
+      for (double p : pt) {adapt_tracker.push_back(static_cast<int>(std::round(p)));}
+      adapt_tracker.back() = n_steps;
+    }
    
     // MCMC walk
     while (step < n_steps) {
@@ -4767,24 +4780,28 @@ List mQC_DG(
             double sd = measure_noise(fr_current, x_bg_current, true, w.max_blank);
             noise_sd_out[1] = sd;
             set_phase_temperatures(FR_search, burnin, resamples, sd, true);
-            ff_out() << "Simulation noise of the data term (burn-in): sd " << sd << "; temperature from " << ctl_temp_start * sd << " to " << ctl_temp_end * sd << std::endl;
+            ff_out() << "Simulation noise of the data term (burn-in): sd " << sd << "; temperature from " << temperature_schedule[FR_search] << " to " << temperature_schedule[FR_search + burnin - 1] << ", then " << temperature_schedule[n_steps - 1] << " for resampling" << std::endl;
           }
         }
        
         // Progress/acceptance-rate check
         bool at_tracker = std::binary_search(progress_tracker.begin(), progress_tracker.end(), step);
-        if (at_tracker || step == 10 || step == FR_search) {
+        bool at_report  = at_tracker || step == 10 || step == FR_search;
+        bool at_adapt   = ctl_adapt_every > 0 ? (std::binary_search(adapt_tracker.begin(), adapt_tracker.end(), step) || step == 10 || step == FR_search) : at_report;
+        if (at_adapt) {
           double acceptance_rate = static_cast<double>(step - last_step) / static_cast<double>(ctr - last_ctr);
-          last_step = step; last_ctr = ctr;
+          last_step = step; last_ctr = ctr; last_acceptance = acceptance_rate;
           if (acceptance_rate < 0.2) {
             for (int s = step; s < n_steps; ++s) {if (ctl_adapt_temp) {temperature_schedule[s] *= 1.1;} step_size_schedule[s] *= 0.9;}
           } else if (acceptance_rate > 0.3) {
             for (int s = step; s < n_steps; ++s) {if (ctl_adapt_temp) {temperature_schedule[s] *= 0.9;} step_size_schedule[s] *= 1.1;}
           }
+        }
+        if (at_report) {
           ff_out() << "\n\nStep " << step << " / " << n_steps << " complete"
                       << "\n\tCurrent msle: " << round3(sim_msle_current)
                       << "\n\tCurrent data term: " << msle_data[step - 1] << " | temperature: " << temperature_schedule[std::min(step, n_steps - 1)] << " | step size: " << step_size_schedule[std::min(step, n_steps - 1)]
-                      << "\n\tAcceptance rate (this batch): " << round3(acceptance_rate)
+                      << "\n\tAcceptance rate (last check): " << round3(last_acceptance)
                       << "\n\tAcceptance rate (overall): " << round3(static_cast<double>(step) / ctr)
                       << "\n\tCalls: " << ctr << std::endl;
         }
