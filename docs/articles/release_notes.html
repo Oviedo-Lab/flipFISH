@@ -137,6 +137,19 @@ were not, and it is offered as a diagnostic.</li>
 <li>Fitting uncorrected counts as well as corrected counts (<span class="code_variable">weights$erc</span> above zero) is not recommended
 at present: in the validation simulations it made estimates of PPV worse
 whenever background was not produced by the model itself.</li>
+<li>
+<span class="function">misread.qc.DG</span> takes a <span class="code_variable">control</span> argument, a list of options for its
+walk, none of which changes the default behavior: fitted true counts,
+the objective normalized as in <span class="function">misread.qc</span>,
+each proposal compared with the current point on the same random
+numbers, temperatures set from the simulation noise, the number of
+parameters and the prior, a fixed share of the parameters moved per
+step, and others (see the function’s help page). The result gains the
+data term of the objective at each step (<span class="code_variable">msle_data</span>) and the temperature and step
+size used. With the default settings the walk’s temperatures are too
+high for it to lower its objective on a codebook of several hundred
+barcodes; the options were built to correct that, and the methods
+tutorial describes what they achieved.</li>
 <li>On macOS, R’s own <span class="code_variable">parallel</span>
 package, through which flipFISH distributes work over process forks, can
 occasionally crash or hang when another package’s background thread is

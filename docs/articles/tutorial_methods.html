@@ -1136,10 +1136,23 @@ boundaries between its three phases:</p>
 <div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_MCMCsteps.html">plot_MCMCsteps</a></span><span class="op">(</span><span class="va">qc_DG</span><span class="op">)</span> <span class="op">+</span> <span class="va">white_bg</span></span></code></pre></div>
 <p><img src="tutorial_methods_files/figure-html/plot_MCMCsteps-1.png" class="r-plt" alt="" width="700"></p>
-<p>The top panel shows the msle falling over the flip-rate search,
-jumping when the chain is restarted (and the comparison of counts
-switches from rank-matched to gene-matched) for burn-in, then falling
-again. A chain which has settled is flat and stationary in every panel
+<p>The top panel shows the msle at each step, jumping when the chain is
+restarted (and the comparison of counts switches from rank-matched to
+gene-matched) for burn-in. Do not expect it to fall with the default
+settings used here. The default annealing temperatures (0.2 down to
+0.01) are far larger than the differences in msle which separate good
+parameters from poor ones for a codebook of this size, so the chain
+accepts nearly every proposal and wanders; the value traced also
+includes the penalties, which make up most of it. A walk which does
+descend needs the options of the <code>control</code> argument of <span class="function">misread.qc.DG</span> (temperatures set from the
+simulation noise, the number of parameters and the prior; each proposal
+compared with the current point on the same random numbers; fitted true
+counts; a fixed share of the parameters moved per step). With those
+options, on the data of the paper, chains of 4,500 steps at 3,000 cells
+brought the data term (returned as <code>msle_data</code>) down to the
+level of the CP fit and gave estimates close to it, but took over a day
+each and did not agree with one another closely enough to be reported as
+a fit. A chain which has settled is flat and stationary in every panel
 to the right of the second dashed line, as the steps there are the only
 ones used for the results. If the traces are still trending there, the
 chain needs to be longer. This is a short chain, kept short so that this
