@@ -183,18 +183,19 @@ sim.benchmark(
 - weights:
 
   List with elements `blank`, `prior`, `dispersion`, `erc`, and
-  `feasibility` (defaults 1.0, 0.0, 0.0, 0.0, 0.0): `blank` up-weights
-  blank barcodes' counts in the fit objective; `prior` and `dispersion`
-  scale the Gaussian-prior and dispersion penalty (respectively) on flip
-  rates and bit-flip correlations from `fliprate_priors` (0 disables);
-  `erc` weights the read-count (i.e., uncorrected) msle term combined
-  with the corrected-count msle when `STdata` includes
-  `counts_uncorrected` (0 disables, so only the corrected-count msle is
-  used; available with both scaled and fitted true counts);
-  `feasibility` penalizes bit-flip correlations for requiring a large
-  correction before they could be realized as an actual (PSD)
-  per-barcode correlation structure (0 disables). Any element omitted
-  from the supplied list falls back to its default.
+  `feasibility` (defaults 10, 0.5, 0.5, 0, 0; any element not given
+  takes its default): `blank` up-weights blank barcodes' counts in the
+  fit objective; `prior` and `dispersion` scale the Gaussian-prior and
+  dispersion penalty (respectively) on flip rates and bit-flip
+  correlations from `fliprate_priors` (0 disables); `erc` weights the
+  read-count (i.e., uncorrected) msle term combined with the
+  corrected-count msle when `STdata` includes `counts_uncorrected` (0
+  disables, so only the corrected-count msle is used; available with
+  both scaled and fitted true counts); `feasibility` penalizes bit-flip
+  correlations for requiring a large correction before they could be
+  realized as an actual (PSD) per-barcode correlation structure (0
+  disables). Any element omitted from the supplied list falls back to
+  its default.
 
 - fitted_true_counts:
 

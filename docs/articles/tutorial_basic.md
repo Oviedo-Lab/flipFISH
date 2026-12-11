@@ -569,10 +569,11 @@ comment, as do three which were left at their defaults:
   weighting them up is advisable. The elements prior and dispersion turn
   on two penalty terms which keep the flip rates and (especially) the
   bit-flip correlations from wandering far from plausible values without
-  good reason. All three are off by default (a blank weight of 1, and
-  penalty weights of 0), which is why they are set here. With about as
-  many parameters as barcodes, and only 98 blanks, an unpenalized fit
-  will reproduce the blank counts exactly, and that shows nothing.
+  good reason. The values set here are also the defaults, as of version
+  1.2 of the package; we write them out because they matter. With about
+  as many parameters as barcodes, and only 98 blanks, an unpenalized fit
+  (a blank weight of 1, and penalty weights of 0) will reproduce the
+  blank counts exactly, and that shows nothing.
 - bit_org makes the prior on bit-flip correlations *tiered*. The prior
   penalizes the fit for moving a parameter away from its expected value,
   in proportion to how many standard deviations away it moves. Without
@@ -1050,7 +1051,7 @@ was refit with one thing changed at a time:
 | Blank weight of 5 or 20 in place of 10 (cortical subsets) | Small: a median change of about 0.005; 2 to 13 genes cross 0.8 |
 | A different starting point for the optimizer (init_seed) | None to speak of |
 | No background (empty_sites = FALSE) | Individual estimates move by 0.03 to 0.06 on average; the ranking of genes is largely kept |
-| No penalties and no blank weight (weights left out) | Estimates rise by 0.03 to 0.05 on average; the correlations run to the limits of their range |
+| No penalties and no blank weight (weights = list(blank = 1, prior = 0, dispersion = 0)) | Estimates rise by 0.03 to 0.05 on average; the correlations run to the limits of their range |
 
 So the tiers matter little, the weight on the blanks a little more, and
 the penalties and the model of background a good deal. The estimates of

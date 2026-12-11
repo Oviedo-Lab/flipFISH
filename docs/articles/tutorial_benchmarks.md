@@ -637,14 +637,14 @@ contained the truth less often.
 ## Do the penalties help?
 
 The fits above up-weighted the blanks and penalized departures from the
-prior. Here is the first simulated run again, fit with neither (the
-package’s default weights), and with the [feasibility
+prior. Here is the first simulated run again, fit with neither (a blank
+weight of 1 and penalty weights of 0), and with the [feasibility
 check](https://oviedolab.org/flipFISH/articles/tutorial_basic.md)
 applied to both fits:
 
 ``` r
 
-qc_1_unpen <- misread.qc(sim_STdata(bench[[1]], truths[[1]]), codebook, bit_org = bit_org, maxHam = 1, verbose = FALSE)
+qc_1_unpen <- misread.qc(sim_STdata(bench[[1]], truths[[1]]), codebook, bit_org = bit_org, maxHam = 1, weights = list(blank = 1, prior = 0, dispersion = 0), verbose = FALSE)
 compare_fits <- function(qc, label) {
   est  <- qc$erctc_plus[g1$gene, "PPV"]
   low  <- g1$x_blank <= 5
@@ -656,7 +656,7 @@ compare_fits <- function(qc, label) {
     rmse_low = sqrt(mean((est - g1$PPV_true)[low]^2)), good_kept = sum(est[good] >= 0.8), bad_kept = sum(est[bad] >= 0.8)
   )
 }
-pen_table <- rbind(compare_fits(qc_1, "Recommended weights"), compare_fits(qc_1_unpen, "Default weights (no penalties)"))
+pen_table <- rbind(compare_fits(qc_1, "Recommended weights"), compare_fits(qc_1_unpen, "No penalties, blanks not up-weighted"))
 knitr::kable(pen_table, digits = c(0, 4, 3, 2, 3, 3, 0, 0), col.names = c(
   "Fit", "Final msle", "sd of fitted correlations", "Largest fitted correlation (absolute)", "Feasibility: RMS gap", "RMSE of PPV, low-count genes", "Truly good low-count genes kept", "Truly bad low-count genes kept"
 ))
@@ -665,7 +665,7 @@ knitr::kable(pen_table, digits = c(0, 4, 3, 2, 3, 3, 0, 0), col.names = c(
 | Fit | Final msle | sd of fitted correlations | Largest fitted correlation (absolute) | Feasibility: RMS gap | RMSE of PPV, low-count genes | Truly good low-count genes kept | Truly bad low-count genes kept |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | Recommended weights | 0.0121 | 0.003 | 0.05 | 0.000 | 0.063 | 43 | 0 |
-| Default weights (no penalties) | 0.0000 | 0.071 | 0.49 | 0.053 | 0.078 | 44 | 0 |
+| No penalties, blanks not up-weighted | 0.0000 | 0.071 | 0.49 | 0.053 | 0.078 | 44 | 0 |
 
 ``` r
 

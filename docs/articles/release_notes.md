@@ -17,8 +17,15 @@
   of 0.02, 0.01, and 0.001 for the three tiers). Each of these can be
   changed through the control, weights, and fliprate_priors arguments,
   and control = list(legacy = TRUE) gives the earlier walk. Results of
-  misread.qc.DG therefore differ from those of earlier versions.
-  misread.qc is unchanged.
+  misread.qc.DG therefore differ from those of earlier versions. The
+  conditional probability model itself is unchanged.
+- **Default weights of misread.qc and sim.benchmark.** The default
+  weights are now those of the recommended configuration, a blank weight
+  of 10 and prior and dispersion weights of 0.5 (they were 1, 0, and 0).
+  A call which sets these weights explicitly gives the same result as
+  before; a call which leaves them out no longer makes an unpenalized
+  fit. For that, set weights = list(blank = 1, prior = 0, dispersion =
+  0).
 - misread.qc.DG returns the data term of its objective at each step
   (msle_data), the measured simulation noise (noise_sd), and the
   temperature and proposal size at each step. plot_MCMCsteps traces the

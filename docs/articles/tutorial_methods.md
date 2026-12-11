@@ -1035,8 +1035,39 @@ The top panel shows the data term of the score, i.e., the score without
 its penalties. During the flip-rate search it is low and means little,
 as counts are matched by rank. It jumps when burn-in begins and counts
 are matched barcode by barcode, and then falls steadily as the walk
-cools. Here are all four chains together over burn-in and resampling, on
-a log scale:
+cools.
+
+Here is the whole walk for all four chains, with the number of empty
+sites added:
+
+``` r
+
+walk_panels <- c("msle (data term)", "Empty sites (millions)", "Mean flip rate (1>0)", "Mean flip rate (0>1)", "Mean PPV (genes)")
+walk_df <- do.call(rbind, lapply(names(dg_chains), function(n) {
+  x       <- dg_chains[[n]]
+  n_steps <- length(x$msle_data)
+  data.frame(
+    chain = n,
+    step  = rep(seq_len(n_steps), times = 5),
+    value = c(x$msle_data, x$empty_sites_by_step / 1e6, x$rate10_mean_by_step, x$rate01_mean_by_step, rowMeans(as.matrix(x$PPV_by_step))),
+    panel = factor(rep(walk_panels, each = n_steps), levels = walk_panels)
+  )
+}))
+ggplot(walk_df, aes(x = step, y = value, color = chain)) +
+  geom_line(linewidth = 0.3, alpha = 0.8) +
+  geom_vline(xintercept = c(qc_DG$settings$FR_search, qc_DG$settings$FR_search + qc_DG$settings$burnin) + 0.5, linetype = "dashed") +
+  facet_grid(panel ~ ., scales = "free_y") +
+  labs(title = "The four chains, step by step", x = "Step", y = "Value", color = NULL) +
+  theme_minimal() + white_bg + theme(legend.position = "bottom")
+```
+
+![](tutorial_methods_files/figure-html/plot_DG_full_walk-1.png)
+
+The data term traces of the four chains lie nearly on top of one
+another. The other panels don’t: the chains settle on different numbers
+of empty sites and different mean flip rates, which we come back to
+below. And here is the data term alone over burn-in and resampling, on a
+log scale:
 
 ``` r
 

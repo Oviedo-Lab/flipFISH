@@ -141,7 +141,7 @@ The "best fit" is defined as least mean squared log error (msle) computed by com
 
 
 <dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
-<dd><p>List with elements <code>blank</code>, <code>prior</code>, <code>dispersion</code>, <code>erc</code>, and <code>feasibility</code> (defaults 1.0, 0.0, 0.0, 0.0, 0.0): <code>blank</code> up-weights blank barcodes' counts in the fit objective; <code>prior</code> and <code>dispersion</code> scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from <code>fliprate_priors</code> (0 disables); <code>erc</code> weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when <code>STdata</code> includes <code>counts_uncorrected</code> (0 disables, so only the corrected-count msle is used; available with both scaled and fitted true counts); <code>feasibility</code> penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.</p></dd>
+<dd><p>List with elements <code>blank</code>, <code>prior</code>, <code>dispersion</code>, <code>erc</code>, and <code>feasibility</code> (defaults 10, 0.5, 0.5, 0, 0; any element not given takes its default): <code>blank</code> up-weights blank barcodes' counts in the fit objective; <code>prior</code> and <code>dispersion</code> scale the Gaussian-prior and dispersion penalty (respectively) on flip rates and bit-flip correlations from <code>fliprate_priors</code> (0 disables); <code>erc</code> weights the read-count (i.e., uncorrected) msle term combined with the corrected-count msle when <code>STdata</code> includes <code>counts_uncorrected</code> (0 disables, so only the corrected-count msle is used; available with both scaled and fitted true counts); <code>feasibility</code> penalizes bit-flip correlations for requiring a large correction before they could be realized as an actual (PSD) per-barcode correlation structure (0 disables). Any element omitted from the supplied list falls back to its default.</p></dd>
 
 
 <dt id="arg-fitted-true-counts">fitted_true_counts<a class="anchor" aria-label="anchor" href="#arg-fitted-true-counts"></a></dt>
@@ -171,7 +171,7 @@ The "best fit" is defined as least mean squared log error (msle) computed by com
 </ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>The default weights apply no penalties and do not up-weight the blanks. For a codebook with about as many parameters as barcodes (as with the 28-bit/819-barcode codebook used in development), a fit made that way can reproduce the blank counts exactly without being right. The configuration recommended, and the one validated in simulation, is <code>weights = list(blank = 10, prior = 0.5, dispersion = 0.5)</code>, with <code>bit_org</code> supplied where the imaging organization of the bits is known, fitted true counts, empty sites, and corrected counts alone. Fitting read counts as well (<code>weights$erc</code> above zero) is not recommended at present; see the "True counts" section. <code><a href="feasibility.check.html">feasibility.check()</a></code> gives a diagnostic for a finished fit.</p>
+    <p>From version 1.2 the default weights are those of the configuration recommended and validated in simulation, <code>weights = list(blank = 10, prior = 0.5, dispersion = 0.5)</code>; before, they were 1, 0 and 0, i.e. no penalties and no up-weighting of the blanks. For a codebook with about as many parameters as barcodes (as with the 28-bit/819-barcode codebook used in development), a fit made without penalties can reproduce the blank counts exactly without being right. The rest of the recommended configuration is <code>bit_org</code> supplied where the imaging organization of the bits is known, fitted true counts, empty sites, and corrected counts alone. Fitting read counts as well (<code>weights$erc</code> above zero) is not recommended at present; see the "True counts" section. <code><a href="feasibility.check.html">feasibility.check()</a></code> gives a diagnostic for a finished fit.</p>
 <p>The expected counts depend on the true count of each barcode, i.e., on the number of its spots actually present before any are lost or gained through misreads. True counts are not observed. They are either <em>fitted</em> along with the flip rates (the default) or <em>scaled</em> from the observed counts (<code>fitted_true_counts = FALSE</code>); see the "True counts" section below.</p>
     </div>
     <div class="section level2">
@@ -229,29 +229,29 @@ The "best fit" is defined as least mean squared log error (msle) computed by com
 <span class="r-in"><span><span class="va">qc</span> <span class="op">&lt;-</span> <span class="fu">misread.qc</span><span class="op">(</span><span class="va">STdata</span>, <span class="va">codebook</span>, n_forks <span class="op">=</span> <span class="fl">1</span>, max_flips <span class="op">=</span> <span class="fl">2</span>, maxeval <span class="op">=</span> <span class="fl">20</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">qc</span><span class="op">$</span><span class="va">fliprates</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.1899807201  0.0182974433  0.1117211519  0.0584346040  0.0710652017 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.1171897870  0.0843916614  0.1022391920  0.0920594067  0.0944723378 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0445494010  0.0672031504  0.0464970876  0.0372503693  0.0517066720 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0894067975  0.0610264334  0.0292029337  0.0454343377  0.0412659830 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0944104816  0.0307859039  0.0549368881 -0.2608441783 -0.1013425984 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0823370413  0.0527139039 -0.0061421709  0.0295343613  0.0115140812 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        corr_4        corr_5        corr_6        corr_7        corr_8 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.2066576360 -0.0180077315 -0.2484621821 -0.2104576824  0.0165988164 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -0.0232833827  0.0020990169  0.0281354595  0.0238417608 -0.0018107856 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        corr_9       corr_10       corr_11       corr_12       corr_13 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0838653682 -0.2675375119  0.2366094752  0.3833678056 -0.1309724935 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -0.0094104727  0.0302905654 -0.0266673023 -0.0432478667  0.0148616281 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       corr_14       corr_15       corr_16       corr_17       corr_18 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -0.2799359734 -0.0060828791  0.1356113286  0.0845922265  0.0374013088 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0316913273  0.0007517627 -0.0282880751 -0.0284972711 -0.0114293511 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       corr_19       corr_20       corr_21       corr_22       corr_23 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.1880801360 -0.0233003497 -0.1883220061  0.0475783353  0.0889309524 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0348152107  0.0038875088  0.0220619157  0.0312223936 -0.0086745734 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       corr_24       corr_25       corr_26       corr_27       corr_28 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.1528306611  0.1877877835 -0.2256375874 -0.1224576179 -0.0009882214 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -0.0149758394  0.0339469959  0.0231610849  0.0143977738  0.0015275448 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       corr_29       corr_30 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -0.1931584541 -0.0253165575 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0178105458 -0.0008021663 </span>
 <span class="r-in"><span><span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             erc ecc      ehc        CR       PPV PPV_lower PPV_upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Gene2  579.3256 790 775.0260 0.7333235 0.9810456 0.9810456 0.9810456</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Gene1  318.2827 480 453.8709 0.6630890 0.9455644 0.9455644 0.9455644</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Blank1   0.0000  55   0.0000 0.0000000 0.0000000 0.0000000 0.0000000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Blank2   0.0000  25   0.0000 0.0000000 0.0000000 0.0000000 0.0000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             erc       ecc      ehc        CR       PPV PPV_lower PPV_upper</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Gene2  517.0395 790.00000 772.4524 0.6544803 0.9777879 0.9680978 0.9874779</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Gene1  303.8053 480.00000 441.6929 0.6329277 0.9201936 0.9058321 0.9345552</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Blank1   0.0000  41.68018   0.0000 0.0000000 0.0000000 0.0000000 0.0000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Blank2   0.0000  20.38193   0.0000 0.0000000 0.0000000 0.0000000 0.0000000</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

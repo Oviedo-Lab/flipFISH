@@ -881,11 +881,12 @@ where the model was wrong, they contained the truth less often.</p>
 Do the penalties help?
 </h2>
 <p>The fits above up-weighted the blanks and penalized departures from
-the prior. Here is the first simulated run again, fit with neither (the
-package’s default weights), and with the <a href="tutorial_basic.html">feasibility check</a> applied to both
+the prior. Here is the first simulated run again, fit with neither (a
+blank weight of <span class="math inline">1</span> and penalty weights
+of <span class="math inline">0</span>), and with the <a href="tutorial_basic.html">feasibility check</a> applied to both
 fits:</p>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">qc_1_unpen</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span><span class="fu">sim_STdata</span><span class="op">(</span><span class="va">bench</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span>, <span class="va">truths</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="va">codebook</span>, bit_org <span class="op">=</span> <span class="va">bit_org</span>, maxHam <span class="op">=</span> <span class="fl">1</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">qc_1_unpen</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/misread.qc.html">misread.qc</a></span><span class="op">(</span><span class="fu">sim_STdata</span><span class="op">(</span><span class="va">bench</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span>, <span class="va">truths</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="va">codebook</span>, bit_org <span class="op">=</span> <span class="va">bit_org</span>, maxHam <span class="op">=</span> <span class="fl">1</span>, weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>blank <span class="op">=</span> <span class="fl">1</span>, prior <span class="op">=</span> <span class="fl">0</span>, dispersion <span class="op">=</span> <span class="fl">0</span><span class="op">)</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">compare_fits</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">qc</span>, <span class="va">label</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">est</span>  <span class="op">&lt;-</span> <span class="va">qc</span><span class="op">$</span><span class="va">erctc_plus</span><span class="op">[</span><span class="va">g1</span><span class="op">$</span><span class="va">gene</span>, <span class="st">"PPV"</span><span class="op">]</span></span>
 <span>  <span class="va">low</span>  <span class="op">&lt;-</span> <span class="va">g1</span><span class="op">$</span><span class="va">x_blank</span> <span class="op">&lt;=</span> <span class="fl">5</span></span>
@@ -897,20 +898,20 @@ fits:</p>
 <span>    rmse_low <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="op">(</span><span class="va">est</span> <span class="op">-</span> <span class="va">g1</span><span class="op">$</span><span class="va">PPV_true</span><span class="op">)</span><span class="op">[</span><span class="va">low</span><span class="op">]</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span>, good_kept <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">est</span><span class="op">[</span><span class="va">good</span><span class="op">]</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span>, bad_kept <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">est</span><span class="op">[</span><span class="va">bad</span><span class="op">]</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="op">}</span></span>
-<span><span class="va">pen_table</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu">compare_fits</span><span class="op">(</span><span class="va">qc_1</span>, <span class="st">"Recommended weights"</span><span class="op">)</span>, <span class="fu">compare_fits</span><span class="op">(</span><span class="va">qc_1_unpen</span>, <span class="st">"Default weights (no penalties)"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">pen_table</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu">compare_fits</span><span class="op">(</span><span class="va">qc_1</span>, <span class="st">"Recommended weights"</span><span class="op">)</span>, <span class="fu">compare_fits</span><span class="op">(</span><span class="va">qc_1_unpen</span>, <span class="st">"No penalties, blanks not up-weighted"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">pen_table</span>, digits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">4</span>, <span class="fl">3</span>, <span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">3</span>, <span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>  <span class="st">"Fit"</span>, <span class="st">"Final msle"</span>, <span class="st">"sd of fitted correlations"</span>, <span class="st">"Largest fitted correlation (absolute)"</span>, <span class="st">"Feasibility: RMS gap"</span>, <span class="st">"RMSE of PPV, low-count genes"</span>, <span class="st">"Truly good low-count genes kept"</span>, <span class="st">"Truly bad low-count genes kept"</span></span>
 <span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
-<col width="14%">
-<col width="5%">
+<col width="16%">
+<col width="4%">
 <col width="11%">
-<col width="17%">
+<col width="16%">
 <col width="9%">
+<col width="12%">
+<col width="14%">
 <col width="13%">
-<col width="14%">
-<col width="14%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">Fit</th>
@@ -934,7 +935,7 @@ fits:</p>
 <td align="right">0</td>
 </tr>
 <tr class="even">
-<td align="left">Default weights (no penalties)</td>
+<td align="left">No penalties, blanks not up-weighted</td>
 <td align="right">0.0000</td>
 <td align="right">0.071</td>
 <td align="right">0.49</td>

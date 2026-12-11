@@ -190,18 +190,19 @@ misread.qc(
 - weights:
 
   List with elements `blank`, `prior`, `dispersion`, `erc`, and
-  `feasibility` (defaults 1.0, 0.0, 0.0, 0.0, 0.0): `blank` up-weights
-  blank barcodes' counts in the fit objective; `prior` and `dispersion`
-  scale the Gaussian-prior and dispersion penalty (respectively) on flip
-  rates and bit-flip correlations from `fliprate_priors` (0 disables);
-  `erc` weights the read-count (i.e., uncorrected) msle term combined
-  with the corrected-count msle when `STdata` includes
-  `counts_uncorrected` (0 disables, so only the corrected-count msle is
-  used; available with both scaled and fitted true counts);
-  `feasibility` penalizes bit-flip correlations for requiring a large
-  correction before they could be realized as an actual (PSD)
-  per-barcode correlation structure (0 disables). Any element omitted
-  from the supplied list falls back to its default.
+  `feasibility` (defaults 10, 0.5, 0.5, 0, 0; any element not given
+  takes its default): `blank` up-weights blank barcodes' counts in the
+  fit objective; `prior` and `dispersion` scale the Gaussian-prior and
+  dispersion penalty (respectively) on flip rates and bit-flip
+  correlations from `fliprate_priors` (0 disables); `erc` weights the
+  read-count (i.e., uncorrected) msle term combined with the
+  corrected-count msle when `STdata` includes `counts_uncorrected` (0
+  disables, so only the corrected-count msle is used; available with
+  both scaled and fitted true counts); `feasibility` penalizes bit-flip
+  correlations for requiring a large correction before they could be
+  realized as an actual (PSD) per-barcode correlation structure (0
+  disables). Any element omitted from the supplied list falls back to
+  its default.
 
 - fitted_true_counts:
 
@@ -288,16 +289,18 @@ A list giving:
 
 ## Details
 
-The default weights apply no penalties and do not up-weight the blanks.
-For a codebook with about as many parameters as barcodes (as with the
-28-bit/819-barcode codebook used in development), a fit made that way
-can reproduce the blank counts exactly without being right. The
-configuration recommended, and the one validated in simulation, is
-`weights = list(blank = 10, prior = 0.5, dispersion = 0.5)`, with
-`bit_org` supplied where the imaging organization of the bits is known,
-fitted true counts, empty sites, and corrected counts alone. Fitting
-read counts as well (`weights$erc` above zero) is not recommended at
-present; see the "True counts" section.
+From version 1.2 the default weights are those of the configuration
+recommended and validated in simulation,
+`weights = list(blank = 10, prior = 0.5, dispersion = 0.5)`; before,
+they were 1, 0 and 0, i.e. no penalties and no up-weighting of the
+blanks. For a codebook with about as many parameters as barcodes (as
+with the 28-bit/819-barcode codebook used in development), a fit made
+without penalties can reproduce the blank counts exactly without being
+right. The rest of the recommended configuration is `bit_org` supplied
+where the imaging organization of the bits is known, fitted true counts,
+empty sites, and corrected counts alone. Fitting read counts as well
+(`weights$erc` above zero) is not recommended at present; see the "True
+counts" section.
 [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)
 gives a diagnostic for a finished fit.
 
@@ -488,27 +491,27 @@ STdata <- data.frame(
 qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 qc$fliprates
 #>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
-#>  0.1899807201  0.0182974433  0.1117211519  0.0584346040  0.0710652017 
+#>  0.1171897870  0.0843916614  0.1022391920  0.0920594067  0.0944723378 
 #>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
-#>  0.0445494010  0.0672031504  0.0464970876  0.0372503693  0.0517066720 
+#>  0.0894067975  0.0610264334  0.0292029337  0.0454343377  0.0412659830 
 #>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
-#>  0.0944104816  0.0307859039  0.0549368881 -0.2608441783 -0.1013425984 
+#>  0.0823370413  0.0527139039 -0.0061421709  0.0295343613  0.0115140812 
 #>        corr_4        corr_5        corr_6        corr_7        corr_8 
-#>  0.2066576360 -0.0180077315 -0.2484621821 -0.2104576824  0.0165988164 
+#> -0.0232833827  0.0020990169  0.0281354595  0.0238417608 -0.0018107856 
 #>        corr_9       corr_10       corr_11       corr_12       corr_13 
-#>  0.0838653682 -0.2675375119  0.2366094752  0.3833678056 -0.1309724935 
+#> -0.0094104727  0.0302905654 -0.0266673023 -0.0432478667  0.0148616281 
 #>       corr_14       corr_15       corr_16       corr_17       corr_18 
-#> -0.2799359734 -0.0060828791  0.1356113286  0.0845922265  0.0374013088 
+#>  0.0316913273  0.0007517627 -0.0282880751 -0.0284972711 -0.0114293511 
 #>       corr_19       corr_20       corr_21       corr_22       corr_23 
-#>  0.1880801360 -0.0233003497 -0.1883220061  0.0475783353  0.0889309524 
+#>  0.0348152107  0.0038875088  0.0220619157  0.0312223936 -0.0086745734 
 #>       corr_24       corr_25       corr_26       corr_27       corr_28 
-#>  0.1528306611  0.1877877835 -0.2256375874 -0.1224576179 -0.0009882214 
+#> -0.0149758394  0.0339469959  0.0231610849  0.0143977738  0.0015275448 
 #>       corr_29       corr_30 
-#> -0.1931584541 -0.0253165575 
+#>  0.0178105458 -0.0008021663 
 qc$erctc_plus
-#>             erc ecc      ehc        CR       PPV PPV_lower PPV_upper
-#> Gene2  579.3256 790 775.0260 0.7333235 0.9810456 0.9810456 0.9810456
-#> Gene1  318.2827 480 453.8709 0.6630890 0.9455644 0.9455644 0.9455644
-#> Blank1   0.0000  55   0.0000 0.0000000 0.0000000 0.0000000 0.0000000
-#> Blank2   0.0000  25   0.0000 0.0000000 0.0000000 0.0000000 0.0000000
+#>             erc       ecc      ehc        CR       PPV PPV_lower PPV_upper
+#> Gene2  517.0395 790.00000 772.4524 0.6544803 0.9777879 0.9680978 0.9874779
+#> Gene1  303.8053 480.00000 441.6929 0.6329277 0.9201936 0.9058321 0.9345552
+#> Blank1   0.0000  41.68018   0.0000 0.0000000 0.0000000 0.0000000 0.0000000
+#> Blank2   0.0000  20.38193   0.0000 0.0000000 0.0000000 0.0000000 0.0000000
 ```

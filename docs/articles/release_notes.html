@@ -112,7 +112,17 @@ translated from that of <span class="function">misread.qc</span>
 (standard deviations of <span class="math inline">0.02</span>, <span class="math inline">0.01</span>, and <span class="math inline">0.001</span> for the three tiers). Each of these can
 be changed through the <span class="code_variable">control</span>, <span class="code_variable">weights</span>, and <span class="code_variable">fliprate_priors</span> arguments, and <span class="code_variable">control = list(legacy = TRUE)</span> gives the
 earlier walk. Results of <span class="function">misread.qc.DG</span>
-therefore differ from those of earlier versions. <span class="function">misread.qc</span> is unchanged.</li>
+therefore differ from those of earlier versions. The conditional
+probability model itself is unchanged.</li>
+<li>
+<strong>Default weights of <span class="function">misread.qc</span>
+and <span class="function">sim.benchmark</span>.</strong> The default
+<span class="code_variable">weights</span> are now those of the
+recommended configuration, a blank weight of <span class="math inline">10</span> and prior and dispersion weights of <span class="math inline">0.5</span> (they were <span class="math inline">1</span>, <span class="math inline">0</span>, and
+<span class="math inline">0</span>). A call which sets these weights
+explicitly gives the same result as before; a call which leaves them out
+no longer makes an unpenalized fit. For that, set <span class="code_variable">weights = list(blank = 1, prior = 0, dispersion =
+0)</span>.</li>
 <li>
 <span class="function">misread.qc.DG</span> returns the data term of
 its objective at each step (<span class="code_variable">msle_data</span>), the measured simulation noise

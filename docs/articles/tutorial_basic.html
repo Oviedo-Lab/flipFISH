@@ -591,10 +591,13 @@ false spots and are heavily outnumbered by genes, weighting them up is
 advisable. The elements <span class="code_variable">prior</span> and
 <span class="code_variable">dispersion</span> turn on two penalty terms
 which keep the flip rates and (especially) the bit-flip correlations
-from wandering far from plausible values without good reason. All three
-are off by default (a blank weight of <span class="math inline">1</span>, and penalty weights of <span class="math inline">0</span>), which is why they are set here. With
-about as many parameters as barcodes, and only <span class="math inline">98</span> blanks, an unpenalized fit will reproduce
-the blank counts exactly, and that shows nothing.</li>
+from wandering far from plausible values without good reason. The values
+set here are also the defaults, as of version 1.2 of the package; we
+write them out because they matter. With about as many parameters as
+barcodes, and only <span class="math inline">98</span> blanks, an
+unpenalized fit (a blank weight of <span class="math inline">1</span>,
+and penalty weights of <span class="math inline">0</span>) will
+reproduce the blank counts exactly, and that shows nothing.</li>
 <li>
 <span class="code_variable">bit_org</span> makes the prior on
 bit-flip correlations <em>tiered</em>. The prior penalizes the fit for
@@ -1018,7 +1021,8 @@ to <span class="math inline">0.06</span> on average; the ranking of
 genes is largely kept</td>
 </tr>
 <tr class="odd">
-<td>No penalties and no blank weight (<span class="code_variable">weights</span> left out)</td>
+<td>No penalties and no blank weight (<span class="code_variable">weights = list(blank = 1, prior = 0, dispersion =
+0)</span>)</td>
 <td>Estimates rise by <span class="math inline">0.03</span> to <span class="math inline">0.05</span> on average; the correlations run to the
 limits of their range</td>
 </tr>
