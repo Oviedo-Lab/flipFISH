@@ -870,13 +870,18 @@ it does so for 99% of genes, and for 98% of the low-count ones. That is
 not the success it sounds like: the median width of the interval among
 the low-count genes is 1, where the whole range of PPV is one. An
 interval which spans most of what’s possible will contain the truth, and
-says little. So the intervals are safe, in that they don’t claim more
-than the counts support, and for a single low-count gene they are close
-to uninformative. The point estimates did far better than the intervals
-let on: among the low-count genes their root-mean-square error was under
-<span class="math inline">0.1</span>. The intervals also cover only the
-uncertainty which comes from the counts. In the paper’s simulations
-where the model was wrong, they contained the truth less often.</p>
+says little. So here the intervals are safe, in that they don’t claim
+more than the counts support, and for a single low-count gene they are
+close to uninformative. That safety is measured, not built in: the
+formula is a heuristic, with features which widen the interval and
+others which narrow it (see the <a href="tutorial_methods.html">methods
+tutorial</a>), and this check is the only way to know how they balance.
+The point estimates did far better than the intervals let on: among the
+low-count genes their root-mean-square error was under <span class="math inline">0.1</span>. The intervals also cover only the
+uncertainty which comes from the counts. In the paper’s simulations they
+contained the truth less often under a decoder and filter unlike the
+model (G3), and when read counts were fitted as well and background was
+not the model’s.</p>
 <h2 id="do-the-penalties-help">
 Do the penalties help?
 </h2>

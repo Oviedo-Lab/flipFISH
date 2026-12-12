@@ -843,18 +843,22 @@ many combinations of parameters about which the counts say nothing, or
 next to nothing: the parameters can be changed together, in the right
 proportions, with little or no change in the expected count of any
 barcode. These combinations (or “directions” in parameter space) are
-left out of the calculation. For the remaining directions, the ones
-which the counts do constrain, flipFISH errs on the side of caution,
-assuming more uncertainty in the fitted parameters than the textbook
-formula would. In the paper’s simulations, the intervals contained the
-true PPV for <span class="math inline">93</span>% to <span class="math inline">99</span>% of genes when the data were simulated
-from the model itself, and less often when they were not. They manage
-that largely by being wide: for most single genes an interval is too
-wide to settle anything, and the point estimates were far more accurate
-than the intervals would suggest. An interval also says nothing about
-error which comes from the model being wrong. A barcode colored blue is
-one whose precision the model is confident about; a barcode colored
-black with a high estimate is not thereby a bad one.</p>
+left out of the calculation, which makes the intervals narrower than
+they should be. For the remaining directions, the ones which the counts
+do constrain, flipFISH assumes more uncertainty in the fitted parameters
+than the textbook formula would, which makes them wider. The intervals
+are thus a heuristic, and how the two balance out can only be measured:
+in the paper’s simulations, fit to corrected counts alone, the intervals
+contained the true PPV for <span class="math inline">94</span>% to <span class="math inline">99</span>% of genes when the data were simulated
+from the model itself or with background of another kind (G2), and for
+<span class="math inline">82</span>% to <span class="math inline">87</span>% under a decoder and filter unlike the
+model (G3). They manage that largely by being wide: for most single
+genes an interval is too wide to settle anything, and the point
+estimates were far more accurate than the intervals would suggest. An
+interval also says nothing about error which comes from the model being
+wrong. A barcode colored blue is one whose precision the model is
+confident about; a barcode colored black with a high estimate is not
+thereby a bad one.</p>
 <h2>
 Using PPV for quality control
 </h2>

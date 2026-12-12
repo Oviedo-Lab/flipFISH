@@ -145,7 +145,10 @@ more simulation per evaluation than <span class="code_variable">n_true_count_ite
 for the prior on correlations; <span class="function">plot_MCMCsteps</span> traces the data term; the help of
 <span class="function">misread.qc</span> now notes that, with nonzero
 correlations, the conditional probability model depends on the order of
-the bits.</li>
+the bits. The help of both fitting functions now describes the PPV
+intervals as what they are: the delta-method interval of <span class="function">misread.qc</span> is a heuristic whose coverage is
+known only from simulation, and the quantiles reported by <span class="function">misread.qc.DG</span> describe the chain and are not
+posterior intervals.</li>
 </ul>
 </div>
 <div class="section level2">

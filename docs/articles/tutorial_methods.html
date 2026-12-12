@@ -363,8 +363,10 @@ every gene is adjusted until its simulated count matches its observed
 count, so the score is carried almost entirely by the blanks.</li>
 <li>The proposal is accepted if its score is better than the current
 one. If it’s worse by <span class="math inline">\Delta</span>, it’s
-accepted anyway with probability <span class="math inline">\exp(-\Delta/T)</span>, for a “temperature” <span class="math inline">T</span>. Otherwise the chain stays put and a new
-proposal is made.</li>
+accepted anyway with probability <span class="math inline">\exp(-\Delta/T)</span>, for a “temperature” <span class="math inline">T</span>. Otherwise the proposal is discarded and a
+new one is made. A step of the chain is counted only when a proposal is
+accepted. (In a textbook Metropolis chain a rejected proposal counts as
+a step which repeats the current point; this matters below.)</li>
 </ol>
 <p>The chain has three phases. The first (<span class="code_variable">FR_search</span>) is a rough search for the right
 overall level of the flip rates, in which simulated and observed counts
@@ -399,6 +401,15 @@ which the walk spreads an unconstrained parameter by exactly its prior.
 Here the walk is a sampler, and the score is expected to sit a little
 higher than where burn-in left it.</li>
 </ul>
+<p>This reasoning is exact for a Metropolis chain at equilibrium on a
+score computed without noise, and the walk is not quite any of these. It
+counts only accepted proposals as steps, it keeps adjusting the size of
+its proposals through resampling, its score comes from simulations
+(running the two on the same random numbers shrinks the noise in their
+comparison, but doesn’t remove it), and its resampling phase is short
+compared to how slowly it wanders (see the caution about intervals
+below). So the reasoning is a good guide to setting the temperatures,
+but not a description of what the resampled steps are a sample of.</p>
 <p>The size of the proposals falls over each of the first two phases as
 well (from a standard deviation of <span class="math inline">0.01</span>
 to <span class="math inline">0.002</span>, by default), and every ten
@@ -702,7 +713,12 @@ method. The curvature of the msle at the optimum gives an approximate
 covariance matrix for the fitted parameters, and the derivatives of
 <span class="math inline">\mathrm{PPV}(b)=\mathrm{E}[k_h(b)]/\mathrm{E}[k_c(b)]</span>
 with respect to the parameters translate that covariance into a variance
-for PPV.</p>
+for PPV. The result is a heuristic rather than a textbook interval: it
+is scaled by the final value of the objective without dividing by
+residual degrees of freedom, which makes it wider, while the directions
+the counts can’t constrain are left out of it, and the prior’s pull on
+the estimates is not a variance, which make it narrower. How the two
+balance out can only be measured, and the <a href="tutorial_benchmarks.html">benchmarks tutorial</a> does so.</p>
 <h2>
 Do the two models agree?
 </h2>
@@ -1502,7 +1518,9 @@ walk are strongly dependent, and the <span class="math inline">1{,}000</span> re
 carry the information of about ten independent draws for a typical gene.
 The intervals which <span class="function">misread.qc.DG</span> reports
 for PPV are quantiles over those resamples, and can’t be relied on at
-this length.</p>
+this length. Nor would they be posterior intervals at any length, for
+the reasons given above under the temperature; they describe the
+chain.</p>
 <p>The other plotting functions work on the output of <span class="function">misread.qc.DG</span> just as they do on the output of
 <span class="function">misread.qc</span>. For example, here are the
 simulated counts of the first chain against the observed ones:</p>
