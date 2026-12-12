@@ -8,8 +8,8 @@ Description: Tools for estimating the proportion of barcodes correctly decoded
     runs based on multiplexed fluorescence in situ hybridization (FISH), such
     as multiplexed error-robust FISH. Bit-flip rates and bit-flip correlations
     are estimated from the observed counts of gene and blank barcodes, using
-    either an analytical conditional probability model fit by gradient descent
-    or a stochastic simulation of spot decoding with dichotomized Gaussians fit
+    either an analytical conditional probability model fit by quasi-Newton
+    optimization (L-BFGS) or a stochastic simulation of spot decoding with dichotomized Gaussians fit
     by Markov chain Monte Carlo simulated annealing. Quality control based on
     barcode misreads is described in Moffitt and Zhuang (2016)
     <doi:10.1016/bs.mie.2016.03.020>.

@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 11, 2026 (v1.2)</h4>
+            <h4 data-toc-skip class="date">December 12, 2026 (v1.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/release_notes.Rmd" class="external-link"><code>vignettes/articles/release_notes.Rmd</code></a></small>
       <div class="d-none name"><code>release_notes.Rmd</code></div>
@@ -149,6 +149,29 @@ the bits. The help of both fitting functions now describes the PPV
 intervals as what they are: the delta-method interval of <span class="function">misread.qc</span> is a heuristic whose coverage is
 known only from simulation, and the quantiles reported by <span class="function">misread.qc.DG</span> describe the chain and are not
 posterior intervals.</li>
+<li>Added 12 December 2026. <span class="function">sim.benchmark</span>:
+by default the stipulated truth is now drawn from the fitting prior
+itself (<span class="code_variable">fliprate_priors</span>), with or
+without <span class="code_variable">bit_org</span>, so that a benchmark
+with the default <span class="code_variable">stip_fliprate_priors</span>
+is matched. Before, an empty <span class="code_variable">stip_fliprate_priors</span> together with <span class="code_variable">bit_org</span> drew the truth’s flip rates from
+the package’s default prior and its correlations from a simpler
+structure (pairs sharing an imaging round: random; pairs sharing only a
+color channel: all <span class="math inline">0.05</span>; all others:
+zero). That structured truth is still available, with <span class="code_variable">stip_fliprate_priors = list(use_latent_structure =
+TRUE)</span>.</li>
+<li>Added 12 December 2026. With scaled true counts (<span class="code_variable">fitted_true_counts = FALSE</span>), the factor for
+spots lost in decoding summed the expected counts into an integer,
+truncating each barcode’s term; they are now summed exactly. Fits with
+fitted true counts, the default, are unaffected.</li>
+<li>Wording corrected in the help and tutorials: <span class="function">misread.qc</span> is fit by L-BFGS, a quasi-Newton
+method (it was called gradient descent); which bit of a pair selects its
+correlation (the later one, in the order of the codebook’s columns); how
+CR relates to the confidence ratio of Moffitt and Zhuang (the same at
+single-bit correction, and offered by them as a qualitative measure);
+that four elements of <span class="code_variable">fliprate_priors</span>
+act only on the stipulated truth of <span class="function">sim.benchmark</span>; and how the demonstration runs
+were decoded.</li>
 </ul>
 </div>
 <div class="section level2">

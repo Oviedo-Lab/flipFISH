@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 11, 2026 (v1.2)</h4>
+            <h4 data-toc-skip class="date">December 12, 2026 (v1.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_basic.Rmd" class="external-link"><code>vignettes/articles/tutorial_basic.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_basic.Rmd</code></div>
@@ -189,11 +189,19 @@ developers of MERFISH: <span class="math display">\begin{equation*}
     }
 \end{equation*}</span> That is, CR tells us the proportion of spots
 decoded as <span class="math inline">b</span> which needed no
-correction. Unlike PPV, CR can be computed directly from the output of a
-MERFISH run (if the preprocessing software reports uncorrected counts),
-but it is PPV that says whether a barcode’s count can be trusted. The
-rest of this tutorial gives a basic overview of using flipFISH to
-calculate PPV.</p>
+correction. With single-bit correction (<span class="math inline">\mathrm{maxHam}=1</span>, as in this tutorial) this
+is the confidence ratio of <a href="https://doi.org/10.1016/bs.mie.2016.03.020" class="external-link">Moffitt and Zhuang
+(2016)</a>, the count of exact matches over the count of exact and
+single-bit-corrected matches; with a larger <span class="math inline">\mathrm{maxHam}</span> the corrected count includes
+corrections at any distance up to it. Moffitt and Zhuang offer CR as a
+qualitative measure (a CR of <span class="math inline">0.3</span> does
+not mean that <span class="math inline">30\%</span> of the counts are
+correct), and a cutoff on it, set by the highest CR among the blanks, as
+a rule of thumb. Unlike PPV, CR can be computed directly from the output
+of a MERFISH run (if the preprocessing software reports uncorrected
+counts), but it is PPV that says whether a barcode’s count can be
+trusted. The rest of this tutorial gives a basic overview of using
+flipFISH to calculate PPV.</p>
 <h2>
 What flipFISH needs
 </h2>
@@ -450,8 +458,11 @@ just as near. A spot read as something within <span class="code_variable">maxHam
 to two or more barcodes, is thrown out as undecodable.</p>
 <p>The answer depends on the software used to decode the run, and on how
 it was configured, so it’s worth checking for your own data. The runs
-used here were decoded with <a href="https://github.com/emanuega/MERlin" class="external-link">MERlin</a> at its default
-settings. MERlin doesn’t count bit flips. It uses the pixel-based
+used here were decoded with <a href="https://github.com/emanuega/MERlin" class="external-link">MERlin</a>, in the version
+packaged with Vizgen’s MERSCOPE instrument. The run’s recorded settings
+set no distance threshold, so the default applied; the defaults of
+Vizgen’s version are not public, and those given below are open-source
+MERlin’s. MERlin doesn’t count bit flips. It uses the pixel-based
 decoding of <a href="https://doi.org/10.1073/pnas.1612826113" class="external-link">Moffitt et
 al. (2016)</a>: the intensities of each pixel across the bits are scaled
 to unit length, as is each barcode, and the pixel is assigned to the
@@ -521,7 +532,9 @@ counts observed, where “best” means least mean squared log error (msle).
 There are a lot of these parameters for the large codebook used in this
 demo: a <span class="math inline">1\rightarrow 0</span> and a <span class="math inline">0\rightarrow 1</span> flip rate for each of the
 <span class="math inline">28</span> bits, plus two correlations (one for
-when the first bit of the pair is truly <span class="math inline">1</span>, one for when it’s truly <span class="math inline">0</span>) for each of the <span class="math inline">378</span> pairs of bits, plus the number of empty
+when the later bit of the pair, in the order of the codebook’s columns,
+is truly <span class="math inline">1</span>, one for when it’s truly
+<span class="math inline">0</span>) for each of the <span class="math inline">378</span> pairs of bits, plus the number of empty
 sites, for <span class="math inline">813</span> in all.</p>
 <div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://oviedolab.org/flipFISH/">flipFISH</a></span><span class="op">)</span></span>
@@ -572,7 +585,7 @@ sites, for <span class="math inline">813</span> in all.</p>
 <span><span class="co">## Building summary tables</span></span></code></pre>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (minutes):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_fit</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 3.8</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 5.2</span></span></code></pre>
 <p>The printed report shows what <span class="function">misread.qc</span> did. It checked the codebook, built a
 table of every possible read which the decoder would correct to some
 barcode, and then ran the optimizer, reporting the msle every tenth time

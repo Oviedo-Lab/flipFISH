@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 11, 2026 (v1.2)</h4>
+            <h4 data-toc-skip class="date">December 12, 2026 (v1.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_benchmarks.Rmd" class="external-link"><code>vignettes/articles/tutorial_benchmarks.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_benchmarks.Rmd</code></div>
@@ -305,10 +305,10 @@ hits, counted in the simulation.</p>
 <span><span class="va">genes</span> <span class="op">&lt;-</span> <span class="va">genes</span><span class="op">[</span><span class="va">genes</span><span class="op">$</span><span class="va">count</span> <span class="op">&gt;</span> <span class="fl">0</span>, <span class="op">]</span>                            <span class="co"># a gene with no spots has no PPV</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">genes</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">genes</span><span class="op">$</span><span class="va">x_blank</span><span class="op">)</span>, <span class="op">]</span>, <span class="fl">4</span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">3</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">##  draw    gene  group count x_blank PPV_true PPV_est kept_count_strict kept_count_loose</span></span>
-<span><span class="co">##     4  Dlgap2 absent    57  0.0949        0  0.1863             FALSE            FALSE</span></span>
-<span><span class="co">##     3  Dlgap2 absent   104  0.1728        0  0.0000             FALSE            FALSE</span></span>
-<span><span class="co">##     5  Dlgap2 absent   105  0.1749        0  0.0753             FALSE            FALSE</span></span>
-<span><span class="co">##     4 Gprasp2 absent   108  0.1797        0  0.0687             FALSE            FALSE</span></span></code></pre>
+<span><span class="co">##     4  Dlgap2 absent    52  0.0866        0  0.0812             FALSE            FALSE</span></span>
+<span><span class="co">##     3  Dlgap2 absent    96  0.1594        0  0.0000             FALSE            FALSE</span></span>
+<span><span class="co">##     5  Dlgap2 absent   100  0.1660        0  0.0000             FALSE            FALSE</span></span>
+<span><span class="co">##     5 Gprasp2 absent   116  0.1926        0  0.0000             FALSE            FALSE</span></span></code></pre>
 <h3>
 Is the simulation behaving?
 </h3>
@@ -348,43 +348,43 @@ Is the simulation behaving?
 <tbody>
 <tr class="odd">
 <td align="right">1</td>
-<td align="right">2,821,158</td>
-<td align="right">58,991</td>
+<td align="right">2,842,895</td>
+<td align="right">59,084</td>
 <td align="right">59,121</td>
 <td align="right">0.75</td>
-<td align="right">3,013,876</td>
+<td align="right">3,129,061</td>
 </tr>
 <tr class="even">
 <td align="right">2</td>
-<td align="right">3,230,788</td>
-<td align="right">59,162</td>
+<td align="right">3,254,411</td>
+<td align="right">59,174</td>
 <td align="right">59,121</td>
 <td align="right">0.68</td>
-<td align="right">2,751,671</td>
+<td align="right">2,846,126</td>
 </tr>
 <tr class="odd">
 <td align="right">3</td>
-<td align="right">3,819,922</td>
-<td align="right">58,977</td>
+<td align="right">3,848,645</td>
+<td align="right">59,021</td>
 <td align="right">59,121</td>
 <td align="right">0.60</td>
-<td align="right">2,424,601</td>
+<td align="right">2,523,370</td>
 </tr>
 <tr class="even">
 <td align="right">4</td>
-<td align="right">3,355,753</td>
-<td align="right">58,892</td>
+<td align="right">3,382,754</td>
+<td align="right">58,838</td>
 <td align="right">59,121</td>
 <td align="right">0.67</td>
-<td align="right">2,698,755</td>
+<td align="right">2,811,658</td>
 </tr>
 <tr class="odd">
 <td align="right">5</td>
-<td align="right">3,404,752</td>
-<td align="right">58,818</td>
+<td align="right">3,430,161</td>
+<td align="right">59,038</td>
 <td align="right">59,121</td>
-<td align="right">0.65</td>
-<td align="right">2,648,870</td>
+<td align="right">0.66</td>
+<td align="right">2,752,436</td>
 </tr>
 </tbody>
 </table>
@@ -450,15 +450,15 @@ Flip rates
 <td align="left">1&gt;0</td>
 <td align="right">0.10</td>
 <td align="right">0.097</td>
-<td align="right">0.483</td>
-<td align="right">0.761</td>
+<td align="right">0.454</td>
+<td align="right">0.797</td>
 </tr>
 <tr class="even">
 <td align="left">0&gt;1</td>
 <td align="right">0.05</td>
-<td align="right">0.043</td>
-<td align="right">0.981</td>
-<td align="right">0.993</td>
+<td align="right">0.044</td>
+<td align="right">0.985</td>
+<td align="right">0.994</td>
 </tr>
 </tbody>
 </table>
@@ -491,9 +491,9 @@ Correlations
 <span>  <span class="st">"\nStandard deviation of the estimated correlations: "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/sd.html" class="external-link">sd</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowMeans</a></span><span class="op">(</span><span class="va">fr_est</span><span class="op">[</span><span class="va">iscorr</span>, <span class="op">]</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
 <span>  <span class="st">"\nCorrelation between the two:                      "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">corr_df</span><span class="op">$</span><span class="va">stipulated</span>, <span class="va">corr_df</span><span class="op">$</span><span class="va">estimated</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Standard deviation of the stipulated correlations: 0.045 </span></span>
-<span><span class="co">## Standard deviation of the estimated correlations:  0.003 </span></span>
-<span><span class="co">## Correlation between the two:                       0.33</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Standard deviation of the stipulated correlations: 0.071 </span></span>
+<span><span class="co">## Standard deviation of the estimated correlations:  0.002 </span></span>
+<span><span class="co">## Correlation between the two:                       0.31</span></span></code></pre>
 <p>The correlations are not recovered. The estimates stay close to zero,
 where the prior holds them, with a spread a small fraction of the
 truth’s, and bear only a weak relation to the stipulated values. There
@@ -542,48 +542,48 @@ Empty sites and background
 <tbody>
 <tr class="odd">
 <td align="right">1</td>
-<td align="right">3,013,876</td>
-<td align="right">4,127,798</td>
-<td align="right">358,055</td>
-<td align="right">367,379</td>
-<td align="right">1.37</td>
-<td align="right">1.03</td>
+<td align="right">3,129,061</td>
+<td align="right">4,110,719</td>
+<td align="right">364,699</td>
+<td align="right">369,347</td>
+<td align="right">1.31</td>
+<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="right">2</td>
-<td align="right">2,751,671</td>
-<td align="right">3,776,618</td>
-<td align="right">326,934</td>
-<td align="right">343,966</td>
-<td align="right">1.37</td>
+<td align="right">2,846,126</td>
+<td align="right">3,830,709</td>
+<td align="right">331,480</td>
+<td align="right">347,640</td>
+<td align="right">1.35</td>
 <td align="right">1.05</td>
 </tr>
 <tr class="odd">
 <td align="right">3</td>
-<td align="right">2,424,601</td>
-<td align="right">3,287,895</td>
-<td align="right">287,879</td>
-<td align="right">306,718</td>
-<td align="right">1.36</td>
-<td align="right">1.07</td>
+<td align="right">2,523,370</td>
+<td align="right">3,269,290</td>
+<td align="right">293,861</td>
+<td align="right">306,849</td>
+<td align="right">1.30</td>
+<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="right">4</td>
-<td align="right">2,698,755</td>
-<td align="right">3,836,861</td>
-<td align="right">320,547</td>
-<td align="right">339,974</td>
-<td align="right">1.42</td>
-<td align="right">1.06</td>
+<td align="right">2,811,658</td>
+<td align="right">3,826,745</td>
+<td align="right">327,515</td>
+<td align="right">340,559</td>
+<td align="right">1.36</td>
+<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="right">5</td>
-<td align="right">2,648,870</td>
-<td align="right">3,638,234</td>
-<td align="right">314,614</td>
-<td align="right">326,354</td>
-<td align="right">1.37</td>
-<td align="right">1.04</td>
+<td align="right">2,752,436</td>
+<td align="right">3,612,580</td>
+<td align="right">320,673</td>
+<td align="right">328,344</td>
+<td align="right">1.31</td>
+<td align="right">1.02</td>
 </tr>
 </tbody>
 </table>
@@ -614,9 +614,9 @@ Recovering PPV
 <span>  <span class="st">"\nMean absolute error:                      "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">genes</span><span class="op">$</span><span class="va">PPV_est</span> <span class="op">-</span> <span class="va">genes</span><span class="op">$</span><span class="va">PPV_true</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
 <span>  <span class="st">"\nMean error (estimated minus true):        "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">genes</span><span class="op">$</span><span class="va">PPV_est</span> <span class="op">-</span> <span class="va">genes</span><span class="op">$</span><span class="va">PPV_true</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Rank correlation, estimated with true PPV: 0.98 </span></span>
-<span><span class="co">## Mean absolute error:                       0.034 </span></span>
-<span><span class="co">## Mean error (estimated minus true):         0.01</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Rank correlation, estimated with true PPV: 0.977 </span></span>
+<span><span class="co">## Mean absolute error:                       0.038 </span></span>
+<span><span class="co">## Mean error (estimated minus true):         0.011</span></span></code></pre>
 <p>The absent genes are the red points stacked at a true PPV of zero.
 Every spot decoded as one of them is false.</p>
 <p>Over all genes the estimates track the truth closely. But “all genes”
@@ -664,31 +664,31 @@ standard deviations.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Truly good (true PPV at least 0.8)</td>
-<td align="right">231</td>
+<td align="right">227</td>
+<td align="right">206</td>
+<td align="right">197</td>
 <td align="right">208</td>
-<td align="right">194</td>
-<td align="right">210</td>
 </tr>
 <tr class="even">
 <td align="left">In between</td>
-<td align="right">565</td>
-<td align="right">14</td>
-<td align="right">278</td>
+<td align="right">555</td>
+<td align="right">13</td>
+<td align="right">301</td>
 <td align="right">345</td>
 </tr>
 <tr class="odd">
 <td align="left">Truly bad (true PPV below 0.5)</td>
-<td align="right">1801</td>
+<td align="right">1809</td>
 <td align="right">0</td>
-<td align="right">133</td>
-<td align="right">255</td>
+<td align="right">189</td>
+<td align="right">282</td>
 </tr>
 </tbody>
 </table>
-<p>Of the 231 truly good low-count genes, the PPV cutoff keeps 208. Of
-the 1801 truly bad ones, it keeps 0. The stricter count cutoff keeps 194
-and 133, and the looser one 210 and 255. Of the 575 absent genes with
-any spots, 575 are given an estimate below one half, and 249 an estimate
+<p>Of the 227 truly good low-count genes, the PPV cutoff keeps 206. Of
+the 1809 truly bad ones, it keeps 0. The stricter count cutoff keeps 197
+and 189, and the looser one 208 and 282. Of the 575 absent genes with
+any spots, 575 are given an estimate below one half, and 278 an estimate
 of exactly zero.</p>
 <h3>
 Genes matched for count
@@ -736,7 +736,7 @@ scores <span class="math inline">0.5</span>, and a perfect rule scores
 <span>  <span class="st">"Count above mean blank plus two sd"</span>              <span class="op">=</span> <span class="fu">balanced</span><span class="op">(</span><span class="va">paired</span><span class="op">$</span><span class="va">kept_count_loose</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Matched pairs, five runs pooled:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">is_good</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Matched pairs, five runs pooled: 130</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Matched pairs, five runs pooled: 122</span></span></code></pre>
 <div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>rule <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">score_table</span><span class="op">)</span>, <span class="va">score_table</span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">2</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>  <span class="st">"Rule"</span>, <span class="st">"Sensitivity (higher is better)"</span>, <span class="st">"Specificity (higher is better)"</span>, <span class="st">"Balanced accuracy (higher is better)"</span></span>
@@ -757,29 +757,29 @@ scores <span class="math inline">0.5</span>, and a perfect rule scores
 <tbody>
 <tr class="odd">
 <td align="left">Estimated PPV at least 0.8</td>
-<td align="right">0.87</td>
+<td align="right">0.85</td>
 <td align="right">1.00</td>
 <td align="right">0.93</td>
 </tr>
 <tr class="even">
 <td align="left">Count above the most numerous blank</td>
-<td align="right">0.72</td>
-<td align="right">0.35</td>
-<td align="right">0.53</td>
+<td align="right">0.75</td>
+<td align="right">0.28</td>
+<td align="right">0.52</td>
 </tr>
 <tr class="odd">
 <td align="left">Count above mean blank plus two sd</td>
 <td align="right">0.84</td>
-<td align="right">0.23</td>
-<td align="right">0.53</td>
+<td align="right">0.20</td>
+<td align="right">0.52</td>
 </tr>
 </tbody>
 </table>
-<p>On genes matched for count, the two count cutoffs score 0.53 and
-0.53, i.e., they guess, as any rule based on count must. The PPV cutoff
-scores 0.93 (run by run: 0.96, 0.91, 0.89, 0.96, 0.95). Its errors are
-nearly all on one side. It keeps 0 of the 130 truly bad genes, and
-misses 17 of the 130 truly good ones, whose true PPV has a median of
+<p>On genes matched for count, the two count cutoffs score 0.52 and
+0.52, i.e., they guess, as any rule based on count must. The PPV cutoff
+scores 0.93 (run by run: 0.97, 0.9, 0.91, 0.92, 0.92). Its errors are
+nearly all on one side. It keeps 0 of the 122 truly bad genes, and
+misses 18 of the 122 truly good ones, whose true PPV has a median of
 0.81, not far above the cutoff.</p>
 <p>This is the result the method needs: when the data arise as the model
 assumes, estimated PPV separates low-count genes which count cannot. The
@@ -813,11 +813,11 @@ How far off are the estimates?
 <td align="left">Truly good (true PPV at least 0.8)</td>
 <td align="right">0.86</td>
 <td align="right">0.85</td>
-<td align="right">0.01</td>
+<td align="right">0.02</td>
 </tr>
 <tr class="even">
 <td align="left">In between</td>
-<td align="right">0.65</td>
+<td align="right">0.66</td>
 <td align="right">0.65</td>
 <td align="right">0.04</td>
 </tr>
@@ -830,7 +830,7 @@ How far off are the estimates?
 </tbody>
 </table>
 <p>The genes in between, with a true PPV from <span class="math inline">0.5</span> up to <span class="math inline">0.8</span>, were left out of the comparison above.
-Of the 565 of them, the PPV cutoff keeps 14. A cutoff of <span class="math inline">0.8</span> on an estimate with an error of this size
+Of the 555 of them, the PPV cutoff keeps 13. A cutoff of <span class="math inline">0.8</span> on an estimate with an error of this size
 will put some genes near the line on the wrong side of it. If the cost
 of keeping a gene with a true PPV of <span class="math inline">0.7</span> is high, a stricter cutoff on the
 estimate is the remedy.</p>
@@ -863,10 +863,10 @@ not used.)</p>
 <span>  <span class="st">"\nMedian width of the interval:                              all"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">g1</span><span class="op">$</span><span class="va">width</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>, <span class="st">"  low-count"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">g1</span><span class="op">$</span><span class="va">width</span><span class="op">[</span><span class="va">g1</span><span class="op">$</span><span class="va">x_blank</span> <span class="op">&lt;=</span> <span class="fl">5</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## Same estimates as sim.benchmark's own fit: TRUE </span></span>
-<span><span class="co">## Share of genes whose 95% interval contains the true PPV:  all 0.988   low-count 0.983 </span></span>
-<span><span class="co">## Median width of the interval:                              all 1   low-count 1</span></span></code></pre>
+<span><span class="co">## Share of genes whose 95% interval contains the true PPV:  all 0.985   low-count 0.979 </span></span>
+<span><span class="co">## Median width of the interval:                              all 0.84   low-count 1</span></span></code></pre>
 <p>A 95% interval should contain the truth about 95% of the time. Here
-it does so for 99% of genes, and for 98% of the low-count ones. That is
+it does so for 98% of genes, and for 98% of the low-count ones. That is
 not the success it sounds like: the median width of the interval among
 the low-count genes is 1, where the whole range of PPV is one. An
 interval which spans most of what’s possible will contain the truth, and
@@ -931,29 +931,29 @@ fits:</p>
 <tbody>
 <tr class="odd">
 <td align="left">Recommended weights</td>
-<td align="right">0.0121</td>
+<td align="right">0.0125</td>
 <td align="right">0.003</td>
-<td align="right">0.05</td>
+<td align="right">0.03</td>
 <td align="right">0.000</td>
-<td align="right">0.063</td>
+<td align="right">0.068</td>
 <td align="right">43</td>
 <td align="right">0</td>
 </tr>
 <tr class="even">
 <td align="left">No penalties, blanks not up-weighted</td>
 <td align="right">0.0000</td>
-<td align="right">0.071</td>
-<td align="right">0.49</td>
-<td align="right">0.053</td>
-<td align="right">0.078</td>
-<td align="right">44</td>
+<td align="right">0.075</td>
+<td align="right">0.48</td>
+<td align="right">0.058</td>
+<td align="right">0.087</td>
+<td align="right">42</td>
 <td align="right">0</td>
 </tr>
 </tbody>
 </table>
 <div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Truly good low-count genes in this run:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">g1</span><span class="op">$</span><span class="va">x_blank</span> <span class="op">&lt;=</span> <span class="fl">5</span> <span class="op">&amp;</span> <span class="va">g1</span><span class="op">$</span><span class="va">PPV_true</span> <span class="op">&gt;=</span> <span class="fl">0.8</span><span class="op">)</span>, <span class="st">"  truly bad:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">g1</span><span class="op">$</span><span class="va">x_blank</span> <span class="op">&lt;=</span> <span class="fl">5</span> <span class="op">&amp;</span> <span class="va">g1</span><span class="op">$</span><span class="va">PPV_true</span> <span class="op">&lt;</span> <span class="fl">0.5</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Truly good low-count genes in this run: 46   truly bad: 372</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Truly good low-count genes in this run: 45   truly bad: 379</span></span></code></pre>
 <p>Without penalties the fit reaches a lower msle, which is no virtue:
 there are enough free correlations to reproduce the blank counts
 whatever the truth. In this run the cost was modest. The unpenalized
@@ -1038,8 +1038,8 @@ seeded, so the simulated counts are identical.)</p>
 </tr>
 <tr class="odd">
 <td align="left">Truly good genes kept</td>
-<td align="right">208</td>
-<td align="right">215</td>
+<td align="right">206</td>
+<td align="right">212</td>
 </tr>
 <tr class="even">
 <td align="left">Truly bad genes kept</td>
@@ -1049,7 +1049,7 @@ seeded, so the simulated counts are identical.)</p>
 <tr class="odd">
 <td align="left">Absent genes: mean estimated PPV</td>
 <td align="right">0.04</td>
-<td align="right">0.22</td>
+<td align="right">0.21</td>
 </tr>
 <tr class="even">
 <td align="left">Absent genes: share with an estimate below 0.5</td>
@@ -1058,8 +1058,8 @@ seeded, so the simulated counts are identical.)</p>
 </tr>
 <tr class="odd">
 <td align="left">Absent genes: estimates of exactly zero</td>
-<td align="right">249</td>
-<td align="right">5</td>
+<td align="right">278</td>
+<td align="right">6</td>
 </tr>
 </tbody>
 </table>
@@ -1070,11 +1070,11 @@ seeded, so the simulated counts are identical.)</p>
 <span>  <span class="st">"\nMean 0&gt;1 flip rate:  stipulated"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_stip</span><span class="op">[</span><span class="va">is01</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" fitted true counts"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_est</span><span class="op">[</span><span class="va">is01</span>, <span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">" scaled true counts"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">fr_scaled</span><span class="op">[</span><span class="va">is01</span>, <span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## Mean 1&gt;0 flip rate:  stipulated 0.1  fitted true counts 0.097  scaled true counts 0.079 </span></span>
-<span><span class="co">## Mean 0&gt;1 flip rate:  stipulated 0.05  fitted true counts 0.043  scaled true counts 0.055</span></span></code></pre>
+<span><span class="co">## Mean 0&gt;1 flip rate:  stipulated 0.05  fitted true counts 0.044  scaled true counts 0.055</span></span></code></pre>
 <p>The two kept nearly the same low-count genes at a cutoff of <span class="math inline">0.8</span>. Where they differ is in the values. For
 the low-count genes, the estimates made with scaled true counts are
 higher (a mean error of +0.12, against +0.01 with fitted true counts),
-and the absent genes show why: they average 0.22 with scaled true counts
+and the absent genes show why: they average 0.21 with scaled true counts
 and 0.04 with fitted. A scaled true count is the observed count, less
 expected background, times a constant. For a gene with no transcripts at
 all, whatever is left after subtracting background is treated as

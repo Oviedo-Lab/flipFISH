@@ -145,7 +145,8 @@ struct FlipRatePriors {
      *    latent_bit_round and latent_bit_channel: Two-level latent-factor structured-truth generative mode, used only 
      *      by draw_random_fr() -- NOT used by the fitting penalty above (that's sdcorr or sdcorr_pairs). Active 
      *      when use_latent_structure is true. latent_bit_round and latent_bit_channel are both length N_bits each, 
-     *      arbitrary integer group codes; see R's build_structured_corrs()). Lets sim.benchmark() simulate a "true" 
+     *      arbitrary integer group codes; set by R's build_corr_priors() from bit_org, and switched on only by
+     *      sim.benchmark() for its stipulated priors). Lets sim.benchmark() simulate a "true" 
      *      correlation structure organized by, e.g., imaging round and color channel, instead of i.i.d. draws across 
      *      all pairs.
      */
@@ -2086,11 +2087,12 @@ double estimate_misread_loss(
       STdata.n_forks, 
       max_flips
     );
-    int total_spots_ecc = 0;
+    // Summed as doubles: an int accumulator truncated each barcode's expected count (audit L16, fixed 12 December 2026)
+    double total_spots_ecc = 0.0;
     for (int i = 0; i < N_barcodes; ++i) {
       total_spots_ecc += std::get<1>(expected_counts)[i];
     }
-    return static_cast<double>(total_spots_gt) / static_cast<double>(total_spots_ecc);
+    return static_cast<double>(total_spots_gt) / total_spots_ecc;
   }
 
 // Estimate the misread-loss scaler and apply it to bc_counts_true (zeroing blanks), in place.
@@ -2749,10 +2751,12 @@ List mQC(
      * bit-flip correlation block to be exactly that (SVD condition number in the billions even at the
      * true parameters) -- M is correspondingly near-singular in those same directions, so its
      * pseudo-inverse is truncated (eigenvalues > 1e-3 * largest kept, matching that same vignette's
-     * convention), not inverted outright. The honest consequence is a wide CI in directions the data
-     * can't see, rather than a falsely tight one (see the Wald-vs-MCMCSA comparison in
-     * old_vs_new_ppv_comparison/, which found exactly this failure mode in the naive single-proportion
-     * Wald interval this replaces).
+     * convention), not inverted outright. Truncated directions contribute nothing to the variance: the
+     * interval does not widen in directions the data can't see, it ignores them, so it understates the
+     * uncertainty coming from those directions (the prior's spread there is not added back). The
+     * interval is a heuristic whose coverage is known only from simulation (see the help of misread.qc()
+     * and the accompanying paper). It replaces a naive single-proportion Wald interval, which the
+     * Wald-vs-MCMCSA comparison in old_vs_new_ppv_comparison/ found to be falsely tight.
      */
     Vdbl ppv_lower(N_barcodes, NA_REAL), ppv_upper(N_barcodes, NA_REAL);
     {

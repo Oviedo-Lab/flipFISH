@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 11, 2026 (v1.2)</h4>
+            <h4 data-toc-skip class="date">December 12, 2026 (v1.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_methods.Rmd" class="external-link"><code>vignettes/articles/tutorial_methods.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_methods.Rmd</code></div>
@@ -114,8 +114,9 @@ trial and error, with a Markov chain Monte Carlo search.</li>
 expected counts. It writes the probability of each possible pattern of
 bit flips as a product of conditional probabilities, sums those
 probabilities over every way a spot of one barcode could end up decoded
-as another, and finds flip rates and correlations by gradient descent on
-the result.</li>
+as another, and finds flip rates and correlations by minimizing the
+resulting objective with L-BFGS, a gradient-based quasi-Newton
+optimizer.</li>
 </ul>
 <p>This tutorial reviews the math behind each method, shows the pieces
 at work in code, checks numerically where the two agree and where they
@@ -381,7 +382,8 @@ PPV values seen over them.</p>
 <p>The temperature is what makes or breaks a walk like this, and it’s
 worth seeing why. A walk held at temperature <span class="math inline">T</span> doesn’t sit at the minimum of its score. It
 sits above it, by about <span class="math inline">T/2</span> for every
-direction in which the score curves. With <span class="math inline">812</span> parameters, a temperature of even <span class="math inline">0.006</span> (about the size of the simulation noise
+direction in which the score curves. With <span class="math inline">812</span> flip rates and correlations (not counting
+the number of empty sites), a temperature of even <span class="math inline">0.006</span> (about the size of the simulation noise
 in the score for these data) leaves the walk more than one unit above
 the minimum, when a good fit has a score near <span class="math inline">0.05</span>. The prior penalty makes the same point
 exactly: a parameter about which the data say nothing gets spread by the
@@ -1005,7 +1007,7 @@ demo</a>, timing the fit:</p>
 <span>  <span class="st">"\nFinal msle:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">msle</span>, <span class="fl">4</span><span class="op">)</span>,</span>
 <span>  <span class="st">"\nFitted number of empty sites:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 186 </span></span>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 110 </span></span>
 <span><span class="co">## Final msle: 0.0636 </span></span>
 <span><span class="co">## Fitted number of empty sites: 1,784,099</span></span></code></pre>
 <p>True counts can be scaled instead of fitted (see <a href="#true-counts">above</a>), and we also fit the CP method that way,
@@ -1022,7 +1024,7 @@ for reference:</p>
 <span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (seconds):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_CP_scaled</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="st">"\nFinal msle:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP_scaled</span><span class="op">$</span><span class="va">msle</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 180 </span></span>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 110 </span></span>
 <span><span class="co">## Final msle: 0.0942</span></span></code></pre>
 <p>The two msle values are not comparable. With fitted true counts the
 genes are matched exactly, so what remains is the error on the blanks
@@ -1578,14 +1580,14 @@ workstation.</p>
 counts</td>
 <td align="left">L-BFGS, up to 500 evaluations</td>
 <td align="left">this one</td>
-<td align="left">3.1 minutes</td>
+<td align="left">1.8 minutes</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc (conditional probabilities), scaled true
 counts</td>
 <td align="left">L-BFGS, up to 500 evaluations</td>
 <td align="left">this one</td>
-<td align="left">3 minutes</td>
+<td align="left">1.8 minutes</td>
 </tr>
 <tr class="odd">
 <td align="left">misread.qc.DG (dichotomized Gaussians), one chain</td>
@@ -1643,23 +1645,23 @@ sites, scaled to <span class="math inline">300</span> cells.)</p>
 <tbody>
 <tr class="odd">
 <td align="right">1</td>
-<td align="right">9.47</td>
-<td align="right">0.29</td>
+<td align="right">8.03</td>
+<td align="right">0.23</td>
 </tr>
 <tr class="even">
 <td align="right">2</td>
-<td align="right">6.26</td>
-<td align="right">0.19</td>
+<td align="right">4.15</td>
+<td align="right">0.16</td>
 </tr>
 <tr class="odd">
 <td align="right">4</td>
-<td align="right">3.53</td>
-<td align="right">0.13</td>
+<td align="right">2.16</td>
+<td align="right">0.12</td>
 </tr>
 <tr class="even">
 <td align="right">8</td>
-<td align="right">1.80</td>
-<td align="right">0.13</td>
+<td align="right">1.12</td>
+<td align="right">0.11</td>
 </tr>
 </tbody>
 </table>
@@ -1729,19 +1731,19 @@ on how long the optimizer or the chain runs.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Load flipFISH and data only</td>
-<td align="right">162</td>
+<td align="right">157</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 1</td>
-<td align="right">329</td>
+<td align="right">261</td>
 </tr>
 <tr class="odd">
 <td align="left">misread.qc.DG, maxHam = 1, N_cells = 300</td>
-<td align="right">583</td>
+<td align="right">444</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 3</td>
-<td align="right">343</td>
+<td align="right">301</td>
 </tr>
 </tbody>
 </table>
@@ -1749,11 +1751,11 @@ on how long the optimizer or the chain runs.</p>
 the cost of an R session with the package and data loaded, each needs on
 the order of a hundred megabytes at <span class="code_variable">maxHam =
 1</span>. The CP method’s largest structure is the matrix of derivatives
-of every barcode’s expected count with respect to every parameter (<span class="math inline">819\times 813</span> numbers, a few copies of which
-are held at once). The DG method’s is the batch of Gaussian draws for
-the most numerous kind of site, which may be the empty ones. The last
-row shows the cost of a larger table of correctable reads, which grows
-quickly with <span class="code_variable">maxHam</span>, from about <span class="math inline">24{,}000</span> entries at <span class="code_variable">maxHam = 1</span> to about <span class="math inline">710{,}000</span> at <span class="code_variable">maxHam = 3</span>, the largest value this codebook
+of every barcode’s expected count with respect to every parameter (<span class="math inline">819\times 813</span> numbers, the <span class="math inline">813</span> parameters including the number of empty
+sites; a few copies of which are held at once). The DG method’s is the
+batch of Gaussian draws for the most numerous kind of site, which may be
+the empty ones. The last row shows the cost of a larger table of
+correctable reads, which grows quickly with <span class="code_variable">maxHam</span>, from about <span class="math inline">24{,}000</span> entries at <span class="code_variable">maxHam = 1</span> to about <span class="math inline">710{,}000</span> at <span class="code_variable">maxHam = 3</span>, the largest value this codebook
 allows. Forks are created by the operating system as copies of the
 parent process which share its memory until they write to it, so the
 table is not duplicated for each fork.</p>
