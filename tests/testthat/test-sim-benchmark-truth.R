@@ -32,13 +32,13 @@ corr_of <- function(fr) fr[2 * n_bits + seq_len(2 * n_corr)]
 truth_seed <- 24680L   # sim.benchmark()'s fixed seed for the stipulated truth (src/main.cpp, test_fr_recovery)
 
 test_that("by default the truth is drawn from the fitting prior, with bit_org (a matched benchmark)", {
-  fit_prior <- list(expected10 = 0.08, sd10 = 0.03)
+  fit_prior <- list(expected10 = 0.08, sd10 = 0.03, sd_other = 0.01)   # third tier free (default 0 from 1.3), to tell the draws apart
   bm        <- bench(fliprate_priors = fit_prior)
   expected  <- flipFISH:::mQC_draw_fr_at(cb_mat, build_corr_priors(bit_org, fit_prior), truth_seed)
   expect_equal(as.numeric(bm$fr_stip), as.numeric(expected))
   # not the structured draw: pairs sharing neither round nor channel are not all exactly zero, and pairs sharing
   # only a channel do not all share one value
-  sdp <- build_corr_priors(bit_org, list())$sdcorr_pairs
+  sdp <- build_corr_priors(bit_org, fit_prior)$sdcorr_pairs
   c1  <- corr_of(bm$fr_stip)[seq_len(n_corr)]
   expect_false(all(c1[sdp == 0.01] == 0))
   expect_gt(length(unique(c1[sdp == 0.1])), 1)

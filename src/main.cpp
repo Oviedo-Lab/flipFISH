@@ -149,8 +149,18 @@ struct FlipRatePriors {
      *      sim.benchmark() for its stipulated priors). Lets sim.benchmark() simulate a "true" 
      *      correlation structure organized by, e.g., imaging round and color channel, instead of i.i.d. draws across 
      *      all pairs.
+     *
+     *    Fixed correlations: a pair whose prior sd (its entry of sdcorr_pairs, or sdcorr when sdcorr_pairs is empty)
+     *      is zero has both of its correlations fixed at expectedcorr in misread.qc(): they are not drawn, not fitted,
+     *      not penalized, and add no variance to the interval. So sd_other = 0 in build_corr_priors() gives a model in
+     *      which only bits sharing an imaging round or a color channel correlate, and sdcorr = 0 (no bit_org) gives
+     *      independent flips. (Added 12 December 2026, audit H9.)
      */
   };
+
+// Prior sd of correlation pair i, and whether that pair is fixed at expectedcorr (sd of zero; see FlipRatePriors)
+inline double corr_prior_sd(const FlipRatePriors& p, int i) {return p.sdcorr_pairs.empty() ? p.sdcorr : p.sdcorr_pairs[i];}
+inline bool   corr_is_fixed(const FlipRatePriors& p, int i) {return corr_prior_sd(p, i) <= 0.0;}
 
 // Spatial transcriptomics data
 struct ST_data {
@@ -1329,9 +1339,14 @@ Vdbl draw_random_fr(
       }
       Vdbl corr1(corr_free);
       Vdbl corr0(corr_free);
+      bool any_fixed = false;
       for (int i = 0; i < corr_free; ++i) {
         double draw1, draw0;
-        if (has_pair_sd) {
+        if (corr_is_fixed(fr_prior, i)) {
+          // Fixed pair: nothing drawn; its entry of L is expectedcorr, and its final value is set below
+          any_fixed = true;
+          draw1 = draw0 = fr_prior.expectedcorr;
+        } else if (has_pair_sd) {
           boost::random::normal_distribution<double>::param_type p(fr_prior.expectedcorr, fr_prior.sdcorr_pairs[i]);
           draw1 = normCorr(rng, p);
           draw0 = normCorr(rng, p);
@@ -1348,6 +1363,12 @@ Vdbl draw_random_fr(
       for (size_t m = 0; m < pairs.first.size(); ++m) {
         corr1_final[m] = corr1_mat(pairs.first[m], pairs.second[m]);
         corr0_final[m] = corr0_mat(pairs.first[m], pairs.second[m]);
+      }
+      // Fixed pairs take expectedcorr exactly (the Cholesky step gives them a value through the other pairs)
+      if (any_fixed) {
+        for (int i = 0; i < corr_free; ++i) {
+          if (corr_is_fixed(fr_prior, i)) {corr1_final[i] = fr_prior.expectedcorr; corr0_final[i] = fr_prior.expectedcorr;}
+        }
       }
     }
     // ... fill into FR (both routes produce corr1_final/corr0_final already in lower_tri_index()'s
@@ -2224,6 +2245,7 @@ double fr_prior_penalty(
       }
       for (int i = 0; i < corr_free; ++i) {
         double sdcorr_i = has_pair_sd ? priors.sdcorr_pairs[i] : priors.sdcorr;
+        if (sdcorr_i <= 0.0) continue; // fixed at expectedcorr: no penalty (see FlipRatePriors)
         double z1 = (fr.corr1[i] - priors.expectedcorr) / sdcorr_i;
         penalty  += z1 * z1;
         if (do_grad) (*grad)[2*N_bits + i] += prior_weight * 2.0 * z1 / sdcorr_i / static_cast<double>(n_params);
@@ -2549,6 +2571,7 @@ namespace {
     nlopt_opt          opt;               // non-owning; for nlopt_force_stop() from inside the callback
     void*              user_data;         // forwarded to mQC_msle() unchanged
     std::exception_ptr pending_exception; // set if mQC_msle() throws; rethrown after nlopt_optimize() returns
+    const Vint*        fixed = nullptr;   // indices of parameters held fixed (bounds equal); their gradient is zeroed
   };
 
   double nlopt_msle_trampoline(unsigned n, const double* x, double* grad, void* data_) {
@@ -2558,6 +2581,7 @@ namespace {
       Vdbl grad_vec;                 // empty signals "gradient not needed" to mQC_msle(), as nlopt.hpp's own trampoline does
       if (grad) grad_vec.resize(n);
       double val = mQC_msle(x_vec, grad_vec, data->user_data);
+      if (grad && data->fixed) {for (int k : *(data->fixed)) grad_vec[k] = 0.0;}
       if (grad) std::copy(grad_vec.begin(), grad_vec.end(), grad);
       return val;
     } catch (...) {
@@ -2657,6 +2681,18 @@ List mQC(
       lb[n_fr]       = -x_bg_bound;
       ub[n_fr]       =  x_bg_bound;
     }
+    // Correlations with a prior sd of zero are fixed at expectedcorr (see FlipRatePriors): equal bounds, zero gradient
+    Vint fixed_params;
+    for (int i = 0; i < corr_free; ++i) {
+      if (corr_is_fixed(STdata.fr_priors, i)) {
+        fixed_params.push_back(2*N_bits + i);
+        fixed_params.push_back(2*N_bits + corr_free + i);
+      }
+    }
+    for (int k : fixed_params) {lb[k] = ub[k] = STdata.fr_priors.expectedcorr;}
+    if (!fixed_params.empty()) {
+      ff_out() << "Fixed correlations: " << fixed_params.size() << " of " << 2*corr_free << " held at " << STdata.fr_priors.expectedcorr << std::endl;
+    }
    
     // Initialize matrices to hold results
     NumericMatrix erchc_plus(N_barcodes, 7);
@@ -2697,7 +2733,7 @@ List mQC(
       nlopt_opt     opt_r = opt_guard.opt;
       nlopt_set_lower_bounds(opt_r, lb.data());
       nlopt_set_upper_bounds(opt_r, ub.data());
-      NloptObjectiveData obj_data{opt_r, &STdata, nullptr};
+      NloptObjectiveData obj_data{opt_r, &STdata, nullptr, &fixed_params};
       nlopt_set_min_objective(opt_r, nlopt_msle_trampoline, &obj_data);
       nlopt_set_ftol_rel(opt_r, ftol_rel);
       nlopt_set_xtol_rel(opt_r, xtol_rel);
@@ -2852,6 +2888,10 @@ List mQC(
         }
       }
      
+      // Fixed parameters are not estimated, so they carry no uncertainty: drop their columns
+      for (int k : fixed_params) {
+        for (int b = 0; b < N_barcodes; ++b) {grad_ecc_flat[b * n_params + k] = 0.0; grad_ehc_flat[b * n_params + k] = 0.0;}
+      }
       double weight_sum = std::accumulate(STdata.msle_weights.begin(), STdata.msle_weights.end(), 0.0);
       Eigen::MatrixXd M = Eigen::MatrixXd::Zero(n_params, n_params);
       for (int b = 0; b < N_barcodes; ++b) {
@@ -3833,16 +3873,24 @@ Vint dg_draw_true_counts(
 
     Vint true_counts(N_barcodes, 0); // blanks stay 0
     for (int idx : STdata.cb.genes) {
-      double observed_rate    = STdata.bc_rates[idx];
+      double raw_rate         = STdata.bc_rates[idx];
+      double observed_rate    = raw_rate;
       if (background) {observed_rate = std::max(0.0, observed_rate - static_cast<double>((*background)[idx]) / static_cast<double>(N_cells));}
       double gene_kernel_rate = observed_rate / expected_decoding_rate;
       if (kernel_override) {gene_kernel_rate = (*kernel_override)[idx];}
       if (kernel_used)     {(*kernel_used)[idx] = gene_kernel_rate;}
-      double gamma_variance   = STdata.bc_variance[idx];
+      // Variance of the cell's true rate: the observed count's variance across cells less its Poisson part (the
+      // observed mean), carried to the scale of the true rate by the square of the factor which carries the observed
+      // rate to the kernel rate. For an observed count which is a thinned gamma-Poisson count, X ~ Poisson(Lambda / s)
+      // with Lambda gamma-distributed, Var(X) = E[X] + Var(Lambda) / s^2, so Var(Lambda) = s^2 (Var(X) - E[X]).
+      // (Audit L10, fixed 12 December 2026: the observed variance was used as it stood, which overstated the
+      // over-dispersion by the Poisson part and left it on the scale of observed rather than true counts.)
+      double s_scale          = observed_rate > 0.0 ? gene_kernel_rate / observed_rate : 0.0;
+      double gamma_variance   = std::max(0.0, STdata.bc_variance[idx] - raw_rate) * s_scale * s_scale;
       // A gene with no observed spots has a rate of zero: no true spots are drawn for it (and the gamma
       // distribution below would be undefined)
       if (!(gene_kernel_rate > 0.0)) {continue;}
-      // A gene with no variance across cells has no over-dispersion to model: plain Poisson counts
+      // A gene whose variance across cells does not exceed its mean has no over-dispersion to model: plain Poisson counts
       bool   overdispersed = gamma_variance > 0.0;
       double shape = overdispersed ? gene_kernel_rate * gene_kernel_rate / gamma_variance : 0.0;
       double scale = overdispersed ? gamma_variance / gene_kernel_rate : 0.0;
@@ -4513,6 +4561,16 @@ List mQC_DG(
     if (!fr_priors.sdcorr_pairs.empty() && fr_priors.sdcorr > 0.0) {
       for (int k = 0; k < corr_free; ++k) {corr_step_scale[k] = fr_priors.sdcorr_pairs[k] / fr_priors.sdcorr;}
     }
+    // ... pairs whose prior sd is zero or less are held fixed at expectedcorr, as in mQC(): drawn there by
+    //     draw_random_fr(), never proposed a move, and left out of the prior penalty by fr_prior_penalty().
+    std::vector<bool> corr_fixed(corr_free, false);
+    int n_corr_fixed = 0;
+    for (int k = 0; k < corr_free; ++k) {
+      if (corr_is_fixed(fr_priors, k)) {corr_fixed[k] = true; corr_step_scale[k] = 0.0; ++n_corr_fixed;}
+    }
+    if (n_corr_fixed > 0) {
+      ff_out() << "Fixed correlations: " << n_corr_fixed << " of " << corr_free << " bit pairs held at " << fr_priors.expectedcorr << " (prior sd zero)" << std::endl;
+    }
     
     // Draw initial flip rates and bit-flip correlations from priors
     Vdbl      FR_current = draw_random_fr(STdata, fr_priors, fresh_seed());
@@ -4654,6 +4712,9 @@ List mQC_DG(
       Vint retained_corrs = dg_sample_without_replacement(corr_free, n_retained_corrs[step], rng);
       for (int i : retained_bits) {rate10_next[i] = fr_current.rate10[i]; rate01_next[i] = fr_current.rate01[i];}
       for (int k : retained_corrs) {corr1_next[k] = fr_current.corr1[k]; corr0_next[k] = fr_current.corr0[k];}
+      for (int k = 0; k < corr_free; ++k) {
+        if (corr_fixed[k]) {corr1_next[k] = fr_priors.expectedcorr; corr0_next[k] = fr_priors.expectedcorr;}
+      }
      
       // Check walk stage
       bool in_burnin = step > FR_search && step <= resample_window_start;
@@ -4776,6 +4837,9 @@ List mQC_DG(
             // Burn-in starts where the search ended, with every correlation back at zero
             std::fill(fr_current.corr1.begin(), fr_current.corr1.end(), 0.0);
             std::fill(fr_current.corr0.begin(), fr_current.corr0.end(), 0.0);
+            for (int k = 0; k < corr_free; ++k) {   // fixed pairs stay at expectedcorr
+              if (corr_fixed[k]) {fr_current.corr1[k] = fr_priors.expectedcorr; fr_current.corr0[k] = fr_priors.expectedcorr;}
+            }
           } else {
             Vdbl FR_reset = draw_random_fr(STdata, fr_priors, fresh_seed());
             fr_current = pack_fr(FR_reset, N_bits);

@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,7 +79,7 @@
 </h1></div>
 <p>Michael Barkasi, principal developer and final author</p>
 <p>Claude, initial prose drafting, software cleanup and testing</p>
-<p>December 11, 2026 (v1.2)</p>
+<p>December 12, 2026 (v1.3)</p>
 <div class="section level2">
 <h2 id="introduction">Introduction<a class="anchor" aria-label="anchor" href="#introduction"></a>
 </h2>
@@ -103,7 +103,7 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 <li>
 <span class="function">misread.qc</span> uses an analytical conditional probability model, which computes the expected read, corrected, and hit count of every barcode as an explicit function of the flip rates and correlations, fit by L-BFGS, a gradient-based quasi-Newton optimizer. This is the faster method and the one recommended for routine use. By default it solves for the true abundance of each gene as part of the fit (<em>fitted</em> true counts), so that a gene whose count can be explained by misreads and background alone is given a true abundance, and a PPV, of zero. It can instead take true abundances to be proportional to observed counts (<em>scaled</em> true counts, <span class="code_variable">fitted_true_counts = FALSE</span>), the option with which the package began.</li>
 <li>
-<span class="function">misread.qc.DG</span> uses a stochastic simulation of spot decoding, in which the luminance of each bit of each spot is drawn from a correlated Gaussian distribution and thresholded (“dichotomized”) into a 1 or a 0, fit by Markov chain Monte Carlo simulated annealing.</li>
+<span class="function">misread.qc.DG</span> uses a stochastic simulation of spot decoding, in which the luminance of each bit of each spot is drawn from a correlated Gaussian distribution and thresholded (“dichotomized”) into a 1 or a 0, explored by a simulated-annealing random walk.</li>
 </ol>
 <p>A third function, <span class="function">sim.benchmark</span>, checks how well the first method recovers known flip rates and PPV values, for a given data set and codebook, by simulating data from stipulated values and fitting it.</p>
 </div>
@@ -160,7 +160,7 @@ Bit flips (outlined in red) and error correction, for a toy eight-bit codebook. 
 Estimated PPV against observed count for each of the 721 gene barcodes in the demo run. A common form of quality control keeps only the genes whose count exceeds that of the most numerous blank (vertical dashed line). Precision rises with count, but the count cutoff is not tied to any particular level of precision (horizontal dashed line, 0.8), and genes with similar counts can differ considerably in how precisely they are decoded.
 </p>
 </div>
-<p>How far these estimates can be trusted has been tested in simulations with known truth, with pass marks fixed in advance. In brief: a cutoff on estimated PPV separated low-count genes of high and low precision, which no cutoff on count can do, when data were simulated as the model assumes, and still did so when background was simulated in a way the model doesn’t describe; it did poorly when a whole decoder and filter unlike the model’s were simulated. Which of these a given run resembles is not settled, so estimates for genes with counts near the level of the blanks should be treated as provisional. The accompanying paper and the tutorials give the details.</p>
+<p>How far these estimates can be trusted has been tested in simulations with known truth, with pass marks fixed in advance. In brief: a cutoff on estimated PPV separated low-count genes of high and low precision, which no cutoff on count can do, when data were simulated as the model assumes, and still did so when background was simulated in a way the model doesn’t describe (for fits to corrected counts alone, under a pass mark amended after the result); it did poorly when a whole decoder and filter unlike the model’s were simulated. Which of these a given run resembles is not settled, so estimates for genes with counts near the level of the blanks should be treated as provisional. The accompanying paper and the tutorials give the details.</p>
 <p>The tutorials provide more detailed walkthroughs of the package and its options:</p>
 <ol style="list-style-type: decimal">
 <li>

@@ -312,8 +312,15 @@ and <span class="math inline">k_T(c,g)</span> for the true count of gene
 (The <span class="math inline">c</span> here stands for “cell”. It’s not
 the <span class="math inline">c</span> of the corrected count <span class="math inline">k_c</span>, which stands for “corrected”.) The gamma
 distribution is parameterized by its mean <span class="math inline">\lambda_g</span> and its variance <span class="math inline">\sigma^2_g</span>, both of which come from the
-summary statistics. This is what the <span class="code_variable">rates</span> and <span class="code_variable">variance</span> columns of the input are for.
-Blanks are given a true count of zero.</p>
+summary statistics. This is what the <span class="code_variable">rates</span> and <span class="code_variable">variance</span> columns of the input are for. The
+mean is the observed rate per cell less background, scaled up for spots
+lost in decoding. The variance is not the observed variance as it
+stands: an observed count which is Poisson with a gamma-distributed rate
+has a variance equal to its mean plus the variance of that rate, so the
+observed mean is subtracted first, and what is left is scaled by the
+square of the factor which took the observed rate to <span class="math inline">\lambda_g</span>. A gene whose variance across cells
+does not exceed its mean gets plain Poisson counts. Blanks are given a
+true count of zero.</p>
 <p>Empty sites are simulated in just the same way as molecules. Their
 thresholds and their matrix <span class="math inline">\Sigma_{\mathbf{0}}</span> are built from the <span class="math inline">0\rightarrow 1</span> flip rates and the
 correlations <span class="math inline">c^{0}_{jk}</span>, the number of
