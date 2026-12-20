@@ -169,9 +169,22 @@ sim.benchmark(
   Priors used ONLY for drawing the simulated "true" flip
   rates/correlations (the `fr_stip` returned value), as opposed to
   `fliprate_priors`, which is used for fitting as usual. Default
-  [`list()`](https://rdrr.io/r/base/list.html) falls back to
-  `fliprate_priors` itself, i.e. truth and fit share one prior. Pass a
-  different list here – e.g. from
+  [`list()`](https://rdrr.io/r/base/list.html): truth is drawn from
+  `fliprate_priors` itself (with its tiered correlation sds when
+  `bit_org` is given), i.e. truth and fit share one prior, a matched
+  benchmark. A structured truth by imaging round and color channel is
+  drawn instead if `stip_fliprate_priors` contains
+  `use_latent_structure = TRUE` (needs `bit_org`; see `round_corr_sd`,
+  `channel_rho`, `w_round` and `w_channel` under "Flip-rate priors" in
+  the help of
+  [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)):
+  each pair sharing a round gets `w_round` times a random correlation,
+  every pair sharing only a color channel gets `w_channel * channel_rho`
+  (0.05 at the defaults), and every other pair gets zero. Up to 12
+  December 2026 (version 1.2 as first released), an empty
+  `stip_fliprate_priors` together with `bit_org` gave that structured
+  truth, with the package's default flip-rate priors. Pass a different
+  list here – e.g. from
   [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md)
   with a near-zero `sd_other`, to simulate a correlation structure (such
   as bit pairs sharing an imaging round/channel) – while fitting with a
@@ -219,10 +232,10 @@ sim.benchmark(
 
   Logical; whether to model background, i.e., spots which come from no
   transcript at all (see the "Background from empty spots" section
-  below). If `TRUE` (the default), spots with no transcript (empty spots) are
-  added to the model, which adds one parameter to the fit: the
-  number of empty spots. If `FALSE`, every spot is taken to come from a
-  transcript, so that every spot on a blank is a misread.
+  below). If `TRUE` (the default), spots with no transcript (empty
+  spots) are added to the model, which adds one parameter to the fit:
+  the number of empty spots. If `FALSE`, every spot is taken to come
+  from a transcript, so that every spot on a blank is a misread.
 
 - stip_empty_sites:
 
@@ -372,7 +385,10 @@ allows; fitting corrected counts alone is recommended. The true counts
 themselves (`count_true` in the returned `STdata`) should be read as
 rough under either option. The DG method
 ([`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md))
-always uses scaled true counts.
+fits true counts by default as well, by repeated simulation (see its
+`control$fitted_true_counts`);
+`control = list(fitted_true_counts = FALSE)` gives scaled true counts
+there.
 
 ## Flip-rate priors
 
@@ -398,7 +414,11 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
   channels and rounds. Default 0.2.
 
 - `round_corr_sd`: sd fed into each round's own local correlation draw.
-  Default 0.2.
+  Default 0.2. This and the next three elements are used only to draw a
+  structured truth for `sim.benchmark()`, when its
+  `stip_fliprate_priors` contains `use_latent_structure = TRUE` (with
+  `bit_org`); they play no part in the prior penalty or in the draws
+  made for fitting.
 
 - `channel_rho`: Equicorrelation value shared by every pair within a
   channel, before w_channel scaling (must be \>= -1/(m-1) for the
@@ -409,6 +429,7 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
 
 - `w_channel`: Fraction attributed to channel membership (0 disables the
   channel tier); w_round + w_channel must be \<= 1. Default 0.1.
+  (Structured truth for `sim.benchmark()` only, as for `round_corr_sd`.)
 
 - `sd_round`: For use with bit_org; Prior sd for bit pairs sharing an
   imaging round (tier 1, widest/most permissive). Default 0.2 (matches
@@ -417,24 +438,50 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
 - `sd_channel`: For use with bit_org; Prior sd for bit pairs sharing a
   color channel but not a round (tier 2). Default 0.1.
 
-- `sd_other`: For use with bit_org; Prior sd for all remaining bit pairs
-  (tier 3, pinned near `expectedcorr`). Default 0.01.
+- `sd_other`: For use with bit_org; Prior sd for all remaining bit
+  pairs, those sharing neither an imaging round nor a color channel
+  (tier 3). Default 0 (from version 1.3; 0.01 before), which holds their
+  correlations at `expectedcorr`.
+
+A standard deviation of zero (for `sdcorr`, any of the three tiers, or
+any entry of `sdcorr_pairs`) fixes that pair's two correlations at
+`expectedcorr` in both
+[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)
+and
+[`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md):
+they are not drawn, not fitted or walked, and not penalized, and in
+[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)
+they add nothing to the interval for PPV. So `sd_other = 0` with
+`bit_org`, the default, gives a model in which only bits sharing an
+imaging round or a color channel have correlated flips, and `sdcorr = 0`
+without `bit_org` (or all three tiers zero with it) gives independent
+flips. A truth drawn for `sim.benchmark()` from such a prior has those
+correlations at `expectedcorr` too.
 
 Any element omitted from the supplied list falls back to its default.
 These values are used as the Gaussian prior-penalty term (when
 `weights$prior` or `weights$dispersion` are non-zero) and to draw the
-initial parameter point(s) before fitting begins. Flip rates are on one
-scale in both uses: the penalty is Gaussian on the rate itself, with
-mean `expected10` (`expected01`) and standard deviation `sd10` (`sd01`),
-and random draws are made as squares of Gaussians parameterized so that
-the drawn rates have that same mean and standard deviation (a standard
-deviation above \\\sqrt{2}\\ times the mean is drawn as that limit). The
-default means follow published estimates for MERFISH, in which 1-to-0
-flips are about twice as frequent as 0-to-1 flips. When `bit_org` is
-also supplied, `latent_bit_round` and `latent_bit_channel` will be
-extracted automatically and `sdcorr_pairs` will be automatically built
-from these two factors plus the values for `sd_round`, `sd_channel`, and
-`sd_other` (see
+initial parameter point(s) before fitting begins. In such draws each
+correlation is not itself a Gaussian draw: one value per pair is drawn
+with the pair's prior sd and placed below the unit diagonal of a
+lower-triangular matrix \\L\\, and the correlations are read from
+\\LL^T\\ scaled to a unit diagonal, which keeps them a valid correlation
+matrix. This narrows wide tiers and widens narrow ones: with the default
+tiers (sds 0.2, 0.1 and 0) on the 28-bit codebook used in development,
+the drawn correlations have sds of about 0.18 and 0.093, and those of
+the third tier are held at `expectedcorr` (with a third tier of 0.01,
+the default before version 1.3, the sds were about 0.18, 0.094 and
+0.016). Flip rates are on one scale in both uses: the penalty is
+Gaussian on the rate itself, with mean `expected10` (`expected01`) and
+standard deviation `sd10` (`sd01`), and random draws are made as squares
+of Gaussians parameterized so that the drawn rates have that same mean
+and standard deviation (a standard deviation above \\\sqrt{2}\\ times
+the mean is drawn as that limit). The default means follow published
+estimates for MERFISH, in which 1-to-0 flips are about twice as frequent
+as 0-to-1 flips. When `bit_org` is also supplied, `latent_bit_round` and
+`latent_bit_channel` will be extracted automatically and `sdcorr_pairs`
+will be automatically built from these two factors plus the values for
+`sd_round`, `sd_channel`, and `sd_other` (see
 [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md)).
 
 ## Examples

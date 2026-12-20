@@ -1,5 +1,62 @@
 # Release Notes
 
+## Version 1.4 (December 19, 2026)
+
+- **misread.qc.DG counts rejected proposals in resampling.** As in a
+  Metropolis chain, the current point is now recorded again each time a
+  proposal is rejected, so that each point is weighted by how long the
+  walk stays at it; the medians and quantiles returned are taken over
+  these records. Before, each accepted point counted once. The argument
+  resamples is, as before, the number of proposals accepted in
+  resampling, so a walk takes no longer. Results gain records_by_step,
+  the number of times each accepted step was recorded; everything else
+  returned by step still has one entry per accepted step.
+- misread.qc.DG: the first proposal of burn-in is now accepted or
+  rejected like any other (it was accepted without test), and the last
+  step of burn-in no longer counts among the resamples.
+- All three changes are switched off by control = list(count_rejections
+  = FALSE), which gives the walk of version 1.3, and by control =
+  list(legacy = TRUE). The conditional probability method (misread.qc,
+  sim.benchmark) is unchanged. The chains shown in the methods tutorial
+  were run before these changes.
+- Wording in the help and tutorials: spots which hold no transcript are
+  called *empty spots* throughout (they were called empty sites; the
+  names of arguments and results are unchanged), and the help of N_cells
+  gives the range suggested in the paper, one to five thousand cells.
+- The [methods
+  tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.md)
+  compares the two models with the correlations of the conditional
+  probability model converted to correlations between reads before they
+  are given to the dichotomized Gaussian simulation, with the
+  unconverted numbers alongside.
+
+## Version 1.3 (December 12, 2026)
+
+- **With bit_org, only bits which share an imaging round or a color
+  channel have correlated flips by default.** The default prior sd for
+  pairs sharing neither (sd_other) is now 0, in misread.qc,
+  sim.benchmark and misread.qc.DG alike, which holds those pairs’
+  correlations at expectedcorr; it was 0.01 (0.001 in misread.qc.DG). On
+  the 28-bit codebook used in development this leaves 288 of 756
+  correlations free. Fits by misread.qc to the paper’s data and to its
+  simulations with the earlier default and the new one gave the same
+  PPVs to within 0.0006.
+- Correlations can be held fixed: a prior standard deviation of zero
+  (for sdcorr, any of the three tiers, or any entry of sdcorr_pairs)
+  holds that pair’s correlations at expectedcorr in both misread.qc and
+  misread.qc.DG: they are not drawn, fitted, walked or penalized, and
+  add nothing to the interval of misread.qc. With bit_org, sd_other = 0
+  leaves only bits which share an imaging round or a color channel free
+  to have correlated flips; sdcorr = 0 without it gives independent
+  flips.
+- misread.qc.DG: the variance of each cell’s true rate is now the
+  observed variance across cells less its Poisson part (the observed
+  mean), scaled by the square of the factor which takes the observed
+  rate to the true rate. Before, the observed variance was used as it
+  stood, which overstated how much true counts vary from cell to cell.
+  This changes the simulated true counts, and so the walk; the chains
+  shown in the methods tutorial were run before the change.
+
 ## Version 1.2 (December 11, 2026)
 
 - **The walk of misread.qc.DG is rebuilt, and the rebuilt walk is the
@@ -36,6 +93,44 @@
   (over a day each) and checks them against the three criteria fixed for
   them there. They met two and missed the third, agreement between
   chains, and are not reported as a fit.
+- misread.qc: with max_flips below 1 (no limit on the number of flips),
+  the confidence intervals on PPV were computed as if every term with
+  any flip were skipped, and so were wrong; the point estimates were not
+  affected. Fixed. Calls with the default max_flips of 6, or any value
+  of 1 or more, are unchanged.
+- Help pages corrected: misread.qc.DG fits true counts by default (the
+  help of misread.qc said it always scaled them), runs one more
+  simulation per evaluation than n_true_count_iter, and has its own
+  defaults for the prior on correlations; plot_MCMCsteps traces the data
+  term; the help of misread.qc now notes that, with nonzero
+  correlations, the conditional probability model depends on the order
+  of the bits. The help of both fitting functions now describes the PPV
+  intervals as what they are: the delta-method interval of misread.qc is
+  a heuristic whose coverage is known only from simulation, and the
+  quantiles reported by misread.qc.DG describe the chain and are not
+  posterior intervals.
+- Added 12 December 2026. sim.benchmark: by default the stipulated truth
+  is now drawn from the fitting prior itself (fliprate_priors), with or
+  without bit_org, so that a benchmark with the default
+  stip_fliprate_priors is matched. Before, an empty stip_fliprate_priors
+  together with bit_org drew the truth’s flip rates from the package’s
+  default prior and its correlations from a simpler structure (pairs
+  sharing an imaging round: random; pairs sharing only a color channel:
+  all 0.05; all others: zero). That structured truth is still available,
+  with stip_fliprate_priors = list(use_latent_structure = TRUE).
+- Added 12 December 2026. With scaled true counts (fitted_true_counts =
+  FALSE), the factor for spots lost in decoding summed the expected
+  counts into an integer, truncating each barcode’s term; they are now
+  summed exactly. Fits with fitted true counts, the default, are
+  unaffected.
+- Wording corrected in the help and tutorials: misread.qc is fit by
+  L-BFGS, a quasi-Newton method (it was called gradient descent); which
+  bit of a pair selects its correlation (the later one, in the order of
+  the codebook’s columns); how CR relates to the confidence ratio of
+  Moffitt and Zhuang (the same at single-bit correction, and offered by
+  them as a qualitative measure); that four elements of fliprate_priors
+  act only on the stipulated truth of sim.benchmark; and how the
+  demonstration runs were decoded.
 
 ## Version 1.1 (December 9, 2026)
 
@@ -46,18 +141,18 @@ misread.qc, misread.qc.DG, and sim.benchmark.
 
 - **Background from empty spots.** A spot need not come from a
   transcript. All three functions take an empty_sites argument, TRUE by
-  default, under which spots with no transcript (empty spots) are part of
-  the model: such a spot is read as bit flips from all zeros, and becomes a
-  *background* spot of whatever barcode its read is corrected to. This
-  adds one parameter, the number of empty spots, which is estimated with
-  the rest. Results gain an empty_sites element (the estimate) and a
-  background table giving, for each barcode, its expected background
-  count and the shares of its expected count made up of background and
-  of misreads; one minus PPV is the sum of the two shares. sim.benchmark
-  takes a stip_empty_sites argument for the number of empty spots in the
-  simulated truth, set from the data by default. Set empty_sites = FALSE
-  for the earlier behavior, in which every spot on a blank is taken to
-  be a misread of a transcript.
+  default, under which spots with no transcript (empty spots) are part
+  of the model: such a spot is read as bit flips from all zeros, and
+  becomes a *background* spot of whatever barcode its read is corrected
+  to. This adds one parameter, the number of empty spots, which is
+  estimated with the rest. Results gain an empty_sites element (the
+  estimate) and a background table giving, for each barcode, its
+  expected background count and the shares of its expected count made up
+  of background and of misreads; one minus PPV is the sum of the two
+  shares. sim.benchmark takes a stip_empty_sites argument for the number
+  of empty spots in the simulated truth, set from the data by default.
+  Set empty_sites = FALSE for the earlier behavior, in which every spot
+  on a blank is taken to be a misread of a transcript.
 - **Default prior on flip rates.** The default prior means are now 0.10
   for 1\rightarrow 0 flips and 0.05 for 0\rightarrow 1 flips (they were
   0.01 and 0.05), following rates estimated from spot intensities in the

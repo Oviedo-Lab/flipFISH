@@ -4,13 +4,13 @@ This function takes summary statistics (`STdata`) from a FISH-based
 spatial transcriptomics experiment and the barcode codebook (including
 blanks labelled with "Blank") and runs L-BFGS (via NLopt) to make a
 best-fit estimate of the bit-flip rates and correlations and, by
-default, of the number of empty spots, i.e., spots with no
-transcript, some of which are nonetheless decoded as a barcode (background; see the "Background from empty spots"
-section below), and then uses the delta method to estimate a 95%
-confidence interval for the positive predictive value of each barcode.
-The estimation uses an analytic conditional probability model to
-compute, for each barcode *b*, values expected based on bit-flip rates
-and bit-flip correlations, for:
+default, of the number of empty spots, i.e., spots with no transcript,
+some of which are nonetheless decoded as a barcode (background; see the
+"Background from empty spots" section below), and then uses the delta
+method to estimate a 95% confidence interval for the positive predictive
+value of each barcode. The estimation uses an analytic conditional
+probability model to compute, for each barcode *b*, values expected
+based on bit-flip rates and bit-flip correlations, for:
 
 - **Read Count**: The number of spots labelled *b* before error
   correction.
@@ -236,10 +236,10 @@ misread.qc(
 
   Logical; whether to model background, i.e., spots which come from no
   transcript at all (see the "Background from empty spots" section
-  below). If `TRUE` (the default), spots with no transcript (empty spots) are
-  added to the model, which adds one parameter to the fit: the
-  number of empty spots. If `FALSE`, every spot is taken to come from a
-  transcript, so that every spot on a blank is a misread.
+  below). If `TRUE` (the default), spots with no transcript (empty
+  spots) are added to the model, which adds one parameter to the fit:
+  the number of empty spots. If `FALSE`, every spot is taken to come
+  from a transcript, so that every spot on a blank is a misread.
 
 ## Value
 
@@ -260,17 +260,26 @@ A list giving:
 - `erctc_plus`: a data frame, one row per barcode (genes and blanks),
   giving the read, corrected, and hit counts (`erc`/`ecc`/`ehc`) and the
   `CR` and `PPV` values analytically implied by the conditional
-  probability model at the fitted `fliprates`, plus a 95% confidence
-  interval on `PPV` (`PPV_lower` and `PPV_upper`) from a delta-method
-  (Laplace) approximation. This approximation works by propagating
-  uncertainty in the fitted flip-rate and correlation parameters through
-  to PPV, via a Gauss-Newton information matrix truncated to its
-  well-conditioned directions, rather than treating PPV as a simple
-  binomial proportion. With fitted true counts, the interval also
-  accounts for how the true counts move with those parameters; in
-  neither case does it include sampling noise in the observed counts.
-  Column names are: "erc", "ecc", "ehc", "CR", "PPV", "PPV_lower",
-  "PPV_upper".
+  probability model at the fitted `fliprates` (`CR` is the expected read
+  count over the expected corrected count; with `maxHam = 1` it is the
+  confidence ratio of Moffitt and Zhuang (2016), who offer it as a
+  qualitative measure, not the proportion of a barcode's counts which
+  are correct), plus a 95% confidence interval on `PPV` (`PPV_lower` and
+  `PPV_upper`) from a delta-method (Laplace) approximation. This
+  approximation works by propagating uncertainty in the fitted flip-rate
+  and correlation parameters through to PPV, via a Gauss-Newton
+  information matrix truncated to its well-conditioned directions,
+  rather than treating PPV as a simple binomial proportion. With fitted
+  true counts, the interval also accounts for how the true counts move
+  with those parameters; in neither case does it include sampling noise
+  in the observed counts. The interval is a heuristic: its variance is
+  scaled by the final objective with no division by residual degrees of
+  freedom, which by least-squares theory overstates it, while the
+  directions dropped from the truncated information matrix, the bias the
+  prior introduces, and the noise in the counts are not represented,
+  which understate it. Its coverage is known only from simulation (near
+  nominal where the model held). Column names are: "erc", "ecc", "ehc",
+  "CR", "PPV", "PPV_lower", "PPV_upper".
 
 - `msle`: a single numeric value, the minimal mean squared log error
   found by the L-BFGS optimization of the flip rates and bit-flip
@@ -281,11 +290,10 @@ A list giving:
 
 - `background`: (only when `empty_sites = TRUE`) a data frame, one row
   per barcode (genes and blanks), giving the expected background count
-  (`ebc`, the number of background spots expected on the
-  barcode), and the shares of the expected corrected count made up of
-  background (`background_share`) and of misreads of other genes'
-  transcripts (`misread_share`). One minus `PPV` is the sum of the two
-  shares.
+  (`ebc`, the number of background spots expected on the barcode), and
+  the shares of the expected corrected count made up of background
+  (`background_share`) and of misreads of other genes' transcripts
+  (`misread_share`). One minus `PPV` is the sum of the two shares.
 
 ## Details
 
@@ -293,14 +301,15 @@ From version 1.2 the default weights are those of the configuration
 recommended and validated in simulation,
 `weights = list(blank = 10, prior = 0.5, dispersion = 0.5)`; before,
 they were 1, 0 and 0, i.e. no penalties and no up-weighting of the
-blanks. For a codebook with about as many parameters as barcodes (as
-with the 28-bit/819-barcode codebook used in development), a fit made
-without penalties can reproduce the blank counts exactly without being
-right. The rest of the recommended configuration is `bit_org` supplied
-where the imaging organization of the bits is known, fitted true counts,
-empty spots, and corrected counts alone. Fitting read counts as well
-(`weights$erc` above zero) is not recommended at present; see the "True
-counts" section.
+blanks. For a codebook with many more parameters than blanks (as with
+the 28-bit/819-barcode codebook used in development: 812 flip rates and
+correlations, 344 of them fitted with `bit_org`, against 98 blanks), a
+fit made without penalties can reproduce the blank counts all but
+exactly without being right. The rest of the recommended configuration
+is `bit_org` supplied where the imaging organization of the bits is
+known, fitted true counts, empty spots, and corrected counts alone.
+Fitting read counts as well (`weights$erc` above zero) is not
+recommended at present; see the "True counts" section.
 [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)
 gives a diagnostic for a finished fit.
 
@@ -310,6 +319,23 @@ through misreads. True counts are not observed. They are either *fitted*
 along with the flip rates (the default) or *scaled* from the observed
 counts (`fitted_true_counts = FALSE`); see the "True counts" section
 below.
+
+## Bit-flip correlations and the order of the bits
+
+In the conditional probability model the bits are taken in order (the
+order of the codebook's columns), and a correlation \\c\\ between bits
+\\j' \< j\\ divides the probability that bit \\j\\ flips by \\1 - c\\
+when bit \\j'\\ has flipped. A correlation is therefore not a Pearson
+correlation, though it shares the sign of one, and with nonzero
+correlations the model depends on the order of the bits: relabeling them
+changes the expected counts. The dichotomized Gaussian method
+([`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md))
+has no such dependence. The two methods make the same predictions when
+flips are independent, differ little at correlations of the size fitted
+to real data, and gave close estimates of PPV when fit to the same real
+data, which suggests that the dependence on bit order is small in
+practice; it has not been tested directly by refitting with the bits
+reordered.
 
 ## Background from empty spots
 
@@ -404,7 +430,10 @@ allows; fitting corrected counts alone is recommended. The true counts
 themselves (`count_true` in the returned `STdata`) should be read as
 rough under either option. The DG method
 ([`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md))
-always uses scaled true counts.
+fits true counts by default as well, by repeated simulation (see its
+`control$fitted_true_counts`);
+`control = list(fitted_true_counts = FALSE)` gives scaled true counts
+there.
 
 ## Flip-rate priors
 
@@ -430,7 +459,12 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
   channels and rounds. Default 0.2.
 
 - `round_corr_sd`: sd fed into each round's own local correlation draw.
-  Default 0.2.
+  Default 0.2. This and the next three elements are used only to draw a
+  structured truth for
+  [`sim.benchmark()`](https://oviedolab.org/flipFISH/reference/sim.benchmark.md),
+  when its `stip_fliprate_priors` contains `use_latent_structure = TRUE`
+  (with `bit_org`); they play no part in the prior penalty or in the
+  draws made for fitting.
 
 - `channel_rho`: Equicorrelation value shared by every pair within a
   channel, before w_channel scaling (must be \>= -1/(m-1) for the
@@ -441,6 +475,9 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
 
 - `w_channel`: Fraction attributed to channel membership (0 disables the
   channel tier); w_round + w_channel must be \<= 1. Default 0.1.
+  (Structured truth for
+  [`sim.benchmark()`](https://oviedolab.org/flipFISH/reference/sim.benchmark.md)
+  only, as for `round_corr_sd`.)
 
 - `sd_round`: For use with bit_org; Prior sd for bit pairs sharing an
   imaging round (tier 1, widest/most permissive). Default 0.2 (matches
@@ -449,24 +486,48 @@ construct `sdcorr_pairs` from `bit_org`), with elements:
 - `sd_channel`: For use with bit_org; Prior sd for bit pairs sharing a
   color channel but not a round (tier 2). Default 0.1.
 
-- `sd_other`: For use with bit_org; Prior sd for all remaining bit pairs
-  (tier 3, pinned near `expectedcorr`). Default 0.01.
+- `sd_other`: For use with bit_org; Prior sd for all remaining bit
+  pairs, those sharing neither an imaging round nor a color channel
+  (tier 3). Default 0 (from version 1.3; 0.01 before), which holds their
+  correlations at `expectedcorr`.
+
+A standard deviation of zero (for `sdcorr`, any of the three tiers, or
+any entry of `sdcorr_pairs`) fixes that pair's two correlations at
+`expectedcorr` in both `misread.qc()` and
+[`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md):
+they are not drawn, not fitted or walked, and not penalized, and in
+`misread.qc()` they add nothing to the interval for PPV. So
+`sd_other = 0` with `bit_org`, the default, gives a model in which only
+bits sharing an imaging round or a color channel have correlated flips,
+and `sdcorr = 0` without `bit_org` (or all three tiers zero with it)
+gives independent flips. A truth drawn for
+[`sim.benchmark()`](https://oviedolab.org/flipFISH/reference/sim.benchmark.md)
+from such a prior has those correlations at `expectedcorr` too.
 
 Any element omitted from the supplied list falls back to its default.
 These values are used as the Gaussian prior-penalty term (when
 `weights$prior` or `weights$dispersion` are non-zero) and to draw the
-initial parameter point(s) before fitting begins. Flip rates are on one
-scale in both uses: the penalty is Gaussian on the rate itself, with
-mean `expected10` (`expected01`) and standard deviation `sd10` (`sd01`),
-and random draws are made as squares of Gaussians parameterized so that
-the drawn rates have that same mean and standard deviation (a standard
-deviation above \\\sqrt{2}\\ times the mean is drawn as that limit). The
-default means follow published estimates for MERFISH, in which 1-to-0
-flips are about twice as frequent as 0-to-1 flips. When `bit_org` is
-also supplied, `latent_bit_round` and `latent_bit_channel` will be
-extracted automatically and `sdcorr_pairs` will be automatically built
-from these two factors plus the values for `sd_round`, `sd_channel`, and
-`sd_other` (see
+initial parameter point(s) before fitting begins. In such draws each
+correlation is not itself a Gaussian draw: one value per pair is drawn
+with the pair's prior sd and placed below the unit diagonal of a
+lower-triangular matrix \\L\\, and the correlations are read from
+\\LL^T\\ scaled to a unit diagonal, which keeps them a valid correlation
+matrix. This narrows wide tiers and widens narrow ones: with the default
+tiers (sds 0.2, 0.1 and 0) on the 28-bit codebook used in development,
+the drawn correlations have sds of about 0.18 and 0.093, and those of
+the third tier are held at `expectedcorr` (with a third tier of 0.01,
+the default before version 1.3, the sds were about 0.18, 0.094 and
+0.016). Flip rates are on one scale in both uses: the penalty is
+Gaussian on the rate itself, with mean `expected10` (`expected01`) and
+standard deviation `sd10` (`sd01`), and random draws are made as squares
+of Gaussians parameterized so that the drawn rates have that same mean
+and standard deviation (a standard deviation above \\\sqrt{2}\\ times
+the mean is drawn as that limit). The default means follow published
+estimates for MERFISH, in which 1-to-0 flips are about twice as frequent
+as 0-to-1 flips. When `bit_org` is also supplied, `latent_bit_round` and
+`latent_bit_channel` will be extracted automatically and `sdcorr_pairs`
+will be automatically built from these two factors plus the values for
+`sd_round`, `sd_channel`, and `sd_other` (see
 [`build_corr_priors()`](https://oviedolab.org/flipFISH/reference/build_corr_priors.md)).
 
 ## Examples

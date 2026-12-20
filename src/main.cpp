@@ -4486,6 +4486,7 @@ List mQC_DG(
     int    ctl_n_noise       = control.containsElementNamed("n_noise_sims")       ? as<int>(control["n_noise_sims"])          : 10;
     bool   ctl_adapt_temp    = control.containsElementNamed("adapt_temperature")  ? as<bool>(control["adapt_temperature"])    : true;  // false: the acceptance-rate check changes step sizes only
     bool   ctl_burnin_search = control.containsElementNamed("burnin_from_search") ? as<bool>(control["burnin_from_search"])   : false; // burn-in starts from the search's end point (correlations zeroed), not a fresh prior draw
+    bool   ctl_count_rej     = control.containsElementNamed("count_rejections")   ? as<bool>(control["count_rejections"])     : false; // resampling records the current point again whenever a proposal is rejected
     double ctl_bg_step       = control.containsElementNamed("bg_step_factor")     ? as<double>(control["bg_step_factor"])     : 10.0;  // step of the log number of empty spots, as a multiple of the flip-rate step
    
     // Extract key consants
@@ -4524,6 +4525,7 @@ List mQC_DG(
     NumericVector msle_data(n_steps); // the data term alone (the simulated msle, without the prior, dispersion and feasibility penalties)
     NumericMatrix PPV_genes_mat(n_steps, N_genes);
     Vdbl stip_rate10_hist(n_steps, NA_REAL), stip_rate01_hist(n_steps, NA_REAL);
+    Vint records(n_steps, 1);
    
     // Setup containers to track across resamples: 
     // ... Per-barcode read/corrected/hit counts, kept only for accepted steps in the post-burn-in
@@ -4790,7 +4792,7 @@ List mQC_DG(
       // Make random draw (decide if accepting step)
       double draw          = unif01(rng);
       bool   forced_accept = max_calls_per_step > 0 && attempts_this_step >= max_calls_per_step;
-      if (draw < acceptance_prob || step == FR_search || forced_accept) {
+      if (draw < acceptance_prob || (step == FR_search && !(ctl_count_rej && ctl_shared_seed)) || forced_accept) {
        
         // Update flip rates, msle, steps, and attempts
         fr_current       = fr_next;
@@ -4806,7 +4808,7 @@ List mQC_DG(
         stip_rate01_hist[step - 1] = dg_mean(fr_next.rate01);
         for (int g = 0; g < N_genes; ++g) {PPV_genes_mat(step - 1, g) = result.PPV_genes[g];}
         if (empty_sites) {k_empty_hist[step - 1] = k_empty_of(x_bg_current);}
-        if (step >= resample_window_start) {
+        if (step > resample_window_start || (step == resample_window_start && !ctl_count_rej)) {
           resample_background.push_back(std::move(result.background_counts));
           resample_k_empty.push_back(k_empty_of(x_bg_current));
           // result/fr_next are loop-local and unread again after this point this iteration, so hand
@@ -4874,6 +4876,8 @@ List mQC_DG(
                       << "\n\tCalls: " << ctr << std::endl;
         }
         
+      } else if (ctl_count_rej && step > resample_window_start) {
+        ++records[step - 1];
       }
      
     }
@@ -4886,15 +4890,19 @@ List mQC_DG(
     // Gaussian approximation. 
     NumericMatrix erctc_plus(N_barcodes, 7);
     colnames(erctc_plus) = CharacterVector({"erc", "ecc", "ehc", "CR", "PPV", "PPV_lower", "PPV_upper"});
-    int n_resample_steps = resample_corrected.size();
+    Vint rec; // the resamples, each as many times as it was recorded
+    for (int i = 0; i < static_cast<int>(resample_corrected.size()); ++i) {
+      rec.insert(rec.end(), ctl_count_rej ? records[resample_window_start + i] : 1, i);
+    }
+    int n_resample_steps = rec.size();
     for (int b = 0; b < N_barcodes; ++b) {
       Vdbl erc_vals(n_resample_steps), ecc_vals(n_resample_steps), ehc_vals(n_resample_steps), ppv_ratio(n_resample_steps);
       for (int s = 0; s < n_resample_steps; ++s) {
-        erc_vals[s]  = resample_read[s][b];
-        ecc_vals[s]  = resample_corrected[s][b];
-        ehc_vals[s]  = resample_hit[s][b];
-        ppv_ratio[s] = resample_corrected[s][b] > 0.0
-          ? resample_hit[s][b] / resample_corrected[s][b]
+        erc_vals[s]  = resample_read[rec[s]][b];
+        ecc_vals[s]  = resample_corrected[rec[s]][b];
+        ehc_vals[s]  = resample_hit[rec[s]][b];
+        ppv_ratio[s] = resample_corrected[rec[s]][b] > 0.0
+          ? resample_hit[rec[s]][b] / resample_corrected[rec[s]][b]
           : std::numeric_limits<double>::quiet_NaN();
       }
       double erc_med = dg_median_skipna(erc_vals);
@@ -4916,13 +4924,13 @@ List mQC_DG(
     NumericVector fliprates(n_params);
     for (int i = 0; i < N_bits; ++i) {
       Vdbl r10(n_resample_steps), r01(n_resample_steps);
-      for (int s = 0; s < n_resample_steps; ++s) {r10[s] = resample_rate10[s][i]; r01[s] = resample_rate01[s][i];}
+      for (int s = 0; s < n_resample_steps; ++s) {r10[s] = resample_rate10[rec[s]][i]; r01[s] = resample_rate01[rec[s]][i];}
       fliprates[i]          = dg_median_skipna(r10);
       fliprates[N_bits + i] = dg_median_skipna(r01);
     }
     for (int k = 0; k < corr_free; ++k) {
       Vdbl c1(n_resample_steps), c0(n_resample_steps);
-      for (int s = 0; s < n_resample_steps; ++s) {c1[s] = resample_corr1[s][k]; c0[s] = resample_corr0[s][k];}
+      for (int s = 0; s < n_resample_steps; ++s) {c1[s] = resample_corr1[rec[s]][k]; c0[s] = resample_corr0[rec[s]][k];}
       fliprates[2*N_bits + k]            = dg_median_skipna(c1);
       fliprates[2*N_bits + corr_free + k] = dg_median_skipna(c0);
     }
@@ -4934,13 +4942,16 @@ List mQC_DG(
     if (empty_sites) {
       for (int b = 0; b < N_barcodes; ++b) {
         Vdbl vals(n_resample_steps);
-        for (int s = 0; s < n_resample_steps; ++s) {vals[s] = resample_background[s][b];}
+        for (int s = 0; s < n_resample_steps; ++s) {vals[s] = resample_background[rec[s]][b];}
         ebc[b] = dg_median_skipna(vals);
       }
-      k_empty_med = dg_median_skipna(resample_k_empty);
+      Vdbl ks(n_resample_steps);
+      for (int s = 0; s < n_resample_steps; ++s) {ks[s] = resample_k_empty[rec[s]];}
+      k_empty_med = dg_median_skipna(ks);
     }
    
     return List::create(
+      _["records_by_step"] = IntegerVector(records.begin(), records.end()),
       _["msle"]        = msle,
       _["msle_data"]   = msle_data,
       _["noise_sd"]    = noise_sd_out,

@@ -22,7 +22,8 @@ different mathematics:
   of each possible pattern of bit flips as a product of conditional
   probabilities, sums those probabilities over every way a spot of one
   barcode could end up decoded as another, and finds flip rates and
-  correlations by gradient descent on the result.
+  correlations by minimizing the resulting objective with L-BFGS, a
+  gradient-based quasi-Newton optimizer.
 
 This tutorial reviews the math behind each method, shows the pieces at
 work in code, checks numerically where the two agree and where they come
@@ -32,9 +33,9 @@ apart, and benchmarks their run time and memory use.
 
 Both methods start from the same picture. A codebook \mathcal{C} is an
 n\times m matrix of ones and zeros, with one row for each of n barcodes
-and one column for each of m bits. A spot which holds a molecule has some
-true barcode b=\langle b_1,\ldots,b_m\rangle from \mathcal{C}, and is
-*read* as a series of bits r=\langle r_1,\ldots,r_m\rangle. Bit j has
+and one column for each of m bits. A spot which holds a molecule has
+some true barcode b=\langle b_1,\ldots,b_m\rangle from \mathcal{C}, and
+is *read* as a series of bits r=\langle r_1,\ldots,r_m\rangle. Bit j has
 *flipped* if r_j\neq b_j. Two rates describe how often that happens for
 bit j: f^{\downarrow}\_j = \mathrm{P}(r_j = 0\mid b_j = 1)
 f^{\uparrow}\_j = \mathrm{P}(r_j = 1\mid b_j = 0) the rate of
@@ -51,14 +52,14 @@ Not every decoded spot is a molecule. Autofluorescence, unbound probe,
 or the light of neighboring molecules can lead a decoder to call a
 barcode where there is no molecule of any gene in the panel. Both
 methods treat such *background* with the parameters already introduced.
-A spot is a location in the tissue which is read; it is *occupied*
-if it holds a molecule and *empty* if it doesn't. An empty spot has a true series of bits too,
-namely all 0s, which we write \mathbf{0} and which is not a barcode.
-Each of its bits may flip from 0 to 1 at the rate f^{\uparrow}\_j, with
-the correlations c^{0}\_{jk} which apply to bits that are truly 0, and
-if enough of them flip, the spot is decoded as some barcode. Background
-thus adds a single parameter, the number of empty spots, which we write
-k_T(\mathbf{0}), for m(m+1)+1 in all.
+A spot is a location in the tissue which is read; it is *occupied* if it
+holds a molecule and *empty* if it doesn’t. An empty spot has a true
+series of bits too, namely all 0s, which we write \mathbf{0} and which
+is not a barcode. Each of its bits may flip from 0 to 1 at the rate
+f^{\uparrow}\_j, with the correlations c^{0}\_{jk} which apply to bits
+that are truly 0, and if enough of them flip, the spot is decoded as
+some barcode. Background thus adds a single parameter, the number of
+empty spots, which we write k_T(\mathbf{0}), for m(m+1)+1 in all.
 
 A read r is then *decoded*. The spot is labelled with the barcode
 nearest to r, provided that barcode is within maxHam bit flips of r and
@@ -244,7 +245,15 @@ k_T(c,g)\sim\mathrm{Poisson}(\Lambda\_{cg}) (The c here stands for
 “corrected”.) The gamma distribution is parameterized by its mean
 \lambda_g and its variance \sigma^2_g, both of which come from the
 summary statistics. This is what the rates and variance columns of the
-input are for. Blanks are given a true count of zero.
+input are for. The mean is the observed rate per cell less background,
+scaled up for spots lost in decoding. The variance is not the observed
+variance as it stands: an observed count which is Poisson with a
+gamma-distributed rate has a variance equal to its mean plus the
+variance of that rate, so the observed mean is subtracted first, and
+what is left is scaled by the square of the factor which took the
+observed rate to \lambda_g. A gene whose variance across cells does not
+exceed its mean gets plain Poisson counts. Blanks are given a true count
+of zero.
 
 Empty spots are simulated in just the same way as molecules. Their
 thresholds and their matrix \Sigma\_{\mathbf{0}} are built from the
@@ -304,8 +313,9 @@ each step of the chain:
     blanks.
 3.  The proposal is accepted if its score is better than the current
     one. If it’s worse by \Delta, it’s accepted anyway with probability
-    \exp(-\Delta/T), for a “temperature” T. Otherwise the chain stays
-    put and a new proposal is made.
+    \exp(-\Delta/T), for a “temperature” T. Otherwise the proposal is
+    discarded and a new one is made. A step of the chain is complete
+    only when a proposal is accepted.
 
 The chain has three phases. The first (FR_search) is a rough search for
 the right overall level of the flip rates, in which simulated and
@@ -313,20 +323,27 @@ observed counts are compared only by rank (the largest simulated count
 against the largest observed count, and so on). The second (burnin)
 starts where the first ended, with the correlations set back to zero and
 counts now compared barcode by barcode. In the third (resamples) the
-temperature is held fixed. Only the steps of this last phase are used
-for the results: each reported count and parameter is its median over
-these steps, and the interval reported for PPV is the central 95% of the
-PPV values seen over them.
+temperature is held fixed. Only this last phase is used for the results.
+It begins with its first accepted proposal, and here, as in a textbook
+Metropolis chain, the current parameters and their simulated counts are
+recorded again each time a proposal is rejected, so that each is
+weighted by how long the walk stays there. Each reported count and
+parameter is its median over these records, and the interval reported
+for PPV is the central 95% of the PPV values among them. (Results listed
+step by step have one entry per accepted proposal; records_by_step gives
+the number of times each was recorded.)
 
 The temperature is what makes or breaks a walk like this, and it’s worth
 seeing why. A walk held at temperature T doesn’t sit at the minimum of
 its score. It sits above it, by about T/2 for every direction in which
-the score curves. With 812 parameters, a temperature of even 0.006
-(about the size of the simulation noise in the score for these data)
-leaves the walk more than one unit above the minimum, when a good fit
-has a score near 0.05. The prior penalty makes the same point exactly: a
-parameter about which the data say nothing gets spread by the walk to a
-variance of
+the score curves. With 344 flip rates and correlations walked (not
+counting the number of empty spots, and with the pairs of bits which
+share neither an imaging round nor a color channel held at zero), a
+temperature of even 0.006 (about the size of the simulation noise in the
+score for these data) leaves the walk more than one unit above the
+minimum, when a good fit has a score near 0.05. The prior penalty makes
+the same point exactly: a parameter about which the data say nothing
+gets spread by the walk to a variance of
 
 \frac{nT}{2w\_{\mathrm{prior}}}
 
@@ -344,6 +361,16 @@ is set in three parts:
   exactly its prior. Here the walk is a sampler, and the score is
   expected to sit a little higher than where burn-in left it.
 
+This reasoning is exact for a Metropolis chain at equilibrium on a score
+computed without noise, and the walk is not quite that. It keeps
+adjusting the size of its proposals through resampling, its score comes
+from simulations (running the two on the same random numbers shrinks the
+noise in their comparison, but doesn’t remove it), and its resampling
+phase is short compared to how slowly it wanders (see the caution about
+intervals below). So the reasoning is a good guide to setting the
+temperatures, but not a description of what the resampled steps are a
+sample of.
+
 The size of the proposals falls over each of the first two phases as
 well (from a standard deviation of 0.01 to 0.002, by default), and every
 ten steps or so it is nudged down if fewer than 20\\ of proposals are
@@ -353,12 +380,15 @@ count in the score is 10, as in the conditional probability fits
 for this codebook is 8.36, at the start of each of the first two phases,
 and rises to 10 over the phase).
 
-This is the walk as of version 1.2 of the package, and it is the one
-used in the paper. The walk of earlier versions (control = list(legacy =
-TRUE)) took its temperatures from fixed defaults, 0.2 falling to 0.01,
-which are far above the differences in score that separate good
-parameters from poor ones for a codebook of this size. It accepted
-nearly every proposal and wandered, without lowering its score at all.
+This is the walk as of version 1.4 of the package, and it is the one
+used in the paper. (In versions 1.2 and 1.3 resampling counted each
+accepted proposal once, however long the walk stayed there; control =
+list(count_rejections = FALSE) gives that walk.) The walk of earlier
+versions (control = list(legacy = TRUE)) took its temperatures from
+fixed defaults, 0.2 falling to 0.01, which are far above the differences
+in score that separate good parameters from poor ones for a codebook of
+this size. It accepted nearly every proposal and wandered, without
+lowering its score at all.
 
 ## The conditional probability method
 
@@ -398,7 +428,15 @@ flip of bit k makes no difference, the two rates are equal and
 c\_{jk}=0. If c\_{jk}=0.5, the first rate is half the second, i.e., a
 flip of bit k doubles the chance that bit j flips, as 1/(1-0.5)=2. A
 negative value makes a flip of bit j less likely after a flip of bit k:
-at c\_{jk}=-1, the chance is halved, as 1/(1+1)=1/2.
+at c\_{jk}=-1, the chance is halved, as 1/(1+1)=1/2. A third consequence
+is that the model depends on the order of the bits (here, the order of
+the codebook’s columns): with nonzero correlations, relabeling the bits
+changes the transformation rates. The DG model has no such dependence.
+As shown below, the two models make the same predictions when flips are
+independent and differ little at correlations of the size fitted to real
+data, and the paper finds the two methods’ estimates of PPV close on the
+same real data, which suggests the dependence is small in practice; it
+has not been tested directly by refitting with the bits reordered.
 
 The formula is simple enough to write out in a few lines of R. This
 function takes a true barcode and a pattern of flips, both as vectors of
@@ -491,8 +529,8 @@ the number of empty spots is k_T(\mathbf{0}), and let
 \mathcal{D}^{-1}(b) be the set of all reads which the decoder corrects
 to b (including b itself). The expected corrected count of b is the sum,
 over every true series b' (each barcode, and the series of all 0s) and
-every read r which would be corrected to b, of the number of spots with true series b'
-expected to be read as r: \mathrm{E}\[k_c(b)\] =
+every read r which would be corrected to b, of the number of spots with
+true series b' expected to be read as r: \mathrm{E}\[k_c(b)\] =
 \sum\_{b'\in\mathcal{C}\cup\\\mathbf{0}\\}\left(k_T(b')\sum\_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow
 r)\right) The expected read count is the same sum restricted to the
 single read r=b, the expected hit count is the same sum restricted to
@@ -528,8 +566,8 @@ it’s a parameter, estimated with the flip rates under both options.)
 
 **Fitted true counts** (the default). The formula above for the expected
 corrected count is linear in the true counts. Write A(b'\rightarrow b)
-for the probability that a spot with true series b' is decoded as b, i.e., for the
-inner sum: A(b'\rightarrow
+for the probability that a spot with true series b' is decoded as b,
+i.e., for the inner sum: A(b'\rightarrow
 b)=\sum\_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r) The expected
 corrected count of a barcode b is then: \mathrm{E}\[k_c(b)\] =
 \sum\_{g}\left(k_T(g)\\A(g\rightarrow b)\right) +
@@ -649,7 +687,15 @@ The same derivatives give a confidence interval for PPV by the delta
 method. The curvature of the msle at the optimum gives an approximate
 covariance matrix for the fitted parameters, and the derivatives of
 \mathrm{PPV}(b)=\mathrm{E}\[k_h(b)\]/\mathrm{E}\[k_c(b)\] with respect
-to the parameters translate that covariance into a variance for PPV.
+to the parameters translate that covariance into a variance for PPV. The
+result is a heuristic rather than a textbook interval: it is scaled by
+the final value of the objective without dividing by residual degrees of
+freedom, which makes it wider, while the directions the counts can’t
+constrain are left out of it, and the prior’s pull on the estimates is
+not a variance, which make it narrower. How the two balance out can only
+be measured, and the [benchmarks
+tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.md)
+does so.
 
 ## Do the two models agree?
 
@@ -718,11 +764,12 @@ parameters and returns the PPV of each gene barcode under each:
 ``` r
 
 forward_compare <- function(
-    parameters,  # flip rates and correlations: f10, f01, c1, c0
+    parameters,                  # flip rates and correlations: f10, f01, c1, c0
+    parameters_DG = parameters,  # the same, as given to the DG simulation (see "Correlated flips")
     n_forks = 4
   ) {
     expected  <- flipFISH:::mQC_expected_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 6L, n_empty)
-    sim_DG    <- flipFISH:::mQC_simulate_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 99L, TRUE, n_empty)
+    sim_DG    <- flipFISH:::mQC_simulate_at(parameters_DG, true_counts, codebook_matrix, 1L, n_forks, 99L, TRUE, n_empty)
     sim_CP    <- flipFISH:::mQC_simulate_at(parameters, true_counts, codebook_matrix, 1L, n_forks, 99L, FALSE, n_empty)
     data.frame(
       PPV_expected = expected[!is_blank, "ehc"] / expected[!is_blank, "ecc"],
@@ -820,11 +867,11 @@ transformation rate at all, and the two agree.
 
 ### Correlated flips
 
-With nonzero correlations, the models part ways, because they do not
-mean the same thing by a correlation. In the DG model, c\_{jk} is the
-correlation coefficient between the *reads* of bits j and k. In the CP
-model, c\_{jk} sets how much a *flip* of bit k multiplies the chance of
-a flip of bit j. Two differences follow.
+With nonzero correlations, the models no longer mean the same thing by
+their parameters. In the DG model, c\_{jk} is the correlation
+coefficient between the *reads* of bits j and k. In the CP model,
+c\_{jk} sets how much a *flip* of bit k multiplies the chance of a flip
+of bit j. Two differences follow.
 
 The first is one of scale. Take two bits which are both truly 0 and each
 flip at a rate of 0.03, and give them a correlation of 0.2 in each
@@ -844,9 +891,52 @@ brightens a whole spot will push its 0 bits toward flipping and hold its
 1 bits in place. The CP model’s correlations, by contrast, are always
 about flips, whatever the true values of the bits.
 
-So the same parameter values describe different patterns of dependence
-in the two models, and the predictions should drift apart as the
-correlations grow. Let’s see how fast. We draw the correlations from a
+So the same numbers describe different patterns of dependence in the two
+models. To compare the models fairly, the DG simulation should be asked
+for the dependence the CP model has, in its own unit. For a pair of bits
+with the same true value, the conversion has a closed form. In the CP
+model, bit j flips with probability f_j if bit k didn’t flip and with
+probability f_j/(1-c) if it did. The chance that j flips at all is then
+p_j=f_j\left(1+f_kc/(1-c)\right), and the Pearson correlation between
+the two flips is \phi =
+\frac{f_jf_k(1-f_k)\\c}{(1-c)\sqrt{p_j(1-p_j)\\f_k(1-f_k)}} which is
+roughly \sqrt{f_jf_k}\\c/(1-c). For two bits with the same true value, a
+correlation between flips is a correlation between reads, so \phi is the
+value to give the DG model. For the two bits above, flipping at 0.03
+with a CP correlation of 0.2, it comes to about 0.0075.
+
+``` r
+
+# CP correlations as correlations between reads, pair by pair. The correlations are stored pair by pair,
+# for bits i > j, at position (i - 1)(i - 2)/2 + j; c1 applies when bit i is truly 1, c0 when it's truly 0.
+flip_correlation <- function(f_j, f_k, c) {
+  p_j <- f_j * (1 + f_k * c / (1 - c))
+  f_j * f_k * (1 - f_k) * c / ((1 - c) * sqrt(p_j * (1 - p_j) * f_k * (1 - f_k)))
+}
+pairs    <- which(lower.tri(matrix(0, m, m)), arr.ind = TRUE)
+pairs    <- pairs[order(pairs[, 1], pairs[, 2]), ]
+cp_to_dg <- function(parameters) {
+  f10 <- parameters[1:m]
+  f01 <- parameters[m + 1:m]
+  c1  <- parameters[2 * m + 1:n_pairs]
+  c0  <- parameters[2 * m + n_pairs + 1:n_pairs]
+  c(
+    f10, f01,
+    flip_correlation(f10[pairs[, 1]], f10[pairs[, 2]], c1),
+    flip_correlation(f01[pairs[, 1]], f01[pairs[, 2]], c0)
+  )
+}
+```
+
+The conversion is approximate, in two ways. It treats one pair at a
+time, while in the CP model the chance of a flip is multiplied once for
+every earlier bit which flipped. And it can’t be right for a pair of
+bits with different true values, where, as just described, a correlation
+between reads has the opposite sign to a correlation between flips.
+
+Let’s see how the models compare as the correlations grow, both ways:
+with the DG simulation given the converted correlations, and with it
+given the same numbers as the CP model. We draw the correlations from a
 normal distribution with mean zero, and increase its standard deviation
 step by step:
 
@@ -856,53 +946,56 @@ set.seed(456)
 corr_draw <- rnorm(2 * n_pairs)
 corr_sds  <- c(0, 0.02, 0.05, 0.1, 0.2)
 drift     <- do.call(rbind, lapply(corr_sds, function(s) {
-  fc <- forward_compare(c(f10, f01, pmin(pmax(s * corr_draw, -0.9), 0.9)))
+  parameters <- c(f10, f01, pmin(pmax(s * corr_draw, -0.9), 0.9))
+  fc         <- forward_compare(parameters, cp_to_dg(parameters))  # DG given converted correlations
+  fc_same    <- forward_compare(parameters)                        # DG given the same numbers
   data.frame(
-    corr_sd         = s,
-    DG_vs_expected  = mean(abs(fc$PPV_sim_DG - fc$PPV_expected)),
-    CP_vs_expected  = mean(abs(fc$PPV_sim_CP - fc$PPV_expected)),
-    cor_DG_expected = cor(fc$PPV_sim_DG, fc$PPV_expected),
-    cor_CP_expected = cor(fc$PPV_sim_CP, fc$PPV_expected),
-    blanks_expected = attr(fc, "blank_totals")[["expected"]],
-    blanks_DG       = attr(fc, "blank_totals")[["sim_DG"]]
+    corr_sd           = s,
+    DG_vs_expected    = mean(abs(fc$PPV_sim_DG - fc$PPV_expected)),
+    DGsame_vs_expected = mean(abs(fc_same$PPV_sim_DG - fc_same$PPV_expected)),
+    CP_vs_expected    = mean(abs(fc$PPV_sim_CP - fc$PPV_expected)),
+    blanks_expected   = attr(fc, "blank_totals")[["expected"]],
+    blanks_DG         = attr(fc, "blank_totals")[["sim_DG"]],
+    blanks_DGsame     = attr(fc_same, "blank_totals")[["sim_DG"]]
   )
 }))
 knitr::kable(
-  drift, digits = c(2, 4, 4, 3, 3, 0, 0),
+  drift, digits = c(2, 4, 4, 4, 0, 0, 0),
   col.names = c(
-    "sd of correlations", "mean |PPV diff|, DG sim", "mean |PPV diff|, CP sim",
-    "PPV correlation, DG sim", "PPV correlation, CP sim", "blank spots, expected", "blank spots, DG sim"
+    "sd of correlations", "mean |PPV diff|, DG sim", "mean |PPV diff|, DG sim, same numbers", "mean |PPV diff|, CP sim",
+    "blank spots, expected", "blank spots, DG sim", "blank spots, DG sim, same numbers"
   )
 )
 ```
 
-| sd of correlations | mean \|PPV diff\|, DG sim | mean \|PPV diff\|, CP sim | PPV correlation, DG sim | PPV correlation, CP sim | blank spots, expected | blank spots, DG sim |
+| sd of correlations | mean \|PPV diff\|, DG sim | mean \|PPV diff\|, DG sim, same numbers | mean \|PPV diff\|, CP sim | blank spots, expected | blank spots, DG sim | blank spots, DG sim, same numbers |
 |---:|---:|---:|---:|---:|---:|---:|
-| 0.00 | 0.0064 | 0.0065 | 0.997 | 0.997 | 14697 | 14581 |
-| 0.02 | 0.0390 | 0.0065 | 0.883 | 0.997 | 14674 | 14236 |
-| 0.05 | 0.0525 | 0.0066 | 0.838 | 0.997 | 14676 | 16561 |
-| 0.10 | 0.0561 | 0.0064 | 0.821 | 0.997 | 14781 | 16512 |
-| 0.20 | 0.0611 | 0.0065 | 0.806 | 0.997 | 15443 | 15143 |
+| 0.00 | 0.0064 | 0.0064 | 0.0065 | 14697 | 14581 | 14581 |
+| 0.02 | 0.0065 | 0.0390 | 0.0065 | 14674 | 14531 | 14236 |
+| 0.05 | 0.0069 | 0.0525 | 0.0066 | 14676 | 14517 | 16561 |
+| 0.10 | 0.0074 | 0.0561 | 0.0064 | 14781 | 14517 | 16512 |
+| 0.20 | 0.0101 | 0.0611 | 0.0065 | 15443 | 14378 | 15143 |
 
 The spots simulated from the CP model’s own conditional probabilities
 track the expected values at every level of correlation, as they must.
-The spots simulated as dichotomized Gaussians drift away as the
-correlations strengthen: the PPV of a typical barcode differs from the
-CP model’s expectation by about 6 percentage points when the
-correlations have a standard deviation of 0.2, against under one point
-when there are none.
+So, very nearly, do the spots simulated as dichotomized Gaussians, once
+the correlations are converted: the PPV of a typical barcode differs
+from the CP model’s expectation by about 1 percentage points when the
+correlations have a standard deviation of 0.2, against 0.6 when there
+are none. Given the same numbers unconverted, the DG simulation drifts
+away at once: by 3.9 points at a standard deviation of 0.02, which is
+about the spread of the correlations fitted to real data below, and by
+6.1 points at 0.2.
 
-Two things about the drift are worth noting. Most of it is there already
-at a standard deviation of 0.02 (4 points), which is about the spread of
-the correlations fitted to real data below. A likely reason is
-background: an empty spot is decoded only if three or four particular
-bits flip together, and how often that happens is just what a
-correlation changes, strongly so in the DG model. And the number of
-spots on the blanks moves in no steady direction as the correlations
-grow. So flip rates do most of the work in determining PPV, and
-correlations are a correction to it, but with background in the model
-the correction is not negligible, and the two models apply it
-differently.
+Two things are worth taking from this. The models themselves are close:
+asked for the same dependence, they predict nearly the same counts, and
+what difference remains at strong correlations is within what the limits
+of the conversion would lead one to expect. But their parameters are not
+interchangeable. A correlation between reads is far stronger dependence
+than a CP correlation of the same size, which is why the default prior
+on correlations of misread.qc.DG is a tenth as wide as that of
+misread.qc. Either way, flip rates do most of the work in determining
+PPV, and correlations are a correction to it.
 
 ## Do the two fits agree?
 
@@ -939,9 +1032,9 @@ cat(
 ```
 
 ``` scroll-output
-## Elapsed time (seconds): 109 
+## Elapsed time (seconds): 97 
 ## Final msle: 0.0636 
-## Fitted number of empty spots: 1,784,099
+## Fitted number of empty spots: 1,783,452
 ```
 
 True counts can be scaled instead of fitted (see [above](#true-counts)),
@@ -963,8 +1056,8 @@ cat("Elapsed time (seconds):", round(time_CP_scaled[["elapsed"]]), "\nFinal msle
 ```
 
 ``` scroll-output
-## Elapsed time (seconds): 109 
-## Final msle: 0.0942
+## Elapsed time (seconds): 103 
+## Final msle: 0.0943
 ```
 
 The two msle values are not comparable. With fitted true counts the
@@ -1003,8 +1096,10 @@ sixteen forks each of a 64-thread workstation. Their results are stored
 alongside the source of this tutorial (in the folder
 vignettes/articles/dg_chains of the package’s repository, not in the
 installed package), trimmed to keep them small: the PPV of every gene at
-every step is replaced by its mean over genes at each step. We load
-them:
+every step is replaced by its mean over genes at each step. The chains
+shown here were run before version 1.4, so their results count each
+accepted proposal once; they are to be replaced by chains run with
+version 1.4. We load them:
 
 ``` r
 
@@ -1240,7 +1335,7 @@ knitr::kable(data.frame(Quantity = rownames(fit_tab), fit_show, check.names = FA
 |:---|---:|---:|---:|---:|---:|
 | Mean 1\>0 flip rate | 0.099 | 0.098 | 0.107 | 0.093 | 0.108 |
 | Mean 0\>1 flip rate | 0.043 | 0.050 | 0.053 | 0.051 | 0.048 |
-| Empty spots (millions) | 1.784 | 1.063 | 0.437 | 1.116 | 0.750 |
+| Empty spots (millions) | 1.783 | 1.063 | 0.437 | 1.116 | 0.750 |
 | Background, share of blank counts | 0.383 | 0.309 | 0.138 | 0.327 | 0.196 |
 | Blank fit (r) | 0.895 | 0.894 | 0.876 | 0.892 | 0.893 |
 | Median PPV | 0.698 | 0.711 | 0.702 | 0.698 | 0.697 |
@@ -1324,7 +1419,7 @@ knitr::kable(data.frame(
 
 | Fit | Empty spots | Blank counts attributed to background | Mean 1\>0 flip rate |
 |:---|:---|:---|---:|
-| CP fit | 1,784,099 | 38% | 0.099 |
+| CP fit | 1,783,452 | 38% | 0.099 |
 | Chain 1 | 1,062,694 | 31% | 0.098 |
 | Chain 2 | 437,339 | 14% | 0.107 |
 | Chain 3 | 1,115,809 | 33% | 0.093 |
@@ -1339,10 +1434,12 @@ of the background, and whether chains from different seeds agree on it,
 is worth checking whenever this method is used.
 
 One more caution, about the intervals. Successive steps of a random walk
-are strongly dependent, and the 1{,}000 resamples of one of these chains
-carry the information of about ten independent draws for a typical gene.
-The intervals which misread.qc.DG reports for PPV are quantiles over
-those resamples, and can’t be relied on at this length.
+are strongly dependent, and the 1{,}000 accepted proposals of resampling
+in one of these chains carry the information of about ten independent
+draws for a typical gene. The intervals which misread.qc.DG reports for
+PPV are quantiles over that phase, and can’t be relied on at this
+length. Nor would they be posterior intervals at any length, for the
+reasons given above under the temperature; they describe the chain.
 
 The other plotting functions work on the output of misread.qc.DG just as
 they do on the output of misread.qc. For example, here are the simulated
@@ -1394,8 +1491,8 @@ knitr::kable(data.frame(
 
 | Method | Work done | Machine | Elapsed time |
 |:---|:---|:---|:---|
-| misread.qc (conditional probabilities), fitted true counts | L-BFGS, up to 500 evaluations | this one | 1.8 minutes |
-| misread.qc (conditional probabilities), scaled true counts | L-BFGS, up to 500 evaluations | this one | 1.8 minutes |
+| misread.qc (conditional probabilities), fitted true counts | L-BFGS, up to 500 evaluations | this one | 1.6 minutes |
+| misread.qc (conditional probabilities), scaled true counts | L-BFGS, up to 500 evaluations | this one | 1.7 minutes |
 | misread.qc.DG (dichotomized Gaussians), one chain | MCMCSA, 4,500 steps of 3,000 cells | 64-thread workstation, 16 forks | 26 to 28 hours |
 
 ### Run time and forking
@@ -1438,21 +1535,21 @@ knitr::kable(
 
 | n_forks | CP: one evaluation with derivatives (s) | DG: one simulation of 300 cells (s) |
 |---:|---:|---:|
-| 1 | 7.99 | 0.23 |
-| 2 | 4.17 | 0.16 |
-| 4 | 2.19 | 0.12 |
-| 8 | 1.13 | 0.11 |
+| 1 | 7.33 | 0.20 |
+| 2 | 3.86 | 0.14 |
+| 4 | 2.01 | 0.10 |
+| 8 | 1.04 | 0.09 |
 
 A single DG simulation is much cheaper than a single CP evaluation. The
 DG method is nonetheless by far the more expensive route to a fit, for
 two reasons. It needs far more units of work, as a random walk through
-more than eight hundred dimensions is a much less efficient search than
-gradient descent: each of the chains above ran tens of thousands of
-simulations, of ten times as many cells as the simulations timed here.
-And the cost of a DG simulation is not fixed. It grows with the number
-of spots simulated, and so with N_cells, with the number of empty spots,
-and with the flip rates being tried (the higher the flip rates, the more
-spots must be simulated to end up with the observed number decoded).
+several hundred dimensions is a much less efficient search than gradient
+descent: each of the chains above ran tens of thousands of simulations,
+of ten times as many cells as the simulations timed here. And the cost
+of a DG simulation is not fixed. It grows with the number of spots
+simulated, and so with N_cells, with the number of empty spots, and with
+the flip rates being tried (the higher the flip rates, the more spots
+must be simulated to end up with the observed number decoded).
 
 ### Memory
 
@@ -1510,24 +1607,25 @@ knitr::kable(memory, digits = 0, col.names = c("Task", "Peak memory (Mb)"))
 
 | Task                                     | Peak memory (Mb) |
 |:-----------------------------------------|-----------------:|
-| Load flipFISH and data only              |              154 |
-| misread.qc, maxHam = 1                   |              276 |
-| misread.qc.DG, maxHam = 1, N_cells = 300 |              374 |
-| misread.qc, maxHam = 3                   |              316 |
+| Load flipFISH and data only              |              159 |
+| misread.qc, maxHam = 1                   |              222 |
+| misread.qc.DG, maxHam = 1, N_cells = 300 |              237 |
+| misread.qc, maxHam = 3                   |              356 |
 
 Neither method is memory-hungry. Subtracting the first row, which is the
 cost of an R session with the package and data loaded, each needs on the
 order of a hundred megabytes at maxHam = 1. The CP method’s largest
 structure is the matrix of derivatives of every barcode’s expected count
-with respect to every parameter (819\times 813 numbers, a few copies of
-which are held at once). The DG method’s is the batch of Gaussian draws
-for the most numerous kind of spot, which may be the empty ones. The
-last row shows the cost of a larger table of correctable reads, which
-grows quickly with maxHam, from about 24{,}000 entries at maxHam = 1 to
-about 710{,}000 at maxHam = 3, the largest value this codebook allows.
-Forks are created by the operating system as copies of the parent
-process which share its memory until they write to it, so the table is
-not duplicated for each fork.
+with respect to every parameter (819\times 813 numbers, the 813
+parameters including the number of empty spots; a few copies of which
+are held at once). The DG method’s is the batch of Gaussian draws for
+the most numerous kind of spot, which may be the empty ones. The last
+row shows the cost of a larger table of correctable reads, which grows
+quickly with maxHam, from about 24{,}000 entries at maxHam = 1 to about
+710{,}000 at maxHam = 3, the largest value this codebook allows. Forks
+are created by the operating system as copies of the parent process
+which share its memory until they write to it, so the table is not
+duplicated for each fork.
 
 ## Which to use?
 

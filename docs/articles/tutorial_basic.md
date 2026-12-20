@@ -42,12 +42,25 @@ that’s one off (i.e., one bit flip away from) the barcode for gene g and
 more than one off the barcodes for all other genes g', then it’s likely
 that the spot is an mRNA molecule of species g.
 
-Of course, “likely” does not mean “guaranteed”. It’s been known since
-the introduction of MERFISH that long barcodes, i.e., those more than
-twenty bits, can be expected to have around half of spots decoded as the
-wrong mRNA species [(Moffitt and Zhuang
-2016)](https://doi.org/10.1016/bs.mie.2016.03.020). These errors are not
-spread randomly. Some genes will have much higher error rates than
+Of course, “likely” does not mean “guaranteed”. Two measures usually
+describe MERFISH decoding: the *calling rate*, the fraction of a gene’s
+molecules decoded as that gene, and the *misidentification rate*, the
+fraction decoded as some other gene [(Chen et
+al. 2015)](https://doi.org/10.1126/science.aaa6090). At the error rates
+of the early experiments, a 28-bit code with four 1s in each barcode,
+like the one in this demo, is expected to decode about 60\\ of molecules
+correctly and at most 8\\ as the wrong gene, and run-wide
+misidentification rates of about 4\\ have since been reported [(Xia et
+al. 2019)](https://doi.org/10.1073/pnas.1912459116). That sounds
+reassuring, but both are fractions of a gene’s molecules: they say where
+its molecules go. Whether its count can be trusted depends on what lands
+on its barcode: its own molecules, misreads of other genes, and
+background (spots decoded where there is no transcript). Misreads and
+background fall on a barcode whatever the abundance of its gene, so a
+rare gene can lose few of its molecules and still have a count made up
+mostly of false spots [(D’Alessio et
+al. 2021)](https://doi.org/10.48550/arXiv.2101.11123). These errors are
+not spread randomly. Some genes will have much higher error rates than
 others. The reason is that bit flips themselves are not random or
 uniform. The rate at which a bit flips from 1 to 0 or 0 to 1 depends on
 the bit, and whether a bit flips is not independent of whether other
@@ -57,10 +70,13 @@ bits flip. There are bit-flip correlations.
 correction](fig_decoding.png)
 
 Bit flips (outlined in red) and error correction, for a toy eight-bit
-codebook. Spots 1 to 4 hold molecules of gene A; the fifth spot is empty, so its bits are all truly 0. Spot 1 is read
-correctly. Spot 2 has one bit flip and is corrected back to gene A.
-Spots 3 and 4 each have three bit flips, enough to land one bit off a
-different barcode, to which they are (wrongly) corrected. The empty spot has three bit flips, which land it one bit off the barcode of gene B, making it a *background spot*.
+codebook. Spots 1 to 4 hold molecules of gene A; the fifth spot is
+empty, so its bits are all truly 0. Spot 1 is read correctly. Spot 2 has
+one bit flip and is corrected back to gene A. Spots 3 and 4 each have
+three bit flips, enough to land one bit off a different barcode, to
+which they are (wrongly) corrected. The empty spot has three bit flips,
+which land it one bit off the barcode of gene B, making it a *background
+spot*.
 
 The figure above shows the three ways a spot can end up counted. For a
 barcode b:
@@ -83,11 +99,20 @@ proportion of spots decoded as b which are in fact b. A second quantity,
 the *confidence ratio* (CR), was proposed as a quality-control metric by
 the developers of MERFISH: \begin{equation\*} \mathrm{CR}(b) = \frac{
 k_r(b) } { k_c(b) } \end{equation\*} That is, CR tells us the proportion
-of spots decoded as b which needed no correction. Unlike PPV, CR can be
-computed directly from the output of a MERFISH run (if the preprocessing
-software reports uncorrected counts), but it is PPV that says whether a
-barcode’s count can be trusted. The rest of this tutorial gives a basic
-overview of using flipFISH to calculate PPV.
+of spots decoded as b which needed no correction. With single-bit
+correction (\mathrm{maxHam}=1, as in this tutorial) this is the
+confidence ratio of [Moffitt and Zhuang
+(2016)](https://doi.org/10.1016/bs.mie.2016.03.020), the count of exact
+matches over the count of exact and single-bit-corrected matches; with a
+larger \mathrm{maxHam} the corrected count includes corrections at any
+distance up to it. Moffitt and Zhuang offer CR as a qualitative measure
+(a CR of 0.3 does not mean that 30\\ of the counts are correct), and a
+cutoff on it, set by the highest CR among the blanks, as a rule of
+thumb. Unlike PPV, CR can be computed directly from the output of a
+MERFISH run (if the preprocessing software reports uncorrected counts),
+but it is PPV that says whether a barcode’s count can be trusted. The
+rest of this tutorial gives a basic overview of using flipFISH to
+calculate PPV.
 
 ## What flipFISH needs
 
@@ -405,8 +430,11 @@ barcodes, is thrown out as undecodable.
 
 The answer depends on the software used to decode the run, and on how it
 was configured, so it’s worth checking for your own data. The runs used
-here were decoded with [MERlin](https://github.com/emanuega/MERlin) at
-its default settings. MERlin doesn’t count bit flips. It uses the
+here were decoded with [MERlin](https://github.com/emanuega/MERlin), in
+the version packaged with Vizgen’s MERSCOPE instrument. The run’s
+recorded settings set no distance threshold, so the default applied; the
+defaults of Vizgen’s version are not public, and those given below are
+open-source MERlin’s. MERlin doesn’t count bit flips. It uses the
 pixel-based decoding of [Moffitt et
 al. (2016)](https://doi.org/10.1073/pnas.1612826113): the intensities of
 each pixel across the bits are scaled to unit length, as is each
@@ -485,9 +513,10 @@ which the corrected counts expected for each barcode best match the
 corrected counts observed, where “best” means least mean squared log
 error (msle). There are a lot of these parameters for the large codebook
 used in this demo: a 1\rightarrow 0 and a 0\rightarrow 1 flip rate for
-each of the 28 bits, plus two correlations (one for when the first bit
-of the pair is truly 1, one for when it’s truly 0) for each of the 378
-pairs of bits, plus the number of empty spots, for 813 in all.
+each of the 28 bits, plus two correlations (one for when the later bit
+of the pair, in the order of the codebook’s columns, is truly 1, one for
+when it’s truly 0) for each of the 378 pairs of bits, plus the number of
+empty spots, for 813 in all.
 
 ``` r
 
@@ -548,7 +577,7 @@ cat("Elapsed time (minutes):", round(time_fit[["elapsed"]] / 60, 1))
 ```
 
 ``` scroll-output
-## Elapsed time (minutes): 2.2
+## Elapsed time (minutes): 5.2
 ```
 
 The printed report shows what misread.qc did. It checked the codebook,
@@ -560,7 +589,7 @@ by default 500).
 
 This call is the one we recommend, and it’s the configuration which was
 put to the test in the paper’s simulations. Its arguments deserve
-comment, as do three which were left at their defaults:
+comment, as do four which were left at their defaults:
 
 - weights controls the objective function. Its element blank sets how
   much more the count of a blank barcode matters to the fit than the
@@ -862,18 +891,22 @@ many combinations of parameters about which the counts say nothing, or
 next to nothing: the parameters can be changed together, in the right
 proportions, with little or no change in the expected count of any
 barcode. These combinations (or “directions” in parameter space) are
-left out of the calculation. For the remaining directions, the ones
-which the counts do constrain, flipFISH errs on the side of caution,
-assuming more uncertainty in the fitted parameters than the textbook
-formula would. In the paper’s simulations, the intervals contained the
-true PPV for 93% to 99% of genes when the data were simulated from the
-model itself, and less often when they were not. They manage that
-largely by being wide: for most single genes an interval is too wide to
-settle anything, and the point estimates were far more accurate than the
-intervals would suggest. An interval also says nothing about error which
-comes from the model being wrong. A barcode colored blue is one whose
-precision the model is confident about; a barcode colored black with a
-high estimate is not thereby a bad one.
+left out of the calculation, which makes the intervals narrower than
+they should be. For the remaining directions, the ones which the counts
+do constrain, flipFISH assumes more uncertainty in the fitted parameters
+than the textbook formula would, which makes them wider. The intervals
+are thus a heuristic, and how the two balance out can only be measured:
+in the paper’s simulations, fit to corrected counts alone, the intervals
+contained the true PPV for 94% to 99% of genes when the data were
+simulated from the model itself or with background of another kind (G2),
+and for 82% to 87% under a decoder and filter unlike the model (G3).
+They manage that largely by being wide: for most single genes an
+interval is too wide to settle anything, and the point estimates were
+far more accurate than the intervals would suggest. An interval also
+says nothing about error which comes from the model being wrong. A
+barcode colored blue is one whose precision the model is confident
+about; a barcode colored black with a high estimate is not thereby a bad
+one.
 
 ## Using PPV for quality control
 

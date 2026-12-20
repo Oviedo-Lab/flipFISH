@@ -4,7 +4,7 @@ Michael Barkasi, principal developer and final author
 
 Claude, initial prose drafting, software cleanup and testing
 
-December 01, 2026 (v1.0)
+December 12, 2026 (v1.3)
 
 ## Introduction
 
@@ -36,25 +36,39 @@ is read as, or corrected to, the barcode of another.
 correction](reference/figures/fig_decoding.png)
 
 Bit flips (outlined in red) and error correction, for a toy eight-bit
-codebook. Spots 1 to 4 hold molecules of gene A; the fifth spot is empty, so its bits are all truly 0. A spot counts toward a
-barcode’s *read count* if it’s read as that barcode exactly, toward its
-*corrected count* if it’s read as that barcode or corrected to it, and
-toward its *hit count* if, in addition, it really is a molecule of that
-barcode’s gene. A molecule decoded as the wrong barcode is a *transcript misread*, and an empty spot decoded as a barcode is a *background spot*.
+codebook. Spots 1 to 4 hold molecules of gene A; the fifth spot is
+empty, so its bits are all truly 0. A spot counts toward a barcode’s
+*read count* if it’s read as that barcode exactly, toward its *corrected
+count* if it’s read as that barcode or corrected to it, and toward its
+*hit count* if, in addition, it really is a molecule of that barcode’s
+gene. A molecule decoded as the wrong barcode is a *transcript misread*,
+and an empty spot decoded as a barcode is a *background spot*.
 
-It’s been known since the introduction of MERFISH that long barcodes,
-i.e., those more than twenty bits, can be expected to have around half
-of spots decoded as the wrong mRNA species [(Moffitt and Zhuang
-2016)](https://doi.org/10.1016/bs.mie.2016.03.020). These errors are not
-spread evenly over the gene panel. The rate at which a bit flips depends
-on the bit, and whether a bit flips is not independent of whether other
-bits flip, so some barcodes attract far more misreads than others. The
-standard defense is to include *blank* barcodes in the codebook, i.e.,
-barcodes assigned to no gene, and trust the count for a gene only if it
-exceeds some cutoff set by the blank counts. This is indirect. When
-deciding whether to trust the count for a barcode b, what one wants to
-know is the barcode’s *precision*, or *positive predictive value* (PPV):
-the proportion of spots decoded as b which really are b,
+The usual measures of MERFISH decoding describe what happens to a gene’s
+molecules: the *calling rate* is the fraction of them decoded as the
+right gene, and the *misidentification rate* the fraction decoded as
+some other gene [(Chen et
+al. 2015)](https://doi.org/10.1126/science.aaa6090). Over a whole run
+these can look good. At the error rates of the early experiments, a
+barcode of 28 bits with four 1s is expected to be decoded correctly
+about 60\\ of the time and as the wrong gene at most 8\\ of the time,
+and run-wide misidentification rates of about 4\\ have since been
+reported [(Xia et al. 2019)](https://doi.org/10.1073/pnas.1912459116).
+But whether a gene’s count can be trusted depends on what lands on its
+barcode, not on where its own molecules go. Misreads of other genes, and
+background (spots decoded where there is no transcript), fall on a
+barcode whatever the abundance of its gene, so a rare gene can have a
+count made up mostly of false spots [(D’Alessio et
+al. 2021)](https://doi.org/10.48550/arXiv.2101.11123). These errors are
+not spread evenly over the gene panel. The rate at which a bit flips
+depends on the bit, and whether a bit flips is not independent of
+whether other bits flip, so some barcodes attract far more misreads than
+others. The standard defense is to include *blank* barcodes in the
+codebook, i.e., barcodes assigned to no gene, and trust the count for a
+gene only if it exceeds some cutoff set by the blank counts. This is
+indirect. When deciding whether to trust the count for a barcode b, what
+one wants to know is the barcode’s *precision*, or *positive predictive
+value* (PPV): the proportion of spots decoded as b which really are b,
 
 \mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}
 
@@ -77,19 +91,18 @@ methods are provided:
 1.  misread.qc uses an analytical conditional probability model, which
     computes the expected read, corrected, and hit count of every
     barcode as an explicit function of the flip rates and correlations,
-    fit by gradient descent (L-BFGS). This is the faster method and the
-    one recommended for routine use. By default it solves for the true
-    abundance of each gene as part of the fit (*fitted* true counts), so
-    that a gene whose count can be explained by misreads and background
-    alone is given a true abundance, and a PPV, of zero. It can instead
-    take true abundances to be proportional to observed counts (*scaled*
-    true counts, fitted_true_counts = FALSE), the option with which the
-    package began.
+    fit by L-BFGS, a gradient-based quasi-Newton optimizer. This is the
+    faster method and the one recommended for routine use. By default it
+    solves for the true abundance of each gene as part of the fit
+    (*fitted* true counts), so that a gene whose count can be explained
+    by misreads and background alone is given a true abundance, and a
+    PPV, of zero. It can instead take true abundances to be proportional
+    to observed counts (*scaled* true counts, fitted_true_counts =
+    FALSE), the option with which the package began.
 2.  misread.qc.DG uses a stochastic simulation of spot decoding, in
     which the luminance of each bit of each spot is drawn from a
     correlated Gaussian distribution and thresholded (“dichotomized”)
-    into a 1 or a 0, fit by Markov chain Monte Carlo simulated
-    annealing.
+    into a 1 or a 0, explored by a simulated-annealing random walk.
 
 A third function, sim.benchmark, checks how well the first method
 recovers known flip rates and PPV values, for a given data set and
@@ -168,11 +181,12 @@ with known truth, with pass marks fixed in advance. In brief: a cutoff
 on estimated PPV separated low-count genes of high and low precision,
 which no cutoff on count can do, when data were simulated as the model
 assumes, and still did so when background was simulated in a way the
-model doesn’t describe; it did poorly when a whole decoder and filter
-unlike the model’s were simulated. Which of these a given run resembles
-is not settled, so estimates for genes with counts near the level of the
-blanks should be treated as provisional. The accompanying paper and the
-tutorials give the details.
+model doesn’t describe (for fits to corrected counts alone, under a pass
+mark amended after the result); it did poorly when a whole decoder and
+filter unlike the model’s were simulated. Which of these a given run
+resembles is not settled, so estimates for genes with counts near the
+level of the blanks should be treated as provisional. The accompanying
+paper and the tutorials give the details.
 
 The tutorials provide more detailed walkthroughs of the package and its
 options:
