@@ -1,5 +1,14 @@
 # Release Notes
 
+## Version 1.4.1 (December 19, 2026)
+
+- One of the package’s tests is changed, and nothing else: results are
+  those of version 1.4. The test that max_calls_per_step bounds a walk
+  of misread.qc.DG now counts the walk’s proposals. Before, it timed the
+  walk against a limit of ten seconds, which failed on a slower machine
+  whose walk was bounded as it should be, and would have passed on a
+  faster one whose walk was not.
+
 ## Version 1.4 (December 19, 2026)
 
 - **misread.qc.DG counts rejected proposals in resampling.** As in a

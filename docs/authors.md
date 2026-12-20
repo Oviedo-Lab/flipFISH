@@ -10,13 +10,13 @@ Source:
 [`DESCRIPTION`](https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/DESCRIPTION)
 
 Barkasi M (2026). *flipFISH: Performs Barcode-Decoding Quality Control
-for FISH-Based Spatial Transcriptomic Runs*. R package version 1.4,
+for FISH-Based Spatial Transcriptomic Runs*. R package version 1.4.1,
 <https://oviedolab.org/flipFISH/>.
 
     @Manual{,
       title = {flipFISH: Performs Barcode-Decoding Quality Control for FISH-Based Spatial Transcriptomic Runs},
       author = {Michael Barkasi},
       year = {2026},
-      note = {R package version 1.4},
+      note = {R package version 1.4.1},
       url = {https://oviedolab.org/flipFISH/},
     }

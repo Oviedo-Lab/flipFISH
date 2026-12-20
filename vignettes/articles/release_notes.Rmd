@@ -4,6 +4,10 @@ author: "Michael Barkasi (drafted by Claude)"
 date: "`r flipFISH:::.flipFISH_build_stamp('release_notes')`"
 ---
 
+## Version 1.4.1 (December 19, 2026)
+
+- One of the package's tests is changed, and nothing else: results are those of version 1.4. The test that <span class = "code_variable">max_calls_per_step</span> bounds a walk of <span class = "function">misread.qc.DG</span> now counts the walk's proposals. Before, it timed the walk against a limit of ten seconds, which failed on a slower machine whose walk was bounded as it should be, and would have passed on a faster one whose walk was not.
+
 ## Version 1.4 (December 19, 2026)
 
 - **<span class = "function">misread.qc.DG</span> counts rejected proposals in resampling.** As in a Metropolis chain, the current point is now recorded again each time a proposal is rejected, so that each point is weighted by how long the walk stays at it; the medians and quantiles returned are taken over these records. Before, each accepted point counted once. The argument <span class = "code_variable">resamples</span> is, as before, the number of proposals accepted in resampling, so a walk takes no longer. Results gain <span class = "code_variable">records_by_step</span>, the number of times each accepted step was recorded; everything else returned by step still has one entry per accepted step.

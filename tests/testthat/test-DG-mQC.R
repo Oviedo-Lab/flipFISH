@@ -154,33 +154,36 @@ test_that("misread.qc.DG's feasibility penalty runs without error and stays fini
   expect_true(all(is.finite(res$msle)))
 })
 
-# ---- 3. max_calls_per_step bounds worst-case runtime regardless of seed -----------------------
+# ---- 3. max_calls_per_step bounds the number of proposals regardless of seed ------------------
 
-test_that("max_calls_per_step bounds misread.qc.DG's runtime across seeds that would otherwise stall", {
+test_that("max_calls_per_step bounds the number of proposals misread.qc.DG makes, whatever the seed", {
   skip_if(extdata_path == "", "bundled sample_m1 data not found")
   # Same feasibility-penalty configuration test 2 uses (max_fs_bc = 1 barcode is already the
   # cheapest possible per-call cost), but with a longer schedule and max_calls_per_step = 1 -- which
-  # forces every single step to accept its first proposal, so each of these runs needs exactly
-  # n_steps = 15 total MCMCSA calls no matter how the annealing's acceptance rate behaves for a
-  # given seed. Several seeds known to need many dozens of calls without a cap (see this file's git
-  # history) are checked here specifically, to confirm the cap -- not seed luck -- is what's
-  # keeping this fast. "Seed" here is misread.qc.DG()'s own `seed` argument (its C++-side
-  # boost::random::mt19937), not R's set.seed() -- see this file's top-of-file note.
+  # forces every single step to accept its first proposal, so each of these runs makes exactly
+  # n_steps = 15 proposals no matter how the annealing's acceptance rate behaves for a given seed.
+  # Without the cap these seeds need 22 to 31. The proposals are counted (from the walk's own progress
+  # report) rather than timed: the count is the same on every machine, while a capped run takes about
+  # 1 second on one of ours and 12 on another, and an uncapped one under 2 seconds on the first. The limit
+  # on time is only a backstop against a run which hangs. "Seed" here is misread.qc.DG()'s own `seed`
+  # argument (its C++-side boost::random::mt19937), not R's set.seed() -- see this file's top-of-file note.
   d <- load_small_STdata(gene_idx = c(5, 8), n_blanks = 3)
   n_steps <- 5 + 5 + 5
 
   for (seed in c(1, 2, 6, 7, 9, 10)) {
     t0  <- Sys.time()
-    res <- misread.qc.DG(
+    log <- capture.output(res <- misread.qc.DG(
       d$STdata, d$codebook,
       resamples = 5, burnin = 5, FR_search = 5,
-      n_tracker_updates = 0, n_forks = 1, N_cells = 100,
+      n_tracker_updates = n_steps, n_forks = 1, N_cells = 100,
       weights = list(prior = 0.1, dispersion = 0.1, feasibility = 0.05),
       max_fs_bc = 1, max_calls_per_step = 1,
       seed = seed
-    )
+    ))
     elapsed <- as.numeric(Sys.time() - t0, units = "secs")
-    expect_lt(elapsed, 10) # generous margin; uncapped, these seeds take tens of seconds or more
+    calls   <- as.integer(sub(".*Calls: ", "", grep("Calls:", log, value = TRUE)))
+    expect_equal(calls, seq_len(n_steps)) # one proposal per step, reported after each
+    expect_lt(elapsed, 120)
     expect_equal(length(res$msle), n_steps)
     expect_true(all(is.finite(res$msle)))
   }
