@@ -126,9 +126,9 @@ Common ground
 </h2>
 <p>Both methods start from the same picture. A codebook <span class="math inline">\mathcal{C}</span> is an <span class="math inline">n\times m</span> matrix of ones and zeros, with one
 row for each of <span class="math inline">n</span> barcodes and one
-column for each of <span class="math inline">m</span> bits. A spot is a
-molecule with some true barcode <span class="math inline">b=\langle
-b_1,\ldots,b_m\rangle</span> from <span class="math inline">\mathcal{C}</span>, which is <em>read</em> as a
+column for each of <span class="math inline">m</span> bits. A spot which holds
+a molecule has some true barcode <span class="math inline">b=\langle
+b_1,\ldots,b_m\rangle</span> from <span class="math inline">\mathcal{C}</span>, and is <em>read</em> as a
 series of bits <span class="math inline">r=\langle
 r_1,\ldots,r_m\rangle</span>. Bit <span class="math inline">j</span> has
 <em>flipped</em> if <span class="math inline">r_j\neq b_j</span>. Two
@@ -146,16 +146,16 @@ methods mean somewhat different things by “correlation”.</p>
 probe, or the light of neighboring molecules can lead a decoder to call
 a barcode where there is no molecule of any gene in the panel. Both
 methods treat such <em>background</em> with the parameters already
-introduced. Think of the tissue as made of <em>sites</em>, each of which
-either holds a molecule or is <em>empty</em>. An empty site has a true
+introduced. A spot is a location in the tissue which is read;
+it is <em>occupied</em> if it holds a molecule and <em>empty</em> if it doesn’t. An empty spot has a true
 series of bits too, namely all <span class="math inline">0</span>s,
 which we write <span class="math inline">\mathbf{0}</span> and which is
 not a barcode. Each of its bits may flip from <span class="math inline">0</span> to <span class="math inline">1</span> at
 the rate <span class="math inline">f^{\uparrow}_j</span>, with the
 correlations <span class="math inline">c^{0}_{jk}</span> which apply to
 bits that are truly <span class="math inline">0</span>, and if enough of
-them flip, the site is decoded as some barcode. Background thus adds a
-single parameter, the number of empty sites, which we write <span class="math inline">k_T(\mathbf{0})</span>, for <span class="math inline">m(m+1)+1</span> in all.</p>
+them flip, the spot is decoded as some barcode. Background thus adds a
+single parameter, the number of empty spots, which we write <span class="math inline">k_T(\mathbf{0})</span>, for <span class="math inline">m(m+1)+1</span> in all.</p>
 <p>A read <span class="math inline">r</span> is then <em>decoded</em>.
 The spot is labelled with the barcode nearest to <span class="math inline">r</span>, provided that barcode is within <span class="code_variable">maxHam</span> bit flips of <span class="math inline">r</span> and no other barcode is just as near;
 otherwise it’s thrown out. Each spot can thus contribute to up to three
@@ -166,7 +166,7 @@ spots labelled <span class="math inline">b</span> after decoding, and
 the <em>hit count</em> <span class="math inline">k_h(b)</span> of spots
 labelled <span class="math inline">b</span> whose true barcode is <span class="math inline">b</span>. A spot labelled <span class="math inline">b</span> which is not a hit is either a
 <em>misread</em> (a molecule of another gene) or background (an empty
-site). The quantity we’re after is <span class="math display">\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}</span> The
+spot). The quantity we’re after is <span class="math display">\mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)}</span> The
 corrected count is observed. The hit count is not, which is why a model
 is needed.</p>
 <p>Both methods also share a piece of bookkeeping: a table listing every
@@ -321,10 +321,10 @@ observed mean is subtracted first, and what is left is scaled by the
 square of the factor which took the observed rate to <span class="math inline">\lambda_g</span>. A gene whose variance across cells
 does not exceed its mean gets plain Poisson counts. Blanks are given a
 true count of zero.</p>
-<p>Empty sites are simulated in just the same way as molecules. Their
+<p>Empty spots are simulated in just the same way as molecules. Their
 thresholds and their matrix <span class="math inline">\Sigma_{\mathbf{0}}</span> are built from the <span class="math inline">0\rightarrow 1</span> flip rates and the
 correlations <span class="math inline">c^{0}_{jk}</span>, the number of
-empty sites proposed for the run is scaled down to the <span class="math inline">N</span> simulated cells, and that many sites are
+empty spots proposed for the run is scaled down to the <span class="math inline">N</span> simulated cells, and that many spots are
 drawn, thresholded, and decoded. Those which are decoded as a barcode
 are its background spots.</p>
 <p>Two adjustments are needed. The observed rate of a gene is the rate
@@ -360,7 +360,7 @@ search with simulated annealing (MCMCSA). At each step of the chain:</p>
 <ol style="list-style-type: decimal">
 <li>New values are proposed for a random tenth of the bits and of the
 pairs of bits, by adding Gaussian noise to their current values, and for
-the number of empty sites (on a log scale).</li>
+the number of empty spots (on a log scale).</li>
 <li>A simulation is run with the proposed values, and another with the
 current values <em>on the same random numbers</em>, so that the two
 differ through their parameters and not through the luck of their draws.
@@ -390,7 +390,7 @@ PPV values seen over them.</p>
 worth seeing why. A walk held at temperature <span class="math inline">T</span> doesn’t sit at the minimum of its score. It
 sits above it, by about <span class="math inline">T/2</span> for every
 direction in which the score curves. With <span class="math inline">812</span> flip rates and correlations (not counting
-the number of empty sites), a temperature of even <span class="math inline">0.006</span> (about the size of the simulation noise
+the number of empty spots), a temperature of even <span class="math inline">0.006</span> (about the size of the simulation noise
 in the score for these data) leaves the walk more than one unit above
 the minimum, when a good fit has a score near <span class="math inline">0.05</span>. The prior penalty makes the same point
 exactly: a parameter about which the data say nothing gets spread by the
@@ -553,16 +553,16 @@ running along the rows below the diagonal):</p>
 <pre class="scroll-output"><code><span><span class="co">## Sum over all 64 flip patterns: 1 </span></span>
 <span><span class="co">## Same, from the package:        1</span></span></code></pre>
 <p>None of this requires <span class="math inline">b</span> to be a
-barcode. For an empty site, <span class="math inline">b</span> is the
+barcode. For an empty spot, <span class="math inline">b</span> is the
 series of all <span class="math inline">0</span>s: <span class="math inline">T(\mathbf{0}\rightarrow r)</span> is the probability
-that an empty site is read as <span class="math inline">r</span>, every
+that an empty spot is read as <span class="math inline">r</span>, every
 bit which is <span class="math inline">1</span> in <span class="math inline">r</span> is a flip, every flip rate is a <span class="math inline">0\rightarrow 1</span> rate, and every correlation is
 a <span class="math inline">c^{0}_{jk}</span>.</p>
 <h3 id="expected-counts">
 Expected counts
 </h3>
 <p>Expected counts can be computed by adding up transformation rates.
-Suppose the true count of each barcode <span class="math inline">b'</span> in the codebook is <span class="math inline">k_T(b')</span> and the number of empty sites is
+Suppose the true count of each barcode <span class="math inline">b'</span> in the codebook is <span class="math inline">k_T(b')</span> and the number of empty spots is
 <span class="math inline">k_T(\mathbf{0})</span>, and let <span class="math inline">\mathcal{D}^{-1}(b)</span> be the set of all reads
 which the decoder corrects to <span class="math inline">b</span>
 (including <span class="math inline">b</span> itself). The expected
@@ -570,13 +570,13 @@ corrected count of <span class="math inline">b</span> is the sum, over
 every true series <span class="math inline">b'</span> (each barcode,
 and the series of all <span class="math inline">0</span>s) and every
 read <span class="math inline">r</span> which would be corrected to
-<span class="math inline">b</span>, of the number of sites of <span class="math inline">b'</span> expected to be read as <span class="math inline">r</span>: <span class="math display">\mathrm{E}[k_c(b)] =
+<span class="math inline">b</span>, of the number of spots with true series <span class="math inline">b'</span> expected to be read as <span class="math inline">r</span>: <span class="math display">\mathrm{E}[k_c(b)] =
 \sum_{b'\in\mathcal{C}\cup\{\mathbf{0}\}}\left(k_T(b')\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow
 r)\right)</span> The expected read count is the same sum restricted to
 the single read <span class="math inline">r=b</span>, the expected hit
 count is the same sum restricted to the single true barcode <span class="math inline">b'=b</span>, and the expected <em>background
 count</em>, which we write <span class="math inline">\mathrm{E}[k_0(b)]</span>, is the same sum
-restricted to the empty sites, <span class="math inline">b'=\mathbf{0}</span>: <span class="math display">\mathrm{E}[k_r(b)] =
+restricted to the empty spots, <span class="math inline">b'=\mathbf{0}</span>: <span class="math display">\mathrm{E}[k_r(b)] =
 \sum_{b'\in\mathcal{C}\cup\{\mathbf{0}\}}k_T(b')\,T(b'\rightarrow
 b)</span> <span class="math display">\mathrm{E}[k_h(b)] =
 k_T(b)\sum_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r)</span> <span class="math display">\mathrm{E}[k_0(b)] =
@@ -586,7 +586,7 @@ background are taken away, is the expected count of misreads. <span class="funct
 shares of each barcode’s expected count separately; one minus PPV is
 their sum.</p>
 <p>For the codebook used in these tutorials, with four <span class="math inline">1</span>s in every barcode and single-bit
-correction, an empty site becomes a background spot of <span class="math inline">b</span> in one of three ways: exactly the four bits
+correction, an empty spot becomes a background spot of <span class="math inline">b</span> in one of three ways: exactly the four bits
 of <span class="math inline">b</span> flip (an exact read), exactly
 three of them do (a read with one bit missing), or all four and one
 other do (a read with one bit added). For a real codebook these sums
@@ -600,12 +600,12 @@ True counts, fitted or scaled
 <p>The true counts <span class="math inline">k_T</span> are not known,
 except for blanks, which have a true count of zero. For genes they must
 come from somewhere, and <span class="function">misread.qc</span> offers
-two options. (The number of empty sites is not known either, but it’s a
+two options. (The number of empty spots is not known either, but it’s a
 parameter, estimated with the flip rates under both options.)</p>
 <p><strong>Fitted true counts</strong> (the default). The formula above
 for the expected corrected count is linear in the true counts. Write
 <span class="math inline">A(b'\rightarrow b)</span> for the
-probability that a site of <span class="math inline">b'</span> is
+probability that a spot with true series <span class="math inline">b'</span> is
 decoded as <span class="math inline">b</span>, i.e., for the inner sum:
 <span class="math display">A(b'\rightarrow
 b)=\sum_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r)</span> The
@@ -615,7 +615,7 @@ is then: <span class="math display">\mathrm{E}[k_c(b)] =
 k_T(\mathbf{0})\,A(\mathbf{0}\rightarrow b)</span> where the sum runs
 over the genes only, as blanks have no true spots, and the last term is
 the expected background on <span class="math inline">b</span>. For any
-given flip rates, correlations, and number of empty sites, then, we can
+given flip rates, correlations, and number of empty spots, then, we can
 ask, for every gene <span class="math inline">g</span>, for the true
 counts at which the expected count of <span class="math inline">g</span>
 equals its observed count: <span class="math display">\sum_{g'}\left(k_T(g')\,A(g'\rightarrow
@@ -687,7 +687,7 @@ why.</p>
 Fitting
 </h3>
 <p>Because the expected counts are an explicit function of the flip
-rates, the correlations, and the number of empty sites, so are their
+rates, the correlations, and the number of empty spots, so are their
 derivatives. <span class="function">misread.qc</span> uses these to
 minimize the mean squared log error between expected and observed
 corrected counts: <span class="math display">\mathrm{msle} =
@@ -700,7 +700,7 @@ spread of the correlations deviating from what the prior expects (<span class="c
 read counts, if uncorrected counts are available (<span class="code_variable">weights$erc</span>), and a penalty on correlations
 which the DG method could not realize as a valid correlation matrix
 (<span class="code_variable">weights$feasibility</span>). The number of
-empty sites has no prior. It starts at the value at which background
+empty spots has no prior. It starts at the value at which background
 would account for half of the observed blank counts.</p>
 <p>Two of these terms need a word. The read-count term is best left off
 for now: a real decoder turns background into exact reads far more often
@@ -734,7 +734,7 @@ Do the two models agree?
 <p>The two methods rest on different models of how bit flips come about.
 Before comparing what they say about real data, we can compare the
 models themselves. If both are handed the same flip rates, the same
-correlations, the same true counts, and the same number of empty sites,
+correlations, the same true counts, and the same number of empty spots,
 do they predict the same read, corrected, and hit counts?</p>
 <p>The package has two internal functions for exactly this question. The
 first, <span class="function">mQC_expected_at</span>, returns the counts
@@ -760,7 +760,7 @@ time and memory that takes grow with the number of spots.</p>
 <span><span class="va">bit_org</span>            <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"bit_organization.csv"</span>, package <span class="op">=</span> <span class="st">"flipFISH"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">bit_org</span>            <span class="op">&lt;-</span> <span class="va">bit_org</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">bit_org</span><span class="op">$</span><span class="va">bitNumber</span><span class="op">)</span>, <span class="op">]</span></span></code></pre></div>
 <p>For true counts, we take each gene’s observed count and give each
-blank zero. We stipulate two million empty sites, about the number
+blank zero. We stipulate two million empty spots, about the number
 fitted to these data below. For flip rates, we draw a value for each bit
 from a normal distribution centered on <span class="math inline">0.03</span>:</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
@@ -803,8 +803,8 @@ parameters and returns the PPV of each gene barcode under each:</p>
 Independent flips
 </h3>
 <p>If all the correlations are zero, the two models say the same thing:
-each bit flips independently at its own rate, at sites with a molecule
-and at empty sites alike. The simulated counts should then match the
+each bit flips independently at its own rate, at spots with a molecule
+and at empty spots alike. The simulated counts should then match the
 expected counts, up to sampling noise, whichever way the spots are
 drawn.</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
@@ -975,7 +975,7 @@ none.</p>
 <p>Two things about the drift are worth noting. Most of it is there
 already at a standard deviation of <span class="math inline">0.02</span>
 (4 points), which is about the spread of the correlations fitted to real
-data below. A likely reason is background: an empty site is decoded only
+data below. A likely reason is background: an empty spot is decoded only
 if three or four particular bits flip together, and how often that
 happens is just what a correlation changes, strongly so in the DG model.
 And the number of spots on the blanks moves in no steady direction as
@@ -1012,11 +1012,11 @@ demo</a>, timing the fit:</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span></span>
 <span>  <span class="st">"Elapsed time (seconds):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_CP</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>,</span>
 <span>  <span class="st">"\nFinal msle:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">msle</span>, <span class="fl">4</span><span class="op">)</span>,</span>
-<span>  <span class="st">"\nFitted number of empty sites:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
+<span>  <span class="st">"\nFitted number of empty spots:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 110 </span></span>
 <span><span class="co">## Final msle: 0.0636 </span></span>
-<span><span class="co">## Fitted number of empty sites: 1,784,099</span></span></code></pre>
+<span><span class="co">## Fitted number of empty spots: 1,784,099</span></span></code></pre>
 <p>True counts can be scaled instead of fitted (see <a href="#true-counts">above</a>), and we also fit the CP method that way,
 for reference:</p>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
@@ -1089,9 +1089,9 @@ little, as counts are matched by rank. It jumps when burn-in begins and
 counts are matched barcode by barcode, and then falls steadily as the
 walk cools.</p>
 <p>Here is the whole walk for all four chains, with the number of empty
-sites added:</p>
+spots added:</p>
 <div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">walk_panels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"msle (data term)"</span>, <span class="st">"Empty sites (millions)"</span>, <span class="st">"Mean flip rate (1&gt;0)"</span>, <span class="st">"Mean flip rate (0&gt;1)"</span>, <span class="st">"Mean PPV (genes)"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">walk_panels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"msle (data term)"</span>, <span class="st">"Empty spots (millions)"</span>, <span class="st">"Mean flip rate (1&gt;0)"</span>, <span class="st">"Mean flip rate (0&gt;1)"</span>, <span class="st">"Mean PPV (genes)"</span><span class="op">)</span></span>
 <span><span class="va">walk_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">dg_chains</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">n</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">x</span>       <span class="op">&lt;-</span> <span class="va">dg_chains</span><span class="op">[[</span><span class="va">n</span><span class="op">]</span><span class="op">]</span></span>
 <span>  <span class="va">n_steps</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">msle_data</span><span class="op">)</span></span>
@@ -1111,7 +1111,7 @@ sites added:</p>
 <p><img src="tutorial_methods_files/figure-html/plot_DG_full_walk-1.png" class="r-plt" alt="" width="720"></p>
 <p>The data term traces of the four chains lie nearly on top of one
 another. The other panels don’t: the chains settle on different numbers
-of empty sites and different mean flip rates, which we come back to
+of empty spots and different mean flip rates, which we come back to
 below. And here is the data term alone over burn-in and resampling, on a
 log scale:</p>
 <div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
@@ -1297,7 +1297,7 @@ fit:</p>
 <span><span class="op">}</span></span>
 <span><span class="va">fit_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="st">"CP fit"</span> <span class="op">=</span> <span class="fu">fit_row</span><span class="op">(</span><span class="va">qc_CP</span>, <span class="cn">FALSE</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">dg_chains</span>, <span class="va">fit_row</span>, is_DG <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>  <span class="st">"Mean 1&gt;0 flip rate"</span>, <span class="st">"Mean 0&gt;1 flip rate"</span>, <span class="st">"Empty sites (millions)"</span>, <span class="st">"Background, share of blank counts"</span>, <span class="st">"Blank fit (r)"</span>,</span>
+<span>  <span class="st">"Mean 1&gt;0 flip rate"</span>, <span class="st">"Mean 0&gt;1 flip rate"</span>, <span class="st">"Empty spots (millions)"</span>, <span class="st">"Background, share of blank counts"</span>, <span class="st">"Blank fit (r)"</span>,</span>
 <span>  <span class="st">"Median PPV"</span>, <span class="st">"Genes with PPV of at least 0.8"</span>, <span class="st">"1&gt;0 rates against CP fit, r across bits"</span>, <span class="st">"0&gt;1 rates against CP fit, r across bits"</span>,</span>
 <span>  <span class="st">"PPV against CP fit, Spearman correlation"</span>, <span class="st">"PPV against CP fit, mean absolute difference"</span></span>
 <span><span class="op">)</span></span>
@@ -1340,7 +1340,7 @@ fit:</p>
 <td align="right">0.048</td>
 </tr>
 <tr class="odd">
-<td align="left">Empty sites (millions)</td>
+<td align="left">Empty spots (millions)</td>
 <td align="right">1.784</td>
 <td align="right">1.063</td>
 <td align="right">0.437</td>
@@ -1451,7 +1451,7 @@ other:</p>
 <p>Two cautions about this agreement. First, it is not independent
 confirmation of the estimates. The two methods were given the same data,
 the same prior on flip rates, the same weights, and the same way of
-fitting true counts; what differs is the model of a site and the means
+fitting true counts; what differs is the model of a spot and the means
 of fitting it. Second, the chains disagree with one another where it
 matters most. For genes of high precision they agree to within a
 hundredth, but for genes of middling and low precision the estimates of
@@ -1459,16 +1459,16 @@ different chains differ by about <span class="math inline">0.05</span>
 as a matter of course (chains 2 and 3, plotted above, are the two
 furthest apart in their account of the background).</p>
 <p>That account is the other thing the chains don’t agree on. They end
-with quite different numbers of empty sites, all below the number in the
+with quite different numbers of empty spots, all below the number in the
 CP fit, and so attribute different shares of the blank counts to
 background:</p>
 <div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  fit         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">)</span>,</span>
-<span>  empty_sites <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">[</span><span class="st">"Empty sites (millions)"</span>, <span class="op">]</span> <span class="op">*</span> <span class="fl">1e6</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>,</span>
+<span>  empty_sites <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">[</span><span class="st">"Empty spots (millions)"</span>, <span class="op">]</span> <span class="op">*</span> <span class="fl">1e6</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>,</span>
 <span>  bg_share    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fl">100</span> <span class="op">*</span> <span class="va">fit_tab</span><span class="op">[</span><span class="st">"Background, share of blank counts"</span>, <span class="op">]</span><span class="op">)</span>, <span class="st">"%"</span><span class="op">)</span>,</span>
 <span>  f10         <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit_tab</span><span class="op">[</span><span class="st">"Mean 1&gt;0 flip rate"</span>, <span class="op">]</span>, <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Fit"</span>, <span class="st">"Empty sites"</span>, <span class="st">"Blank counts attributed to background"</span>, <span class="st">"Mean 1&gt;0 flip rate"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Fit"</span>, <span class="st">"Empty spots"</span>, <span class="st">"Blank counts attributed to background"</span>, <span class="st">"Mean 1&gt;0 flip rate"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
 <col width="10%">
@@ -1478,7 +1478,7 @@ background:</p>
 </colgroup>
 <thead><tr class="header">
 <th align="left">Fit</th>
-<th align="left">Empty sites</th>
+<th align="left">Empty spots</th>
 <th align="left">Blank counts attributed to background</th>
 <th align="right">Mean 1&gt;0 flip rate</th>
 </tr></thead>
@@ -1515,7 +1515,7 @@ background:</p>
 </tr>
 </tbody>
 </table>
-<p>The chains with fewer empty sites have the higher <span class="math inline">1\rightarrow 0</span> flip rates, and all four reach
+<p>The chains with fewer empty spots have the higher <span class="math inline">1\rightarrow 0</span> flip rates, and all four reach
 nearly the same value of the data term. Four chains make a pattern, not
 a test, but it is what one would see if the counts pinned down the total
 of false spots on the blanks better than its division between background
@@ -1615,8 +1615,8 @@ single unit at several values of <span class="code_variable">n_forks</span>, wit
 correlations fixed at the values fitted above. (One evaluation of the
 objective is run through an internal function, <span class="function">mQC_ecc_jacobian_at</span>, which returns the
 derivatives of the expected corrected counts, with scaled true counts
-and no empty sites; the simulation includes the fitted number of empty
-sites, scaled to <span class="math inline">300</span> cells.)</p>
+and no empty spots; the simulation includes the fitted number of empty
+spots, scaled to <span class="math inline">300</span> cells.)</p>
 <div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fitted_CP</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">qc_CP</span><span class="op">$</span><span class="va">fliprates</span><span class="op">)</span></span>
 <span><span class="va">STdata_mat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="va">STdata</span><span class="op">)</span></span>
@@ -1679,7 +1679,7 @@ through more than eight hundred dimensions is a much less efficient
 search than gradient descent: each of the chains above ran tens of
 thousands of simulations, of ten times as many cells as the simulations
 timed here. And the cost of a DG simulation is not fixed. It grows with
-the number of sites simulated, and so with <span class="code_variable">N_cells</span>, with the number of empty sites,
+the number of spots simulated, and so with <span class="code_variable">N_cells</span>, with the number of empty spots,
 and with the flip rates being tried (the higher the flip rates, the more
 spots must be simulated to end up with the observed number decoded).</p>
 <h3>
@@ -1759,8 +1759,8 @@ the cost of an R session with the package and data loaded, each needs on
 the order of a hundred megabytes at <span class="code_variable">maxHam =
 1</span>. The CP method’s largest structure is the matrix of derivatives
 of every barcode’s expected count with respect to every parameter (<span class="math inline">819\times 813</span> numbers, the <span class="math inline">813</span> parameters including the number of empty
-sites; a few copies of which are held at once). The DG method’s is the
-batch of Gaussian draws for the most numerous kind of site, which may be
+spots; a few copies of which are held at once). The DG method’s is the
+batch of Gaussian draws for the most numerous kind of spot, which may be
 the empty ones. The last row shows the cost of a larger table of
 correctable reads, which grows quickly with <span class="code_variable">maxHam</span>, from about <span class="math inline">24{,}000</span> entries at <span class="code_variable">maxHam = 1</span> to about <span class="math inline">710{,}000</span> at <span class="code_variable">maxHam = 3</span>, the largest value this codebook
 allows. Forks are created by the operating system as copies of the
@@ -1782,7 +1782,7 @@ no assumption about how the conditional probability of a flip depends on
 earlier flips. Its weakness is the search: a random walk through this
 many dimensions, steered by a noisy and expensive score. Where it earns
 its place is as an independent check. The two models agree exactly when
-bits flip independently, for molecules and for empty sites alike, which
+bits flip independently, for molecules and for empty spots alike, which
 is a strong test of both, and a simulation of dichotomized Gaussian
 spots is a way of generating data with known truth which the conditional
 probability model did not itself produce.</p>

@@ -95,7 +95,7 @@ devtools::test()
 flipFISH is computationally intense. Both of its methods estimate two
 flip rates per bit and two bit-flip correlations per pair of bits, so a
 28-bit codebook means 812 parameters (813 with the number of empty
-sites), and each evaluation of either model touches every barcode in the
+spots), and each evaluation of either model touches every barcode in the
 codebook. On Mac and Linux this work is spread across process forks (see
 the n_forks argument); on a modern multi-core machine, fitting a
 full-size MERFISH run takes minutes with the conditional probability

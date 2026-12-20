@@ -44,17 +44,17 @@ validating the method against simulations with background (see the
 accompanying paper). They change the results of a default call to
 misread.qc, misread.qc.DG, and sim.benchmark.
 
-- **Background from empty sites.** A spot need not come from a
+- **Background from empty spots.** A spot need not come from a
   transcript. All three functions take an empty_sites argument, TRUE by
-  default, under which sites with no transcript are one more source of
-  spots: such a site is read as bit flips from all zeros, and becomes a
+  default, under which spots with no transcript (empty spots) are part of
+  the model: such a spot is read as bit flips from all zeros, and becomes a
   *background* spot of whatever barcode its read is corrected to. This
-  adds one parameter, the number of empty sites, which is estimated with
+  adds one parameter, the number of empty spots, which is estimated with
   the rest. Results gain an empty_sites element (the estimate) and a
   background table giving, for each barcode, its expected background
   count and the shares of its expected count made up of background and
   of misreads; one minus PPV is the sum of the two shares. sim.benchmark
-  takes a stip_empty_sites argument for the number of empty sites in the
+  takes a stip_empty_sites argument for the number of empty spots in the
   simulated truth, set from the data by default. Set empty_sites = FALSE
   for the earlier behavior, in which every spot on a blank is taken to
   be a misread of a transcript.

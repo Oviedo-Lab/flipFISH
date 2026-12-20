@@ -139,7 +139,7 @@ zero.</li>
 <strong>Stipulate the parameters.</strong> A <span class="math inline">1\rightarrow 0</span> and a <span class="math inline">0\rightarrow 1</span> flip rate for each bit, and
 two correlations for each pair of bits, are drawn at random from the
 prior (or from another distribution, given by the argument <span class="code_variable">stip_fliprate_priors</span>). The number of empty
-sites is set through <span class="code_variable">stip_empty_sites</span>. By default it’s the
+spots is set through <span class="code_variable">stip_empty_sites</span>. By default it’s the
 number at which, under the stipulated flip rates, the blanks are
 expected to total what the table says they total. These stipulated
 values are the ground truth.</li>
@@ -148,8 +148,8 @@ values are the ground truth.</li>
 and background counts expected for each barcode under the stipulated
 values are computed analytically.</li>
 <li>
-<strong>Simulate.</strong> For every true spot, and for every empty
-site, each bit is flipped or not at random, with the probability of a
+<strong>Simulate.</strong> For every spot, occupied or empty,
+each bit is flipped or not at random, with the probability of a
 flip depending on the bit’s flip rate and on which earlier bits flipped,
 exactly as in the conditional probability model which <span class="function">misread.qc</span> fits. (The <a href="tutorial_methods.html">previous tutorial</a> spells that model
 out.) The resulting reads are decoded and counted. As the flips are
@@ -223,7 +223,7 @@ known.</p>
 <span>  <span class="va">expressed_pool</span>              <span class="op">&lt;-</span> <span class="va">STdata</span><span class="op">$</span><span class="va">counts</span><span class="op">[</span><span class="va">genes</span><span class="op">]</span><span class="op">[</span><span class="va">STdata</span><span class="op">$</span><span class="va">counts</span><span class="op">[</span><span class="va">genes</span><span class="op">]</span> <span class="op">&gt;</span> <span class="fl">5</span> <span class="op">*</span> <span class="va">blank_level</span><span class="op">]</span></span>
 <span>  <span class="va">truth</span><span class="op">[</span><span class="va">group</span> <span class="op">==</span> <span class="st">"expressed"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="va">expressed_pool</span>, <span class="va">n_group</span><span class="op">[[</span><span class="st">"expressed"</span><span class="op">]</span><span class="op">]</span>, replace <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span>  <span class="co"># A table in the format sim.benchmark expects, with the stipulated true counts in place of the observed gene</span></span>
-<span>  <span class="co"># counts. The blank rows keep their observed counts, which sim.benchmark uses only to set the number of empty sites.</span></span>
+<span>  <span class="co"># counts. The blank rows keep their observed counts, which sim.benchmark uses only to set the number of empty spots.</span></span>
 <span>  <span class="va">x</span>               <span class="op">&lt;-</span> <span class="va">STdata</span></span>
 <span>  <span class="va">x</span><span class="op">$</span><span class="va">counts</span><span class="op">[</span><span class="va">genes</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">truth</span><span class="op">)</span></span>
 <span>  <span class="va">x</span><span class="op">$</span><span class="va">rates</span>         <span class="op">&lt;-</span> <span class="va">x</span><span class="op">$</span><span class="va">counts</span> <span class="op">/</span> <span class="va">n_cells</span></span>
@@ -326,7 +326,7 @@ Is the simulation behaving?
 <span>  <span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">sim_check</span>, digits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">2</span>, <span class="fl">0</span><span class="op">)</span>, format.args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>  <span class="st">"Draw"</span>, <span class="st">"Gene spots, simulated"</span>, <span class="st">"Blank spots, simulated"</span>, <span class="st">"Blank spots, expected"</span>, <span class="st">"Background as a share of blank spots"</span>, <span class="st">"Empty sites, stipulated"</span></span>
+<span>  <span class="st">"Draw"</span>, <span class="st">"Gene spots, simulated"</span>, <span class="st">"Blank spots, simulated"</span>, <span class="st">"Blank spots, expected"</span>, <span class="st">"Background as a share of blank spots"</span>, <span class="st">"Empty spots, stipulated"</span></span>
 <span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
@@ -343,7 +343,7 @@ Is the simulation behaving?
 <th align="right">Blank spots, simulated</th>
 <th align="right">Blank spots, expected</th>
 <th align="right">Background as a share of blank spots</th>
-<th align="right">Empty sites, stipulated</th>
+<th align="right">Empty spots, stipulated</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
@@ -391,7 +391,7 @@ Is the simulation behaving?
 <p>The simulated blank counts match what’s expected, as they should. In
 these simulations background makes up 60% to 75% of the spots on blanks,
 and misreads of transcripts the rest. (That share is a consequence of
-the stipulated flip rates and the default number of empty sites. It can
+the stipulated flip rates and the default number of empty spots. It can
 be moved by setting <span class="code_variable">stip_empty_sites</span>.)</p>
 <h2>
 Recovering the parameters
@@ -502,7 +502,7 @@ genes) are matched by construction, so this is no surprise. It’s the
 reason the penalties are needed, and the reason a fitted correlation
 should never be read as a measurement.</p>
 <h3>
-Empty sites and background
+Empty spots and background
 </h3>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">bg_table</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n_draws</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="op">{</span></span>
@@ -518,7 +518,7 @@ Empty sites and background
 <span><span class="va">bg_table</span><span class="op">$</span><span class="va">sites_ratio</span> <span class="op">&lt;-</span> <span class="va">bg_table</span><span class="op">$</span><span class="va">sites_estimated</span> <span class="op">/</span> <span class="va">bg_table</span><span class="op">$</span><span class="va">sites_stipulated</span></span>
 <span><span class="va">bg_table</span><span class="op">$</span><span class="va">bg_ratio</span>    <span class="op">&lt;-</span> <span class="va">bg_table</span><span class="op">$</span><span class="va">bg_estimated</span> <span class="op">/</span> <span class="va">bg_table</span><span class="op">$</span><span class="va">bg_simulated</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">bg_table</span>, digits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span>, format.args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>, col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>  <span class="st">"Draw"</span>, <span class="st">"Empty sites, stipulated"</span>, <span class="st">"Empty sites, estimated"</span>, <span class="st">"Background spots, simulated"</span>, <span class="st">"Background spots, estimated"</span>, <span class="st">"Ratio, sites"</span>, <span class="st">"Ratio, background spots"</span></span>
+<span>  <span class="st">"Draw"</span>, <span class="st">"Empty spots, stipulated"</span>, <span class="st">"Empty spots, estimated"</span>, <span class="st">"Background spots, simulated"</span>, <span class="st">"Background spots, estimated"</span>, <span class="st">"Ratio, empty spots"</span>, <span class="st">"Ratio, background spots"</span></span>
 <span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table style="width:100%;" class="table">
 <colgroup>
@@ -532,11 +532,11 @@ Empty sites and background
 </colgroup>
 <thead><tr class="header">
 <th align="right">Draw</th>
-<th align="right">Empty sites, stipulated</th>
-<th align="right">Empty sites, estimated</th>
+<th align="right">Empty spots, stipulated</th>
+<th align="right">Empty spots, estimated</th>
 <th align="right">Background spots, simulated</th>
 <th align="right">Background spots, estimated</th>
-<th align="right">Ratio, sites</th>
+<th align="right">Ratio, empty spots</th>
 <th align="right">Ratio, background spots</th>
 </tr></thead>
 <tbody>
@@ -587,12 +587,12 @@ Empty sites and background
 </tr>
 </tbody>
 </table>
-<p>The number of empty sites and the amount of background are different
+<p>The number of empty spots and the amount of background are different
 things, and the table shows why they are kept apart. How much background
-lands on the barcodes is what the counts bear on. The number of sites
-needed to produce it depends on the <span class="math inline">0\rightarrow 1</span> flip rates, and the two trade
-against each other: somewhat lower rates and somewhat more sites give
-much the same background. The estimated number of sites should be read
+lands on the barcodes is what the counts bear on. The number of empty
+spots needed to produce it depends on the <span class="math inline">0\rightarrow 1</span> flip rates, and the two trade
+against each other: somewhat lower rates and somewhat more empty spots give
+much the same background. The estimated number of empty spots should be read
 accordingly.</p>
 <h2>
 Recovering PPV
@@ -1180,7 +1180,7 @@ overall level of the rates is held by the prior.</li>
 where the prior puts them.</li>
 <li>
 <strong>The amount of background is recovered better than the number
-of empty sites</strong>, which trades against the flip rates.</li>
+of empty spots</strong>, which trades against the flip rates.</li>
 <li>
 <strong>Estimated PPV separates low-count genes which count
 cannot.</strong> On genes matched for count, a cutoff of <span class="math inline">0.8</span> on the estimate does far better than

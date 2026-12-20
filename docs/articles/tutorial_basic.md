@@ -57,10 +57,10 @@ bits flip. There are bit-flip correlations.
 correction](fig_decoding.png)
 
 Bit flips (outlined in red) and error correction, for a toy eight-bit
-codebook. All four spots are molecules of gene A. Spot 1 is read
+codebook. Spots 1 to 4 hold molecules of gene A; the fifth spot is empty, so its bits are all truly 0. Spot 1 is read
 correctly. Spot 2 has one bit flip and is corrected back to gene A.
 Spots 3 and 4 each have three bit flips, enough to land one bit off a
-different barcode, to which they are (wrongly) corrected.
+different barcode, to which they are (wrongly) corrected. The empty spot has three bit flips, which land it one bit off the barcode of gene B, making it a *background spot*.
 
 The figure above shows the three ways a spot can end up counted. For a
 barcode b:
@@ -385,12 +385,12 @@ spots turned out to be background and not misreads of transcripts (the
 paper gives the details), so a method which ignored background would be
 explaining the blanks with the wrong mechanism.
 
-flipFISH models both with one set of parameters. A site which holds a
+flipFISH models both with one set of parameters. A spot which holds a
 transcript starts from that transcript’s barcode, and each of its bits
-may flip. A site which holds no transcript, an *empty site*, starts from
+may flip. A spot which holds no transcript, an *empty spot*, starts from
 all 0s, and becomes a background spot of b if enough of its bits flip
 from 0 to 1 for it to be read as, or corrected to, b. The only thing
-background adds to the model is one number, the number of empty sites,
+background adds to the model is one number, the number of empty spots,
 which is estimated along with the flip rates.
 
 ### How many flips can the decoder correct?
@@ -480,14 +480,14 @@ print(head(bit_org, 7))
 ### Fitting the model
 
 The main function of the package is misread.qc. It searches for the
-bit-flip rates, bit-flip correlations, and number of empty sites under
+bit-flip rates, bit-flip correlations, and number of empty spots under
 which the corrected counts expected for each barcode best match the
 corrected counts observed, where “best” means least mean squared log
 error (msle). There are a lot of these parameters for the large codebook
 used in this demo: a 1\rightarrow 0 and a 0\rightarrow 1 flip rate for
 each of the 28 bits, plus two correlations (one for when the first bit
 of the pair is truly 1, one for when it’s truly 0) for each of the 378
-pairs of bits, plus the number of empty sites, for 813 in all.
+pairs of bits, plus the number of empty spots, for 813 in all.
 
 ``` r
 
@@ -653,7 +653,7 @@ The other five elements are:
   in a column called count_true.
 - fliprates, a named vector with the fitted flip rates and correlations.
 - msle, the final value of the objective function.
-- empty_sites, the fitted number of empty sites.
+- empty_sites, the fitted number of empty spots.
 - background, a data frame with one row per barcode, of which more
   [below](#background).
 
@@ -758,16 +758,16 @@ decoders are not so simple, as the next section explains.
 
 ### Background
 
-The fitted number of empty sites is returned as empty_sites, and the
+The fitted number of empty spots is returned as empty_sites, and the
 background it implies for each barcode in background:
 
 ``` r
 
-cat("Fitted number of empty sites:", format(round(qc$empty_sites), big.mark = ","), "\n")
+cat("Fitted number of empty spots:", format(round(qc$empty_sites), big.mark = ","), "\n")
 ```
 
 ``` scroll-output
-## Fitted number of empty sites: 68,950,156
+## Fitted number of empty spots: 68,950,156
 ```
 
 ``` r
@@ -812,14 +812,14 @@ overall (2%), but it’s concentrated on the genes with the fewest spots,
 which is where it matters.
 
 Two things about these numbers should be kept in mind. The number of
-empty sites is not a count of anything physical. It’s the number of
-sites which, read through the fitted 0\rightarrow 1 flip rates, produce
-that much background, and it trades against those rates: fewer sites
-with higher rates, or more sites with lower rates, give much the same
+empty spots is not a count of anything physical. It’s the number of
+spots which, read through the fitted 0\rightarrow 1 flip rates, produce
+that much background, and it trades against those rates: fewer empty
+spots with higher rates, or more with lower rates, give much the same
 background. What the counts constrain is the background itself.
 
 And the model of background has a known fault. A pixel-based decoder
-scales the intensities at a site before matching them to barcodes, so a
+scales the intensities at a spot before matching them to barcodes, so a
 patch of background which is decoded at all tends to be decoded as an
 *exact* read of some barcode. Flips from all 0s don’t behave that way:
 three flips are far likelier than four, so the model expects background

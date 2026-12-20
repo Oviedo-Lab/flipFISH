@@ -93,14 +93,14 @@ test_that("fitted true counts are the default; scaled true counts are proportion
   expect_identical(qc_default$erctc_plus, qc_fitted$erctc_plus)
   expect_false(isTRUE(all.equal(qc_default$erctc_plus$PPV, qc_scaled$erctc_plus$PPV)))
   expect_true(isTRUE(formals(misread.qc)$fitted_true_counts) && isTRUE(formals(sim.benchmark)$fitted_true_counts))
-  # Without empty sites: one factor times the observed count (rounded to whole spots)
+  # Without empty spots: one factor times the observed count (rounded to whole spots)
   s        <- fit(fitted_true_counts = FALSE, empty_sites = FALSE)$STdata
   is_blank <- grepl("Blank", s$species)
   expect_true(all(s$count_true[is_blank] == 0))
   big   <- !is_blank & s$count_observed >= 1000
   ratio <- s$count_true[big] / s$count_observed[big]
   expect_lt(diff(range(ratio)), 0.01)
-  # With empty sites (the default): the same factor times the observed count less the expected background,
+  # With empty spots (the default): the same factor times the observed count less the expected background,
   # floored at zero
   s2 <- qc_scaled$STdata
   bg <- qc_scaled$background$ebc
@@ -192,8 +192,8 @@ test_that("init_seed changes the optimizer's starting point and nothing else", {
   # A different seed starts the optimizer somewhere else: after a few evaluations the parameters still differ
   expect_false(isTRUE(all.equal(fit_at(NULL, 3)$fliprates, fit_at(11, 3)$fliprates)))
   # The seed does not touch the scaling factor behind scaled true counts, which comes from a separate, fixed
-  # draw. Without empty sites the scaled true counts are therefore the same from any starting point; with
-  # empty sites they also depend on the fitted background, and so on where the fit has got to.
+  # draw. Without empty spots the scaled true counts are therefore the same from any starting point; with
+  # empty spots they also depend on the fitted background, and so on where the fit has got to.
   expect_identical(fit_at(NULL, 3, empty_sites = FALSE, fitted_true_counts = FALSE)$STdata$count_true, fit_at(11, 3, empty_sites = FALSE, fitted_true_counts = FALSE)$STdata$count_true)
   # Fits from different starting points end up at nearly the same PPV, for both kinds of true count
   for (fitted in c(FALSE, TRUE)) {

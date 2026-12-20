@@ -31,9 +31,9 @@ The second is that a benchmark of this kind tests whether the method recovers th
 The function <span class = "function">sim.benchmark</span> takes the same input as <span class = "function">misread.qc</span>, i.e., a codebook and a table of summary statistics, and proceeds in five steps:
 
 1. **Take the true counts.** The count given for each gene in the table is taken as its true count. Each blank's true count is zero.
-2. **Stipulate the parameters.** A $1\rightarrow 0$ and a $0\rightarrow 1$ flip rate for each bit, and two correlations for each pair of bits, are drawn at random from the prior (or from another distribution, given by the argument <span class = "code_variable">stip_fliprate_priors</span>). The number of empty sites is set through <span class = "code_variable">stip_empty_sites</span>. By default it's the number at which, under the stipulated flip rates, the blanks are expected to total what the table says they total. These stipulated values are the ground truth.
+2. **Stipulate the parameters.** A $1\rightarrow 0$ and a $0\rightarrow 1$ flip rate for each bit, and two correlations for each pair of bits, are drawn at random from the prior (or from another distribution, given by the argument <span class = "code_variable">stip_fliprate_priors</span>). The number of empty spots is set through <span class = "code_variable">stip_empty_sites</span>. By default it's the number at which, under the stipulated flip rates, the blanks are expected to total what the table says they total. These stipulated values are the ground truth.
 3. **Compute what's expected.** The read, corrected, hit, and background counts expected for each barcode under the stipulated values are computed analytically.
-4. **Simulate.** For every true spot, and for every empty site, each bit is flipped or not at random, with the probability of a flip depending on the bit's flip rate and on which earlier bits flipped, exactly as in the conditional probability model which <span class = "function">misread.qc</span> fits. (The [previous tutorial](tutorial_methods.html) spells that model out.) The resulting reads are decoded and counted. As the flips are drawn one bit at a time from Bernoulli distributions, we call this a _Bernoulli simulation_.
+4. **Simulate.** For every spot, occupied or empty, each bit is flipped or not at random, with the probability of a flip depending on the bit's flip rate and on which earlier bits flipped, exactly as in the conditional probability model which <span class = "function">misread.qc</span> fits. (The [previous tutorial](tutorial_methods.html) spells that model out.) The resulting reads are decoded and counted. As the flips are drawn one bit at a time from Bernoulli distributions, we call this a _Bernoulli simulation_.
 5. **Fit.** The simulated corrected counts are handed to <span class = "function">misread.qc</span>, as if they were data from a real run. The fit does not get to see the true counts of step 1, the parameters of step 2, or which spots were hits.
 
 Steps 4 and 5 are repeated <span class = "code_variable">n_sims</span> times, each with a fresh simulation from the same stipulated values.
@@ -81,7 +81,7 @@ make_truth <- function(seed) {
   expressed_pool              <- STdata$counts[genes][STdata$counts[genes] > 5 * blank_level]
   truth[group == "expressed"] <- sample(expressed_pool, n_group[["expressed"]], replace = TRUE)
   # A table in the format sim.benchmark expects, with the stipulated true counts in place of the observed gene
-  # counts. The blank rows keep their observed counts, which sim.benchmark uses only to set the number of empty sites.
+  # counts. The blank rows keep their observed counts, which sim.benchmark uses only to set the number of empty spots.
   x               <- STdata
   x$counts[genes] <- round(truth)
   x$rates         <- x$counts / n_cells
@@ -163,7 +163,7 @@ sim_check <- do.call(rbind, lapply(seq_len(n_draws), function(k) {
   )
 }))
 knitr::kable(sim_check, digits = c(0, 0, 0, 0, 2, 0), format.args = list(big.mark = ","), col.names = c(
-  "Draw", "Gene spots, simulated", "Blank spots, simulated", "Blank spots, expected", "Background as a share of blank spots", "Empty sites, stipulated"
+  "Draw", "Gene spots, simulated", "Blank spots, simulated", "Blank spots, expected", "Background as a share of blank spots", "Empty spots, stipulated"
 ))
 ```
 
@@ -171,7 +171,7 @@ knitr::kable(sim_check, digits = c(0, 0, 0, 0, 2, 0), format.args = list(big.mar
 bg_lo <- min(sim_check$background_share); bg_hi <- max(sim_check$background_share)
 ```
 
-The simulated blank counts match what's expected, as they should. In these simulations background makes up `r round(100 * bg_lo)`% to `r round(100 * bg_hi)`% of the spots on blanks, and misreads of transcripts the rest. (That share is a consequence of the stipulated flip rates and the default number of empty sites. It can be moved by setting <span class = "code_variable">stip_empty_sites</span>.)
+The simulated blank counts match what's expected, as they should. In these simulations background makes up `r round(100 * bg_lo)`% to `r round(100 * bg_hi)`% of the spots on blanks, and misreads of transcripts the rest. (That share is a consequence of the stipulated flip rates and the default number of empty spots. It can be moved by setting <span class = "code_variable">stip_empty_sites</span>.)
 
 <h2>Recovering the parameters</h2>
 
@@ -232,7 +232,7 @@ cat(
 
 The correlations are not recovered. The estimates stay close to zero, where the prior holds them, with a spread a small fraction of the truth's, and bear only a weak relation to the stipulated values. There are $756$ of them and the counts of $819$ barcodes to go on, most of which (the genes) are matched by construction, so this is no surprise. It's the reason the penalties are needed, and the reason a fitted correlation should never be read as a measurement.
 
-<h3>Empty sites and background</h3>
+<h3>Empty spots and background</h3>
 
 ```{r background_recovery}
 bg_table <- do.call(rbind, lapply(seq_len(n_draws), function(k) {
@@ -248,11 +248,11 @@ bg_table <- do.call(rbind, lapply(seq_len(n_draws), function(k) {
 bg_table$sites_ratio <- bg_table$sites_estimated / bg_table$sites_stipulated
 bg_table$bg_ratio    <- bg_table$bg_estimated / bg_table$bg_simulated
 knitr::kable(bg_table, digits = c(0, 0, 0, 0, 0, 2, 2), format.args = list(big.mark = ","), col.names = c(
-  "Draw", "Empty sites, stipulated", "Empty sites, estimated", "Background spots, simulated", "Background spots, estimated", "Ratio, sites", "Ratio, background spots"
+  "Draw", "Empty spots, stipulated", "Empty spots, estimated", "Background spots, simulated", "Background spots, estimated", "Ratio, empty spots", "Ratio, background spots"
 ))
 ```
 
-The number of empty sites and the amount of background are different things, and the table shows why they are kept apart. How much background lands on the barcodes is what the counts bear on. The number of sites needed to produce it depends on the $0\rightarrow 1$ flip rates, and the two trade against each other: somewhat lower rates and somewhat more sites give much the same background. The estimated number of sites should be read accordingly.
+The number of empty spots and the amount of background are different things, and the table shows why they are kept apart. How much background lands on the barcodes is what the counts bear on. The number of empty spots needed to produce it depends on the $0\rightarrow 1$ flip rates, and the two trade against each other: somewhat lower rates and somewhat more empty spots give much the same background. The estimated number of empty spots should be read accordingly.
 
 <h2>Recovering PPV</h2>
 
@@ -508,7 +508,7 @@ When data are simulated as the model assumes, with a truth set independently of 
 
 - **The pattern of $0\rightarrow 1$ flip rates across bits is recovered**, and that of the $1\rightarrow 0$ rates less well. The overall level of the rates is held by the prior.
 - **Bit-flip correlations are not recovered.** They stay where the prior puts them.
-- **The amount of background is recovered better than the number of empty sites**, which trades against the flip rates.
+- **The amount of background is recovered better than the number of empty spots**, which trades against the flip rates.
 - **Estimated PPV separates low-count genes which count cannot.** On genes matched for count, a cutoff of $0.8$ on the estimate does far better than chance, where count cutoffs do no better than chance, and it errs by discarding good genes, not by keeping bad ones.
 - **Absent genes get low estimates**, and many get exactly zero.
 - **The confidence intervals contain the truth, and for low-count genes are too wide to be of use.**

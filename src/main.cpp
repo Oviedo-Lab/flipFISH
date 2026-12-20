@@ -104,7 +104,7 @@ struct EvalResults {
     Vdbl erc;         // expected read count, ... 
     Vdbl true_counts; // true counts used for each barcode (best optimizer step): scaled or fitted, see ST_data.fitted_true_counts
     Vdbl ebc;         // expected background count, for each barcode (best optimizer step); empty unless ST_data.empty_sites
-    double k_empty = 0.0; // number of empty sites (best optimizer step); zero unless ST_data.empty_sites
+    double k_empty = 0.0; // number of empty spots (best optimizer step); zero unless ST_data.empty_sites
     int  n_evals = 0; // length of msle_hist
   };
 
@@ -201,10 +201,10 @@ struct ST_data {
     bool           fitted_true_counts = false;
     Vint           is_gene_source;      // 1 for genes, 0 for blanks
     Vdbl           true_counts_fit;     // fitted true counts: last solution (warm start for the next evaluation)
-    // Background from empty sites. An empty site is one more source of spots: its true binary series is the zero
+    // Background from empty spots. An empty spot holds no transcript: its true binary series is the zero
     // word, so each of its bits flips at its 0->1 rate (with the corr0 correlations), and it becomes a background
     // spot of barcode b when its read is corrected to b (see empty_site_rates()). The one new parameter is the
-    // number of empty sites, k_empty = bg_scale * exp(x_bg), with x_bg the last element of the optimizer's
+    // number of empty spots, k_empty = bg_scale * exp(x_bg), with x_bg the last element of the optimizer's
     // parameter vector (after the flip rates and correlations) and bg_scale the total observed corrected count.
     bool           empty_sites         = false;
     double         bg_scale            = 1.0;
@@ -268,7 +268,7 @@ struct DGStepResult {
     Vdbl   read_counts;      // length N_barcodes, natural order (genes then blanks)
     Vdbl   corrected_counts; // length N_barcodes, natural order
     Vdbl   hit_counts;       // length N_barcodes, natural order
-    Vdbl   background_counts; // length N_barcodes, natural order: spots from simulated empty sites (zeros when none are simulated)
+    Vdbl   background_counts; // length N_barcodes, natural order: simulated empty spots decoded as that barcode (zeros when none are simulated)
     Vdbl   true_counts;       // length N_barcodes, natural order: true spots simulated for each barcode this step (over the N_cells simulated cells)
     /*
      * This is the scalar sim-msle objective that drives MCMCSA acceptance (and is reported out as misread.qc.DG()'s 
@@ -1856,9 +1856,9 @@ std::tuple<Vdbl, Vdbl, Vdbl> expected_bc_counts(
   }
 
 /*
- * Background from empty sites (the zero word as a source).
+ * Background from empty spots (the zero word as a source).
  *
- * A0[b] is the probability that an empty site is decoded (after correction) as barcode b: the sum, over
+ * A0[b] is the probability that an empty spot is decoded (after correction) as barcode b: the sum, over
  * the reads r corrected to b, of the transformation rate from the zero word to r. R0[b] is the probability
  * that it is read as b exactly. Every bit of the zero word is truly zero, so only the 0->1 rates and the
  * corr0 correlations enter. Reads needing more than max_flips flips are skipped, as elsewhere. The expected
@@ -2040,8 +2040,8 @@ Vdbl transition_matrix(
 // Projected Gauss-Seidel solve of: for every gene g, sum_j T_j * A(j,g) = obs_g with T_g > 0, or
 // T_g = 0 and sum_j T_j * A(j,g) >= obs_g (the gene's observed count is already covered by misreads
 // from other genes). Blanks stay at zero. T is used as a warm start when it already has one entry
-// per barcode. When bg is non-null it gives the expected background count of each barcode (spots from
-// empty sites), which is subtracted from the observed count: the equations become
+// per barcode. When bg is non-null it gives the expected background count of each barcode (empty spots
+// decoded as it), which is subtracted from the observed count: the equations become
 // sum_j T_j * A(j,g) + bg_g = obs_g, or T_g = 0 where misreads and background together already exceed
 // obs_g. Returns the number of sweeps used.
 int solve_true_counts(
@@ -2156,7 +2156,7 @@ static ST_data prepare_STdata_for_mQC(
     auto STdata = load_STdata(bc_counts, codebook, max_flips, maxHam, verbose);
     STdata.n_forks = n_forks;
 
-    // Background from empty sites: the number of empty sites is parameterized on the log scale, relative to
+    // Background from empty spots: the number of empty spots is parameterized on the log scale, relative to
     // the total observed corrected count (see ST_data.empty_sites)
     STdata.empty_sites = empty_sites;
     STdata.bg_scale    = std::max(1.0, static_cast<double>(std::accumulate(STdata.bc_counts.begin(), STdata.bc_counts.end(), 0LL)));
@@ -2299,8 +2299,8 @@ static double mQC_msle(
   ) {
     
     // Extract parameters
-    // ... x = [rate10 | rate01 | corr1 | corr0], followed, when empty sites are modeled, by x_bg, with
-    //     number of empty sites = bg_scale * exp(x_bg)
+    // ... x = [rate10 | rate01 | corr1 | corr0], followed, when empty spots are modeled, by x_bg, with
+    //     number of empty spots = bg_scale * exp(x_bg)
     ST_data* d          = static_cast<ST_data*>(f_data);
     int      N_bits     = d->cb.N_bits;
     int      N_barcodes = d->cb.barcodes.size();
@@ -2325,7 +2325,7 @@ static double mQC_msle(
     if (do_grad) grad_ecc_flat.assign(static_cast<size_t>(N_barcodes) * n_fr, 0.0);
     if (do_erc)  grad_erc_flat.assign(static_cast<size_t>(N_barcodes) * n_fr, 0.0);
     
-    // Background: expected count on each barcode of spots from empty sites, bgc[b] = k0 * A0[b], and of
+    // Background: expected number of empty spots decoded as each barcode, bgc[b] = k0 * A0[b], and of
     // those read exactly, k0 * R0[b] (see empty_site_rates())
     double k0 = 0.0;
     Vdbl   A0, R0, gA0, gR0, bgc;
@@ -2396,7 +2396,7 @@ static double mQC_msle(
         do_erc  ? &grad_erc_flat : nullptr
       );
     }
-    // Expected read and corrected counts: transcripts, plus empty sites when modeled
+    // Expected read and corrected counts: transcripts, plus empty spots when modeled
     Vdbl erc = std::get<0>(erchc);
     Vdbl ecc = std::get<1>(erchc);
     if (bg) {
@@ -2450,7 +2450,7 @@ static double mQC_msle(
          * With fitted true counts, the true counts move with the parameters. For the genes with a positive
          * true count (set P) the constraint sum_j T_j A(j,g) + bg_g = obs_g holds, so B dT = -G_P, with
          * B[g][j] = A(j,g) and G_g the fixed-true-count gradient of ecc_g (a row of grad_ecc_flat, plus the
-         * gradient of the background bg_g when empty sites are modeled). The loss changes through T by
+         * gradient of the background bg_g when empty spots are modeled). The loss changes through T by
          * v' dT, with v_j = sum_b coeffs_b A(j,b) + sum_b coeffs_erc_b R(j,b). With lambda solving
          * A_PP lambda = v (A_PP[j][g] = A(j,g)), the total gradient is the fixed-true-count gradient minus
          * sum_{g in P} lambda_g G_g: the same weighted sum of rows as before, with adjusted coefficients.
@@ -2505,7 +2505,7 @@ static double mQC_msle(
     }
     
     // Gaussian-prior + dispersion penalty on flip rates and bit-flip correlations (shared with the
-    // DG fit's MCMCSA objective -- see fr_prior_penalty() above). The number of empty sites has no prior.
+    // DG fit's MCMCSA objective -- see fr_prior_penalty() above). The number of empty spots has no prior.
     if (d->prior_weight > 0.0 || d->dispersion_weight > 0.0) {
       msle += fr_prior_penalty(fr, d->fr_priors, d->prior_weight, d->dispersion_weight, do_grad, &grad);
     }
@@ -2621,7 +2621,7 @@ List mQC(
     bool          verbose         = true,     // Print progress to the console
     bool          fitted_true_counts = false, // false: scaled true counts (observed count times one misread-loss scaler, set once); true: fitted true counts (solved at every evaluation)
     int           init_seed       = 0,        // Seed for the draw of the starting parameters from the priors; 0 or less uses the fixed default seed
-    bool          empty_sites     = false     // Model background: spots from empty sites, read as bit flips of the zero word; adds one parameter, the number of empty sites
+    bool          empty_sites     = false     // Model background: empty spots, read as bit flips of the zero word; adds one parameter, the number of empty spots
   ) {
    
     // Set console output for the duration of this call
@@ -2646,10 +2646,10 @@ List mQC(
     int          N_barcodes    = STdata.cb.barcodes.size(); 
     int          corr_free     = N_bits * (N_bits - 1) / 2;
     size_t       n_fr          = 2*N_bits + 2*corr_free;            // flip rates and correlations
-    size_t       n             = n_fr + (empty_sites ? 1 : 0);      // ... plus x_bg, when empty sites are modeled
+    size_t       n             = n_fr + (empty_sites ? 1 : 0);      // ... plus x_bg, when empty spots are modeled
     unsigned int mQC_init_seed = init_seed > 0 ? static_cast<unsigned int>(init_seed) : 918273645u; // fixed default, so that a fit is reproducible across calls
-    const double x_bg_bound    = 30.0; // number of empty sites = bg_scale * exp(x_bg), so between about 1e-13 and 1e13 times the total observed count
-    // Starting value of x_bg, given starting flip rates: the number of empty sites at which the expected
+    const double x_bg_bound    = 30.0; // number of empty spots = bg_scale * exp(x_bg), so between about 1e-13 and 1e13 times the total observed count
+    // Starting value of x_bg, given starting flip rates: the number of empty spots at which the expected
     // background accounts for half of the observed blank counts. There is no prior to draw it from.
     auto init_x_bg = [&](const Vdbl& x_fr) {
       FlipRates fr_start = pack_fr(x_fr, N_bits);
@@ -2936,7 +2936,7 @@ List mQC(
    
     // Pack results
     for (int k = 0; k < (int)n_fr; ++k) {fr(k)  = x0[k];}
-    // Background: expected count on each barcode of spots from empty sites, and the number of empty sites
+    // Background: expected number of empty spots decoded as each barcode, and the number of empty spots
     NumericVector ebc(N_barcodes, empty_sites ? 0.0 : NA_REAL);
     if (empty_sites) {for (int i = 0; i < N_barcodes; ++i) {ebc[i] = STdata.eval_results.ebc[i];}}
     for (int i = 0; i < N_barcodes; ++i) {
@@ -2961,8 +2961,8 @@ List mQC(
       _["fliprates"]          = fr,
       _["erctc_plus"]         = erchc_plus, // Values for read count, corrected count, hit count, CR, and PPV analytically implied by fr
       _["msle"]               = minf,
-      _["ebc"]                = ebc,                                                      // expected background count per barcode (NA when empty sites are not modeled)
-      _["empty_sites"]        = empty_sites ? STdata.eval_results.k_empty : NA_REAL       // estimated number of empty sites (NA when not modeled)
+      _["ebc"]                = ebc,                                                      // expected background count per barcode (NA when empty spots are not modeled)
+      _["empty_sites"]        = empty_sites ? STdata.eval_results.k_empty : NA_REAL       // estimated number of empty spots (NA when not modeled)
     );
   }
 
@@ -2984,7 +2984,7 @@ double mQC_msle_at(
     List                       weights         = List(), // See Weights/pack_weights(): blank/prior/dispersion/erc/feasibility, all defaulted there
     int                        max_fs_bc = 40,
     bool                       fitted_true_counts = false, // See mQC()
-    bool                       empty_sites = false         // See mQC(); when true, FR carries one more element at its end, x_bg, with number of empty sites = (total observed corrected count) * exp(x_bg)
+    bool                       empty_sites = false         // See mQC(); when true, FR carries one more element at its end, x_bg, with number of empty spots = (total observed corrected count) * exp(x_bg)
   ) {
 
     // Load in data and set up the msle objective, mirroring mQC()'s setup exactly so the result
@@ -3243,11 +3243,11 @@ NumericMatrix mQC_ehc_jacobian_at(
  * Bernoulli simulation functions (mQC)
  */
 
-// Simulate spots (or empty sites) with a given true binary series, by sequential Bernoulli draws from the
+// Simulate spots, occupied or empty, with a given true binary series, by sequential Bernoulli draws from the
 // conditional probability model, and decode them. hit_label is the index of the barcode whose spots these
-// are, or -1 when the true series is not a barcode (an empty site, whose true series is the zero word).
+// are, or -1 when the true series is not a barcode (an empty spot, whose true series is the zero word).
 Vint simulate_spots_from(
-    uint64_t                true_bc,               // True binary series of the sites to simulate
+    uint64_t                true_bc,               // True binary series of the spots to simulate
     int                     hit_label,             // Index of the barcode with that series, or -1 if none
     int                     count,                 // Number of spots to simulate
     const FlipRates&        fr,
@@ -3328,7 +3328,7 @@ Vint simulate_barcode_spots(
     return simulate_spots_from(barcodes[b], b, count, fr, correction_table, barcodes, rng);
   }
 
-// Simulate and decode empty sites: their true binary series is the zero word, so those corrected to a
+// Simulate and decode empty spots: their true binary series is the zero word, so those corrected to a
 // barcode are its background spots, and none is a hit. Returns read counts followed by corrected counts
 // (2 * N_barcodes). The seed offset keeps this stream apart from those of the barcodes (ran_seed + b).
 Vint simulate_empty_sites(
@@ -3478,8 +3478,8 @@ List test_fr_recovery(
     int           n_restarts           = 1,
     bool          verbose              = true,
     bool          fitted_true_counts   = false, // Passed to mQC() and mQC_msle_at(): scaled (false) or fitted (true) true counts
-    double        stip_empty_sites     = 0.0,   // Number of empty sites in the simulated truth (0: every simulated spot comes from a transcript; negative: set from the data, so that the blanks are expected to total what was observed)
-    bool          empty_sites          = false  // Passed to mQC() and mQC_msle_at(): whether the fit models background from empty sites
+    double        stip_empty_sites     = 0.0,   // Number of empty spots in the simulated truth (0: every simulated spot comes from a transcript; negative: set from the data, so that the blanks are expected to total what was observed)
+    bool          empty_sites          = false  // Passed to mQC() and mQC_msle_at(): whether the fit models background from empty spots
   ) {
     VerboseGuard verbose_guard(verbose); // Set console output for the duration of this call
     Weights w = pack_weights(weights);
@@ -3591,15 +3591,15 @@ List test_fr_recovery(
     Vdbl erc_exp = std::get<0>(expected_in_sim);
     Vdbl ecc_exp = std::get<1>(expected_in_sim);
     Vdbl ehc_exp = std::get<2>(expected_in_sim);
-    // ... plus the background expected from the stipulated number of empty sites
+    // ... plus the background expected from the stipulated number of empty spots
     Vdbl ebc_exp(N_barcodes, 0.0);
     Vdbl A0, R0;
     if (stip_from_data || n_empty_stip > 0) {
       empty_site_rates(fr, STdata.cb.barcodes, STdata.correction_table_inverted, STdata.max_flips, A0, R0);
     }
     if (stip_from_data) {
-      // The number of empty sites at which the blanks are expected to total what was observed: observed
-      // blank total, less the misreads expected on blanks, over the probability that an empty site is
+      // The number of empty spots at which the blanks are expected to total what was observed: observed
+      // blank total, less the misreads expected on blanks, over the probability that an empty spot is
       // decoded as a blank. Zero if misreads alone already reach the observed total.
       double obs_blank = 0.0, misread_blank = 0.0, a0_blank = 0.0;
       for (int i : STdata.cb.blanks) {
@@ -3632,7 +3632,7 @@ List test_fr_recovery(
     IntegerMatrix orc_sim(n_sims, N_barcodes);
     IntegerMatrix occ_sim(n_sims, N_barcodes);
     IntegerMatrix ohc_sim(n_sims, N_barcodes);
-    IntegerMatrix obc_sim(n_sims, N_barcodes); // background: spots from simulated empty sites
+    IntegerMatrix obc_sim(n_sims, N_barcodes); // background: simulated empty spots decoded as each barcode
     NumericMatrix CR__sim(n_sims, N_barcodes); 
     NumericMatrix PPV_sim(n_sims, N_barcodes); 
     // ... analytic estimates based of fits of simulation data
@@ -3641,8 +3641,8 @@ List test_fr_recovery(
     NumericMatrix ehc_est(n_sims, N_barcodes); 
     NumericMatrix CR__est(n_sims, N_barcodes);
     NumericMatrix PPV_est(n_sims, N_barcodes);
-    NumericMatrix ebc_est(n_sims, N_barcodes);       // expected background count (NA when the fit does not model empty sites)
-    NumericVector empty_sites_est(n_sims, NA_REAL);  // estimated number of empty sites (NA likewise)
+    NumericMatrix ebc_est(n_sims, N_barcodes);       // expected background count (NA when the fit does not model empty spots)
+    NumericVector empty_sites_est(n_sims, NA_REAL);  // estimated number of empty spots (NA likewise)
     // ... penalized-MSLE diagnostic: fitted solution's msle vs. the true/stipulated FR's msle,
     //     both evaluated on the same simulated bc_counts under the same weights/priors, to tell
     //     apart an optimizer failure (msle_stip < msle_est) from a biased objective optimum
@@ -3665,7 +3665,7 @@ List test_fr_recovery(
         ran_seed + s, 
         n_forks
       );
-      // ... and the stipulated number of empty sites, whose spots are added to the read and corrected counts
+      // ... and the stipulated number of empty spots, whose background spots are added to the read and corrected counts
       if (bg_stip) {
         Vint bg_counts = simulate_empty_sites(n_empty_stip, fr, STdata.correction_table, STdata.cb.barcodes, ran_seed + s);
         for (int i = 0; i < N_barcodes; ++i) {
@@ -3723,9 +3723,9 @@ List test_fr_recovery(
      
       // Evaluate the same penalized objective at the true/stipulated FR, against this replicate's
       // own simulated bc_counts (the exact matrix just handed to mQC() above)
-      // ... when the fit models empty sites, the stipulated parameters include their number, on the
-      //     optimizer's scale: x_bg = log(number of empty sites / total simulated corrected count), or the
-      //     lower bound of x_bg when no empty sites were stipulated
+      // ... when the fit models empty spots, the stipulated parameters include their number, on the
+      //     optimizer's scale: x_bg = log(number of empty spots / total simulated corrected count), or the
+      //     lower bound of x_bg when no empty spots were stipulated
       Vdbl FR_at = FR;
       if (empty_sites) {
         double total_sim = 0.0;
@@ -3768,7 +3768,7 @@ List test_fr_recovery(
       // penalized-objective diagnostic (see msle_est/msle_stip declaration above)
       _["msle_est"]  = msle_est,
       _["msle_stip"] = msle_stip,
-      // background from empty sites: stipulated number and expected count, simulated count, and the fit's estimates
+      // background from empty spots: stipulated number and expected count, simulated count, and the fit's estimates
       _["empty_sites_stip"] = static_cast<double>(n_empty_stip),
       _["ebc_exp"]          = ebc_exp,
       _["obc_sim"]          = obc_sim,
@@ -4157,11 +4157,11 @@ double dg_quantile_skipna(
   }
 
 // Run DG simulation and compute msle
-// Simulate and decode empty sites as dichotomized Gaussians. Their true binary series is the zero word, so
+// Simulate and decode empty spots as dichotomized Gaussians. Their true binary series is the zero word, so
 // their thresholds come from the 0->1 rates and their Gaussian correlations from corr0, exactly as for a
 // barcode with every bit 0. Returns read counts followed by corrected counts (2 * N_barcodes); those
 // corrected to a barcode are its background spots, and none is a hit. Drawn in chunks, as the number of
-// empty sites can run to millions. The seed offset keeps this stream apart from the barcodes' (ran_seed + b).
+// empty spots can run to millions. The seed offset keeps this stream apart from the barcodes' (ran_seed + b).
 Vint simulate_empty_sites_DG(
     int              count,
     const FlipRates& fr,
@@ -4202,7 +4202,7 @@ DGStepResult dg_simulation_step(
     int                     ran_seed,
     int                     n_forks,
     boost::random::mt19937& rng,
-    double                  k_empty = 0.0, // number of empty sites in the run; 0 simulates none
+    double                  k_empty = 0.0, // number of empty spots in the run; 0 simulates none
     bool                    fitted_tc = false,   // fitted true counts: iterate each gene's true rate until its simulated count matches its observed count
     int                     n_tc_iter = 3,       // ... number of updates (each costs one more simulation)
     bool                    cp_objective = false // msle weighted and normalised as in mQC(): gene weight 1, blank weight as given, divided by the sum of weights
@@ -4213,7 +4213,7 @@ DGStepResult dg_simulation_step(
     int             N_blanks = cb.blanks.size();
     int             N_bc     = cb.barcodes.size();
    
-    // 0. Empty sites first: the number in the run, scaled to the number of simulated cells. Those corrected
+    // 0. Empty spots first: the number in the run, scaled to the number of simulated cells. Those corrected
     //    to a barcode are its background spots.
     Vint bg_counts; // read counts, then corrected counts
     if (k_empty > 0.0) {
@@ -4412,7 +4412,7 @@ List mQC_DG_objective_at(
     int           maxHam,
     int           n_forks,
     int           N_cells,
-    double        k_empty,                  // number of empty sites in the run (0 for none)
+    double        k_empty,                  // number of empty spots in the run (0 for none)
     double        blank_weight,
     bool          fitted_true_counts,
     int           n_true_count_iter,
@@ -4457,7 +4457,7 @@ List mQC_DG(
     int           max_calls_per_step     = 0,
     unsigned int  seed                   = 726354819,
     bool          verbose                = true,
-    bool          empty_sites            = false, // Model background: empty sites, simulated as dichotomized Gaussians from the zero word; adds one parameter to the walk, the number of empty sites
+    bool          empty_sites            = false, // Model background: empty spots, simulated as dichotomized Gaussians from the zero word; adds one parameter to the walk, the number of empty spots
     List          control                = List() // optional switches (see misread.qc.DG()'s @param control): fitted_true_counts, n_true_count_iter, cp_objective
   ) {
    
@@ -4486,7 +4486,7 @@ List mQC_DG(
     int    ctl_n_noise       = control.containsElementNamed("n_noise_sims")       ? as<int>(control["n_noise_sims"])          : 10;
     bool   ctl_adapt_temp    = control.containsElementNamed("adapt_temperature")  ? as<bool>(control["adapt_temperature"])    : true;  // false: the acceptance-rate check changes step sizes only
     bool   ctl_burnin_search = control.containsElementNamed("burnin_from_search") ? as<bool>(control["burnin_from_search"])   : false; // burn-in starts from the search's end point (correlations zeroed), not a fresh prior draw
-    double ctl_bg_step       = control.containsElementNamed("bg_step_factor")     ? as<double>(control["bg_step_factor"])     : 10.0;  // step of the log number of empty sites, as a multiple of the flip-rate step
+    double ctl_bg_step       = control.containsElementNamed("bg_step_factor")     ? as<double>(control["bg_step_factor"])     : 10.0;  // step of the log number of empty spots, as a multiple of the flip-rate step
    
     // Extract key consants
     int N_bits     = STdata.cb.N_bits;
@@ -4539,7 +4539,7 @@ List mQC_DG(
     //     of misread.qc()'s own point-estimate fliprates vector, same length/layout (2*N_bits rates then
     //     2*corr_free correlations), just a posterior median across the chain instead of an L-BFGS optimum.
     std::vector<Vdbl> resample_background; // per-barcode background counts, same window
-    Vdbl              resample_k_empty;    // number of empty sites, same window
+    Vdbl              resample_k_empty;    // number of empty spots, same window
     Vdbl              k_empty_hist(n_steps, NA_REAL);
     std::vector<Vdbl> resample_rate10, resample_rate01, resample_corr1, resample_corr0;
     resample_rate10.reserve(resamples + 1);
@@ -4576,7 +4576,7 @@ List mQC_DG(
     Vdbl      FR_current = draw_random_fr(STdata, fr_priors, fresh_seed());
     FlipRates fr_current = pack_fr(FR_current, N_bits);
    
-    // Number of empty sites, when modeled: walked on the log scale, k_empty = bg_scale * exp(x_bg), with
+    // Number of empty spots, when modeled: walked on the log scale, k_empty = bg_scale * exp(x_bg), with
     // bg_scale the total observed corrected count (as in mQC()). It has no prior. It starts where, under the
     // conditional probability model at the starting flip rates, background accounts for half of the observed
     // blank counts (see mQC()), and its proposal step is bg_step_factor times the flip-rate step.
@@ -4740,7 +4740,7 @@ List mQC_DG(
         if (corr0_next[k] < -1.0 || corr0_next[k] > 1.0) {corr0_next[k] = fr_current.corr0[k];}
       }
      
-      // Propose a new number of empty sites, on the log scale (drawn only when empty sites are modeled, so
+      // Propose a new number of empty spots, on the log scale (drawn only when empty spots are modeled, so
       // that the walk without them is unchanged)
       double x_bg_next = x_bg_current;
       if (empty_sites) {
@@ -4927,8 +4927,8 @@ List mQC_DG(
       fliprates[2*N_bits + corr_free + k] = dg_median_skipna(c0);
     }
    
-    // Background: median over the resamples window of the number of empty sites and of each barcode's
-    // background count (NA when empty sites are not modeled)
+    // Background: median over the resamples window of the number of empty spots and of each barcode's
+    // background count (NA when empty spots are not modeled)
     NumericVector ebc(N_barcodes, NA_REAL);
     double        k_empty_med = NA_REAL;
     if (empty_sites) {
@@ -5020,7 +5020,7 @@ NumericMatrix mQC_expected_at(
     int                        maxHam,
     int                        n_forks,
     int                        max_flips,
-    double                     empty_sites = 0.0 // Number of empty sites; when positive, their expected background is added to erc and ecc and returned in a fourth column, "ebc"
+    double                     empty_sites = 0.0 // Number of empty spots; when positive, their expected background is added to erc and ecc and returned in a fourth column, "ebc"
   ) {
     VerboseGuard verbose_guard(false);
     auto prepped = prepare_forward_at(FR, true_counts, codebook, maxHam);
@@ -5067,7 +5067,7 @@ IntegerMatrix mQC_simulate_at(
     int                        n_forks,
     int                        seed,
     bool                       dichotomized_gaussian,
-    int                        empty_sites = 0 // Number of empty sites to simulate; when positive, the spots they yield are added to orc and occ and returned in a fourth column, "obc"
+    int                        empty_sites = 0 // Number of empty spots to simulate; when positive, the background spots they yield are added to orc and occ and returned in a fourth column, "obc"
   ) {
     VerboseGuard verbose_guard(false);
     auto prepped = prepare_forward_at(FR, true_counts, codebook, maxHam);

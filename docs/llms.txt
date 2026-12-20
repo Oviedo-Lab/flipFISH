@@ -36,11 +36,11 @@ is read as, or corrected to, the barcode of another.
 correction](reference/figures/fig_decoding.png)
 
 Bit flips (outlined in red) and error correction, for a toy eight-bit
-codebook. All four spots are molecules of gene A. A spot counts toward a
+codebook. Spots 1 to 4 hold molecules of gene A; the fifth spot is empty, so its bits are all truly 0. A spot counts toward a
 barcode’s *read count* if it’s read as that barcode exactly, toward its
 *corrected count* if it’s read as that barcode or corrected to it, and
 toward its *hit count* if, in addition, it really is a molecule of that
-barcode’s gene.
+barcode’s gene. A molecule decoded as the wrong barcode is a *transcript misread*, and an empty spot decoded as a barcode is a *background spot*.
 
 It’s been known since the introduction of MERFISH that long barcodes,
 i.e., those more than twenty bits, can be expected to have around half
@@ -69,7 +69,7 @@ especially, and then working out what those flip rates imply about where
 the spots decoded as each barcode came from. A decoded spot need not
 come from a molecule at all: background fluorescence is sometimes
 decoded as a barcode. flipFISH models such *background* with the same
-parameters, as bit flips at sites which hold no molecule, and reports
+parameters, as bit flips at spots which hold no molecule, and reports
 for each barcode what share of its count is expected to be background
 and what share misreads of other genes. Two mathematically independent
 methods are provided:

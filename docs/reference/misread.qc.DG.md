@@ -151,7 +151,7 @@ misread.qc.DG(
   Standard deviation of the largest Gaussian proposal for a flip rate;
   proposals for correlations are scaled by the pair's prior standard
   deviation relative to the largest, and the logarithm of the number of
-  empty sites takes the flip-rate step. Default 0.01 (0.2 under
+  empty spots takes the flip-rate step. Default 0.01 (0.2 under
   `control$legacy`).
 
 - min_step_size_divider:
@@ -235,10 +235,10 @@ misread.qc.DG(
 
 - empty_sites:
 
-  Logical; whether to model background from empty sites (see the
-  "Background from empty sites" section of
+  Logical; whether to model background from empty spots (see the
+  "Background from empty spots" section of
   [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)).
-  If `TRUE` (the default), empty sites are simulated at every step, in
+  If `TRUE` (the default), empty spots are simulated at every step, in
   the number currently proposed for the run scaled to `N_cells`, and the
   true rate of each gene is its observed rate less the rate of
   background simulated on its barcode. If `FALSE`, every simulated spot
@@ -253,7 +253,7 @@ misread.qc.DG(
   counts, the earlier weighting of the msle, no shared random numbers,
   temperatures from `max_temperature`, a fresh prior draw and held mean
   flip rates at burn-in, a rising number of parameters perturbed, and a
-  step for empty sites ten times the flip-rate step), and the defaults
+  step for empty spots ten times the flip-rate step), and the defaults
   of `max_step_size`, `min_step_size_divider`, `weights` and
   `fliprate_priors` are the earlier ones. `fitted_true_counts` (default
   `TRUE`): fit each gene's true rate at every simulation, by repeating
@@ -296,7 +296,7 @@ misread.qc.DG(
   the share of the bits, and of the bit pairs, perturbed in each
   proposal, chosen at random each time; unset, the number perturbed
   rises within each phase from one to all. `bg_step_factor` (default 1):
-  the proposal size for the logarithm of the number of empty sites, as a
+  the proposal size for the logarithm of the number of empty spots, as a
   multiple of the flip-rate step.
 
 ## Value
@@ -351,7 +351,7 @@ A list giving:
   search and of burn-in (`NA` if not measured). `temperature_by_step`,
   `step_size_by_step`: the temperature and proposal size at each step,
   after any adjustment. `empty_sites`, `empty_sites_by_step`,
-  `background`: the estimated number of empty sites, its value at each
+  `background`: the estimated number of empty spots, its value at each
   step, and the background count simulated on each barcode.
 
 - `PPV_by_step`: a data frame, one row per accepted MCMCSA step and one
@@ -392,7 +392,7 @@ several hundred barcodes.
 ## The walk
 
 Each proposal perturbs a random tenth of the bits and of the bit pairs,
-and the logarithm of the number of empty sites. It is compared with the
+and the logarithm of the number of empty spots. It is compared with the
 current point simulated on the same random numbers, and accepted with
 probability \\\min(1, \exp(-\Delta E/T))\\, for \\\Delta E\\ the
 difference in the penalized objective and \\T\\ the temperature. A walk

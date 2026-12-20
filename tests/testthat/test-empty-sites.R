@@ -1,13 +1,13 @@
 # File written by Claude Fable 5.2
 
-# Tests for background from empty sites (misread.qc(empty_sites = TRUE)).
+# Tests for background from empty spots (misread.qc(empty_sites = TRUE)).
 #
-# An empty site is one more source of spots. Its true binary series is the zero word, so each of its bits
+# An empty spot holds no transcript. Its true binary series is the zero word, so each of its bits
 # flips at its 0->1 rate, with the corr0 correlations, and it becomes a background spot of barcode b when its
-# read is corrected to b. The model gains one parameter, the number of empty sites, which the optimizer sees
-# as x_bg, with number of empty sites = (total observed corrected count) * exp(x_bg).
+# read is corrected to b. The model gains one parameter, the number of empty spots, which the optimizer sees
+# as x_bg, with number of empty spots = (total observed corrected count) * exp(x_bg).
 #
-# Checked here: the probability that an empty site is decoded as each barcode, against brute-force
+# Checked here: the probability that an empty spot is decoded as each barcode, against brute-force
 # enumeration and against simulation; the objective's gradient, against finite differences, for both kinds
 # of true count and with and without read counts; and the shape of what misread.qc() returns.
 
@@ -42,7 +42,7 @@ FR0 <- c(
 )
 zero_counts <- rep(0L, nrow(cb_mat))
 
-# ---- probability that an empty site is decoded as each barcode ---------------------------------------------
+# ---- probability that an empty spot is decoded as each barcode ---------------------------------------------
 
 test_that("expected background matches brute-force enumeration when flips are independent", {
   FR_ind <- c(FR0[1:(2 * n_bits)], rep(0, 2 * n_corr))
@@ -71,7 +71,7 @@ test_that("expected background matches brute-force enumeration when flips are in
   expect_true(all(e[, "ehc"] == 0))
 })
 
-test_that("with no empty sites the forward model is unchanged", {
+test_that("with no empty spots the forward model is unchanged", {
   tc <- as.integer(counts); tc[11:14] <- 0L
   e0 <- flipFISH:::mQC_expected_at(FR0, tc, cb_mat, maxHam, n_forks, 8L)
   e1 <- flipFISH:::mQC_expected_at(FR0, tc, cb_mat, maxHam, n_forks, 8L, 0)
@@ -79,7 +79,7 @@ test_that("with no empty sites the forward model is unchanged", {
   expect_identical(e0, e1)
 })
 
-test_that("simulated empty sites give the expected background, with correlated flips", {
+test_that("simulated empty spots give the expected background, with correlated flips", {
   k_empty <- 2e6L
   e <- flipFISH:::mQC_expected_at(FR0, zero_counts, cb_mat, maxHam, n_forks, 8L, k_empty)
   o <- flipFISH:::mQC_simulate_at(FR0, zero_counts, cb_mat, maxHam, n_forks, 11L, FALSE, k_empty)
@@ -92,12 +92,12 @@ test_that("simulated empty sites give the expected background, with correlated f
   expect_true(sum(e[, "ebc"]) > 1000) # the comparison is not vacuous
 })
 
-test_that("a negative number of empty sites is refused", {
+test_that("a negative number of empty spots is refused", {
   expect_error(flipFISH:::mQC_expected_at(FR0, zero_counts, cb_mat, maxHam, n_forks, 8L, -1), "non-negative")
   expect_error(flipFISH:::mQC_simulate_at(FR0, zero_counts, cb_mat, maxHam, n_forks, 1L, FALSE, -1L), "non-negative")
 })
 
-test_that("empty sites simulated as dichotomized Gaussians give the expected background when flips are independent", {
+test_that("empty spots simulated as dichotomized Gaussians give the expected background when flips are independent", {
   # With no correlations, thresholded independent Gaussians are independent Bernoulli flips, so the two
   # noise models agree exactly and the conditional probability model's expectation applies to both
   FR_ind  <- c(FR0[1:(2 * n_bits)], rep(0, 2 * n_corr))
@@ -141,7 +141,7 @@ expect_gradient_matches <- function(counts_mat, weights, fitted) {
   gf <- fd_gradient(counts_mat, weights, fitted)
   expect_equal(attr(ga, "value"), msle_at(X0, counts_mat, weights, fitted), tolerance = 1e-12)
   expect_equal(as.numeric(ga), gf, tolerance = 1e-5)
-  # the derivative with respect to the number of empty sites is not vacuous
+  # the derivative with respect to the number of empty spots is not vacuous
   expect_true(abs(gf[n_fr + 1]) > 1e-6)
 }
 
@@ -170,20 +170,20 @@ test_that("gradient matches finite differences: no penalties, blank weight 1", {
   expect_gradient_matches(bc_counts, list(), FALSE)
 })
 
-test_that("a vanishing number of empty sites reproduces the fit without them (fitted true counts)", {
+test_that("a vanishing number of empty spots reproduces the fit without them (fitted true counts)", {
   off <- NULL
   capture.output(off <- flipFISH:::mQC_msle_at(FR0, bc_counts, cb_mat, maxHam, n_forks, 5L, list(), w, 40L, TRUE, FALSE))
   expect_equal(msle_at(c(FR0, -30), bc_counts, w, TRUE), off, tolerance = 1e-9)
 })
 
-test_that("the parameter vector must carry x_bg exactly when empty sites are modeled", {
+test_that("the parameter vector must carry x_bg exactly when empty spots are modeled", {
   expect_error(capture.output(flipFISH:::mQC_msle_at(FR0, bc_counts, cb_mat, maxHam, n_forks, 5L, list(), w, 40L, TRUE, TRUE)))
   expect_error(capture.output(flipFISH:::mQC_msle_at(X0,  bc_counts, cb_mat, maxHam, n_forks, 5L, list(), w, 40L, TRUE, FALSE)))
 })
 
 # ---- misread.qc() -------------------------------------------------------------------------------------------
 
-test_that("misread.qc returns the background table and the number of empty sites", {
+test_that("misread.qc returns the background table and the number of empty spots", {
   for (fitted in c(FALSE, TRUE)) {
     qc <- misread.qc(
       as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, max_flips = 5, maxeval = 30,
@@ -205,7 +205,7 @@ test_that("misread.qc returns the background table and the number of empty sites
   }
 })
 
-test_that("empty sites are modeled by default", {
+test_that("empty spots are modeled by default", {
   qc <- misread.qc(as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, max_flips = 5, maxeval = 5, verbose = FALSE)
   expect_false(is.null(qc$background))
   expect_true(qc$empty_sites > 0)
@@ -222,7 +222,7 @@ test_that("max_flips = 0 (no limit) gives the same fit and intervals as max_flip
   }
 })
 
-test_that("misread.qc without empty sites returns neither", {
+test_that("misread.qc without empty spots returns neither", {
   qc <- misread.qc(as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, max_flips = 5, maxeval = 5, empty_sites = FALSE, verbose = FALSE)
   expect_null(qc$background)
   expect_null(qc$empty_sites)
@@ -231,7 +231,7 @@ test_that("misread.qc without empty sites returns neither", {
 
 # ---- sim.benchmark() ----------------------------------------------------------------------------------------
 
-test_that("sim.benchmark simulates stipulated empty sites and reports the fit's background", {
+test_that("sim.benchmark simulates stipulated empty spots and reports the fit's background", {
   bm <- sim.benchmark(
     as.data.frame(bc_counts), as.data.frame(cb_mat), n_sims = 2, maxHam = 1, max_flips = 8, maxeval = 20,
     weights = w, fitted_true_counts = TRUE, stip_empty_sites = 5e4, verbose = FALSE
@@ -250,7 +250,7 @@ test_that("sim.benchmark simulates stipulated empty sites and reports the fit's 
   expect_equal(ncol(bm$fr__est), n_fr)
 })
 
-test_that("sim.benchmark with no empty sites, and a fit which does not model them, is as before", {
+test_that("sim.benchmark with no empty spots, and a fit which does not model them, is as before", {
   bm <- sim.benchmark(
     as.data.frame(bc_counts), as.data.frame(cb_mat), n_sims = 1, maxHam = 1, max_flips = 5, maxeval = 5,
     weights = w, empty_sites = FALSE, stip_empty_sites = 0, verbose = FALSE
@@ -263,7 +263,7 @@ test_that("sim.benchmark with no empty sites, and a fit which does not model the
 
 # ---- misread.qc.DG() ----------------------------------------------------------------------------------------
 
-test_that("misread.qc.DG walks the number of empty sites and returns the background table", {
+test_that("misread.qc.DG walks the number of empty spots and returns the background table", {
   dg <- function(...) misread.qc.DG(
     as.data.frame(bc_counts), as.data.frame(cb_mat), maxHam = 1, n_forks = 1, N_cells = 100,
     FR_search = 4, burnin = 4, resamples = 8, max_calls_per_step = 3, max_step_size = 0.02,
@@ -280,23 +280,23 @@ test_that("misread.qc.DG walks the number of empty sites and returns the backgro
   expect_equal(length(qc$fliprates), n_fr)
   # the same seed gives the same walk
   expect_identical(dg()$empty_sites_by_step, qc$empty_sites_by_step)
-  # without empty sites nothing about background is returned
+  # without empty spots nothing about background is returned
   qc0 <- dg(empty_sites = FALSE)
   expect_null(qc0$background)
   expect_null(qc0$empty_sites)
 })
 
-test_that("by default sim.benchmark sets the number of empty sites so that blanks total what was observed", {
+test_that("by default sim.benchmark sets the number of empty spots so that blanks total what was observed", {
   blanks <- 11:14
   bm <- sim.benchmark(
     as.data.frame(bc_counts), as.data.frame(cb_mat), n_sims = 1, maxHam = 1, max_flips = 8, maxeval = 5,
     weights = w, verbose = FALSE
   )
   expect_true(bm$empty_sites_stip > 0)
-  # expected blank total (misreads plus background) equals the observed one, up to rounding the number of sites
+  # expected blank total (misreads plus background) equals the observed one, up to rounding the number of spots
   expect_equal(sum(bm$ecc_exp[blanks]), sum(counts[blanks]), tolerance = 0.01)
   expect_true(sum(bm$ebc_exp[blanks]) > 0)
-  # where misreads alone already exceed the observed blank total, no empty sites are simulated
+  # where misreads alone already exceed the observed blank total, no empty spots are simulated
   low <- bc_counts; low[blanks, "counts"] <- 0; low[blanks, "rates"] <- 0
   bm0 <- sim.benchmark(
     as.data.frame(low), as.data.frame(cb_mat), n_sims = 1, maxHam = 1, max_flips = 8, maxeval = 5,

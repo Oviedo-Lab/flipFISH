@@ -32,8 +32,8 @@ apart, and benchmarks their run time and memory use.
 
 Both methods start from the same picture. A codebook \mathcal{C} is an
 n\times m matrix of ones and zeros, with one row for each of n barcodes
-and one column for each of m bits. A spot is a molecule with some true
-barcode b=\langle b_1,\ldots,b_m\rangle from \mathcal{C}, which is
+and one column for each of m bits. A spot which holds a molecule has some
+true barcode b=\langle b_1,\ldots,b_m\rangle from \mathcal{C}, and is
 *read* as a series of bits r=\langle r_1,\ldots,r_m\rangle. Bit j has
 *flipped* if r_j\neq b_j. Two rates describe how often that happens for
 bit j: f^{\downarrow}\_j = \mathrm{P}(r_j = 0\mid b_j = 1)
@@ -51,13 +51,13 @@ Not every decoded spot is a molecule. Autofluorescence, unbound probe,
 or the light of neighboring molecules can lead a decoder to call a
 barcode where there is no molecule of any gene in the panel. Both
 methods treat such *background* with the parameters already introduced.
-Think of the tissue as made of *sites*, each of which either holds a
-molecule or is *empty*. An empty site has a true series of bits too,
+A spot is a location in the tissue which is read; it is *occupied*
+if it holds a molecule and *empty* if it doesn't. An empty spot has a true series of bits too,
 namely all 0s, which we write \mathbf{0} and which is not a barcode.
 Each of its bits may flip from 0 to 1 at the rate f^{\uparrow}\_j, with
 the correlations c^{0}\_{jk} which apply to bits that are truly 0, and
-if enough of them flip, the site is decoded as some barcode. Background
-thus adds a single parameter, the number of empty sites, which we write
+if enough of them flip, the spot is decoded as some barcode. Background
+thus adds a single parameter, the number of empty spots, which we write
 k_T(\mathbf{0}), for m(m+1)+1 in all.
 
 A read r is then *decoded*. The spot is labelled with the barcode
@@ -67,7 +67,7 @@ can thus contribute to up to three counts: the *read count* k_r(b) of
 spots read as exactly b, the *corrected count* k_c(b) of spots labelled
 b after decoding, and the *hit count* k_h(b) of spots labelled b whose
 true barcode is b. A spot labelled b which is not a hit is either a
-*misread* (a molecule of another gene) or background (an empty site).
+*misread* (a molecule of another gene) or background (an empty spot).
 The quantity we’re after is \mathrm{PPV}(b) = \frac{k_h(b)}{k_c(b)} The
 corrected count is observed. The hit count is not, which is why a model
 is needed.
@@ -246,11 +246,11 @@ k_T(c,g)\sim\mathrm{Poisson}(\Lambda\_{cg}) (The c here stands for
 summary statistics. This is what the rates and variance columns of the
 input are for. Blanks are given a true count of zero.
 
-Empty sites are simulated in just the same way as molecules. Their
+Empty spots are simulated in just the same way as molecules. Their
 thresholds and their matrix \Sigma\_{\mathbf{0}} are built from the
 0\rightarrow 1 flip rates and the correlations c^{0}\_{jk}, the number
-of empty sites proposed for the run is scaled down to the N simulated
-cells, and that many sites are drawn, thresholded, and decoded. Those
+of empty spots proposed for the run is scaled down to the N simulated
+cells, and that many spots are drawn, thresholded, and decoded. Those
 which are decoded as a barcode are its background spots.
 
 Two adjustments are needed. The observed rate of a gene is the rate at
@@ -291,7 +291,7 @@ each step of the chain:
 
 1.  New values are proposed for a random tenth of the bits and of the
     pairs of bits, by adding Gaussian noise to their current values, and
-    for the number of empty sites (on a log scale).
+    for the number of empty spots (on a log scale).
 2.  A simulation is run with the proposed values, and another with the
     current values *on the same random numbers*, so that the two differ
     through their parameters and not through the luck of their draws.
@@ -478,27 +478,27 @@ cat("Sum over all", nrow(all_patterns), "flip patterns:", total, "\nSame, from t
 ## Same, from the package:        1
 ```
 
-None of this requires b to be a barcode. For an empty site, b is the
+None of this requires b to be a barcode. For an empty spot, b is the
 series of all 0s: T(\mathbf{0}\rightarrow r) is the probability that an
-empty site is read as r, every bit which is 1 in r is a flip, every flip
+empty spot is read as r, every bit which is 1 in r is a flip, every flip
 rate is a 0\rightarrow 1 rate, and every correlation is a c^{0}\_{jk}.
 
 ### Expected counts
 
 Expected counts can be computed by adding up transformation rates.
 Suppose the true count of each barcode b' in the codebook is k_T(b') and
-the number of empty sites is k_T(\mathbf{0}), and let
+the number of empty spots is k_T(\mathbf{0}), and let
 \mathcal{D}^{-1}(b) be the set of all reads which the decoder corrects
 to b (including b itself). The expected corrected count of b is the sum,
 over every true series b' (each barcode, and the series of all 0s) and
-every read r which would be corrected to b, of the number of sites of b'
+every read r which would be corrected to b, of the number of spots with true series b'
 expected to be read as r: \mathrm{E}\[k_c(b)\] =
 \sum\_{b'\in\mathcal{C}\cup\\\mathbf{0}\\}\left(k_T(b')\sum\_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow
 r)\right) The expected read count is the same sum restricted to the
 single read r=b, the expected hit count is the same sum restricted to
 the single true barcode b'=b, and the expected *background count*, which
 we write \mathrm{E}\[k_0(b)\], is the same sum restricted to the empty
-sites, b'=\mathbf{0}: \mathrm{E}\[k_r(b)\] =
+spots, b'=\mathbf{0}: \mathrm{E}\[k_r(b)\] =
 \sum\_{b'\in\mathcal{C}\cup\\\mathbf{0}\\}k_T(b')\\T(b'\rightarrow b)
 \mathrm{E}\[k_h(b)\] =
 k_T(b)\sum\_{r\in\mathcal{D}^{-1}(b)}T(b\rightarrow r)
@@ -510,7 +510,7 @@ the background and misread shares of each barcode’s expected count
 separately; one minus PPV is their sum.
 
 For the codebook used in these tutorials, with four 1s in every barcode
-and single-bit correction, an empty site becomes a background spot of b
+and single-bit correction, an empty spot becomes a background spot of b
 in one of three ways: exactly the four bits of b flip (an exact read),
 exactly three of them do (a read with one bit missing), or all four and
 one other do (a read with one bit added). For a real codebook these sums
@@ -523,12 +523,12 @@ would require more than that many flips.
 
 The true counts k_T are not known, except for blanks, which have a true
 count of zero. For genes they must come from somewhere, and misread.qc
-offers two options. (The number of empty sites is not known either, but
+offers two options. (The number of empty spots is not known either, but
 it’s a parameter, estimated with the flip rates under both options.)
 
 **Fitted true counts** (the default). The formula above for the expected
 corrected count is linear in the true counts. Write A(b'\rightarrow b)
-for the probability that a site of b' is decoded as b, i.e., for the
+for the probability that a spot with true series b' is decoded as b, i.e., for the
 inner sum: A(b'\rightarrow
 b)=\sum\_{r\in\mathcal{D}^{-1}(b)}T(b'\rightarrow r) The expected
 corrected count of a barcode b is then: \mathrm{E}\[k_c(b)\] =
@@ -536,7 +536,7 @@ corrected count of a barcode b is then: \mathrm{E}\[k_c(b)\] =
 k_T(\mathbf{0})\\A(\mathbf{0}\rightarrow b) where the sum runs over the
 genes only, as blanks have no true spots, and the last term is the
 expected background on b. For any given flip rates, correlations, and
-number of empty sites, then, we can ask, for every gene g, for the true
+number of empty spots, then, we can ask, for every gene g, for the true
 counts at which the expected count of g equals its observed count:
 \sum\_{g'}\left(k_T(g')\\A(g'\rightarrow g)\right) +
 k_T(\mathbf{0})\\A(\mathbf{0}\rightarrow g) = k_c(g) That’s one linear
@@ -610,7 +610,7 @@ says why.
 ### Fitting
 
 Because the expected counts are an explicit function of the flip rates,
-the correlations, and the number of empty sites, so are their
+the correlations, and the number of empty spots, so are their
 derivatives. misread.qc uses these to minimize the mean squared log
 error between expected and observed corrected counts: \mathrm{msle} =
 \frac{1}{\sum_b
@@ -623,7 +623,7 @@ penalty on the spread of the correlations deviating from what the prior
 expects (weights\$dispersion), a second msle term for read counts, if
 uncorrected counts are available (weights\$erc), and a penalty on
 correlations which the DG method could not realize as a valid
-correlation matrix (weights\$feasibility). The number of empty sites has
+correlation matrix (weights\$feasibility). The number of empty spots has
 no prior. It starts at the value at which background would account for
 half of the observed blank counts.
 
@@ -656,7 +656,7 @@ to the parameters translate that covariance into a variance for PPV.
 The two methods rest on different models of how bit flips come about.
 Before comparing what they say about real data, we can compare the
 models themselves. If both are handed the same flip rates, the same
-correlations, the same true counts, and the same number of empty sites,
+correlations, the same true counts, and the same number of empty spots,
 do they predict the same read, corrected, and hit counts?
 
 The package has two internal functions for exactly this question. The
@@ -693,7 +693,7 @@ bit_org            <- bit_org[order(bit_org$bitNumber), ]
 ```
 
 For true counts, we take each gene’s observed count and give each blank
-zero. We stipulate two million empty sites, about the number fitted to
+zero. We stipulate two million empty spots, about the number fitted to
 these data below. For flip rates, we draw a value for each bit from a
 normal distribution centered on 0.03:
 
@@ -743,8 +743,8 @@ forward_compare <- function(
 ### Independent flips
 
 If all the correlations are zero, the two models say the same thing:
-each bit flips independently at its own rate, at sites with a molecule
-and at empty sites alike. The simulated counts should then match the
+each bit flips independently at its own rate, at spots with a molecule
+and at empty spots alike. The simulated counts should then match the
 expected counts, up to sampling noise, whichever way the spots are
 drawn.
 
@@ -895,7 +895,7 @@ when there are none.
 Two things about the drift are worth noting. Most of it is there already
 at a standard deviation of 0.02 (4 points), which is about the spread of
 the correlations fitted to real data below. A likely reason is
-background: an empty site is decoded only if three or four particular
+background: an empty spot is decoded only if three or four particular
 bits flip together, and how often that happens is just what a
 correlation changes, strongly so in the DG model. And the number of
 spots on the blanks moves in no steady direction as the correlations
@@ -934,14 +934,14 @@ time_CP <- system.time(
 cat(
   "Elapsed time (seconds):", round(time_CP[["elapsed"]]),
   "\nFinal msle:", round(qc_CP$msle, 4),
-  "\nFitted number of empty sites:", format(round(qc_CP$empty_sites), big.mark = ",")
+  "\nFitted number of empty spots:", format(round(qc_CP$empty_sites), big.mark = ",")
 )
 ```
 
 ``` scroll-output
 ## Elapsed time (seconds): 109 
 ## Final msle: 0.0636 
-## Fitted number of empty sites: 1,784,099
+## Fitted number of empty spots: 1,784,099
 ```
 
 True counts can be scaled instead of fitted (see [above](#true-counts)),
@@ -1038,11 +1038,11 @@ are matched barcode by barcode, and then falls steadily as the walk
 cools.
 
 Here is the whole walk for all four chains, with the number of empty
-sites added:
+spots added:
 
 ``` r
 
-walk_panels <- c("msle (data term)", "Empty sites (millions)", "Mean flip rate (1>0)", "Mean flip rate (0>1)", "Mean PPV (genes)")
+walk_panels <- c("msle (data term)", "Empty spots (millions)", "Mean flip rate (1>0)", "Mean flip rate (0>1)", "Mean PPV (genes)")
 walk_df <- do.call(rbind, lapply(names(dg_chains), function(n) {
   x       <- dg_chains[[n]]
   n_steps <- length(x$msle_data)
@@ -1065,7 +1065,7 @@ ggplot(walk_df, aes(x = step, y = value, color = chain)) +
 
 The data term traces of the four chains lie nearly on top of one
 another. The other panels don’t: the chains settle on different numbers
-of empty sites and different mean flip rates, which we come back to
+of empty spots and different mean flip rates, which we come back to
 below. And here is the data term alone over burn-in and resampling, on a
 log scale:
 
@@ -1226,7 +1226,7 @@ fit_row <- function(x, is_DG) {
 }
 fit_tab <- cbind("CP fit" = fit_row(qc_CP, FALSE), sapply(dg_chains, fit_row, is_DG = TRUE))
 rownames(fit_tab) <- c(
-  "Mean 1>0 flip rate", "Mean 0>1 flip rate", "Empty sites (millions)", "Background, share of blank counts", "Blank fit (r)",
+  "Mean 1>0 flip rate", "Mean 0>1 flip rate", "Empty spots (millions)", "Background, share of blank counts", "Blank fit (r)",
   "Median PPV", "Genes with PPV of at least 0.8", "1>0 rates against CP fit, r across bits", "0>1 rates against CP fit, r across bits",
   "PPV against CP fit, Spearman correlation", "PPV against CP fit, mean absolute difference"
 )
@@ -1240,7 +1240,7 @@ knitr::kable(data.frame(Quantity = rownames(fit_tab), fit_show, check.names = FA
 |:---|---:|---:|---:|---:|---:|
 | Mean 1\>0 flip rate | 0.099 | 0.098 | 0.107 | 0.093 | 0.108 |
 | Mean 0\>1 flip rate | 0.043 | 0.050 | 0.053 | 0.051 | 0.048 |
-| Empty sites (millions) | 1.784 | 1.063 | 0.437 | 1.116 | 0.750 |
+| Empty spots (millions) | 1.784 | 1.063 | 0.437 | 1.116 | 0.750 |
 | Background, share of blank counts | 0.383 | 0.309 | 0.138 | 0.327 | 0.196 |
 | Blank fit (r) | 0.895 | 0.894 | 0.876 | 0.892 | 0.893 |
 | Median PPV | 0.698 | 0.711 | 0.702 | 0.698 | 0.697 |
@@ -1299,7 +1299,7 @@ cat(
 Two cautions about this agreement. First, it is not independent
 confirmation of the estimates. The two methods were given the same data,
 the same prior on flip rates, the same weights, and the same way of
-fitting true counts; what differs is the model of a site and the means
+fitting true counts; what differs is the model of a spot and the means
 of fitting it. Second, the chains disagree with one another where it
 matters most. For genes of high precision they agree to within a
 hundredth, but for genes of middling and low precision the estimates of
@@ -1308,7 +1308,7 @@ and 3, plotted above, are the two furthest apart in their account of the
 background).
 
 That account is the other thing the chains don’t agree on. They end with
-quite different numbers of empty sites, all below the number in the CP
+quite different numbers of empty spots, all below the number in the CP
 fit, and so attribute different shares of the blank counts to
 background:
 
@@ -1316,13 +1316,13 @@ background:
 
 knitr::kable(data.frame(
   fit         = colnames(fit_tab),
-  empty_sites = format(round(fit_tab["Empty sites (millions)", ] * 1e6), big.mark = ","),
+  empty_sites = format(round(fit_tab["Empty spots (millions)", ] * 1e6), big.mark = ","),
   bg_share    = paste0(round(100 * fit_tab["Background, share of blank counts", ]), "%"),
   f10         = round(fit_tab["Mean 1>0 flip rate", ], 3)
-), row.names = FALSE, col.names = c("Fit", "Empty sites", "Blank counts attributed to background", "Mean 1>0 flip rate"))
+), row.names = FALSE, col.names = c("Fit", "Empty spots", "Blank counts attributed to background", "Mean 1>0 flip rate"))
 ```
 
-| Fit | Empty sites | Blank counts attributed to background | Mean 1\>0 flip rate |
+| Fit | Empty spots | Blank counts attributed to background | Mean 1\>0 flip rate |
 |:---|:---|:---|---:|
 | CP fit | 1,784,099 | 38% | 0.099 |
 | Chain 1 | 1,062,694 | 31% | 0.098 |
@@ -1330,7 +1330,7 @@ knitr::kable(data.frame(
 | Chain 3 | 1,115,809 | 33% | 0.093 |
 | Chain 4 | 750,190 | 20% | 0.108 |
 
-The chains with fewer empty sites have the higher 1\rightarrow 0 flip
+The chains with fewer empty spots have the higher 1\rightarrow 0 flip
 rates, and all four reach nearly the same value of the data term. Four
 chains make a pattern, not a test, but it is what one would see if the
 counts pinned down the total of false spots on the blanks better than
@@ -1408,8 +1408,8 @@ scales, we time a single unit at several values of n_forks, with the
 flip rates and correlations fixed at the values fitted above. (One
 evaluation of the objective is run through an internal function,
 mQC_ecc_jacobian_at, which returns the derivatives of the expected
-corrected counts, with scaled true counts and no empty sites; the
-simulation includes the fitted number of empty sites, scaled to 300
+corrected counts, with scaled true counts and no empty spots; the
+simulation includes the fitted number of empty spots, scaled to 300
 cells.)
 
 ``` r
@@ -1450,7 +1450,7 @@ more than eight hundred dimensions is a much less efficient search than
 gradient descent: each of the chains above ran tens of thousands of
 simulations, of ten times as many cells as the simulations timed here.
 And the cost of a DG simulation is not fixed. It grows with the number
-of sites simulated, and so with N_cells, with the number of empty sites,
+of spots simulated, and so with N_cells, with the number of empty spots,
 and with the flip rates being tried (the higher the flip rates, the more
 spots must be simulated to end up with the observed number decoded).
 
@@ -1521,7 +1521,7 @@ order of a hundred megabytes at maxHam = 1. The CP method’s largest
 structure is the matrix of derivatives of every barcode’s expected count
 with respect to every parameter (819\times 813 numbers, a few copies of
 which are held at once). The DG method’s is the batch of Gaussian draws
-for the most numerous kind of site, which may be the empty ones. The
+for the most numerous kind of spot, which may be the empty ones. The
 last row shows the cost of a larger table of correctable reads, which
 grows quickly with maxHam, from about 24{,}000 entries at maxHam = 1 to
 about 710{,}000 at maxHam = 3, the largest value this codebook allows.
@@ -1546,7 +1546,7 @@ no assumption about how the conditional probability of a flip depends on
 earlier flips. Its weakness is the search: a random walk through this
 many dimensions, steered by a noisy and expensive score. Where it earns
 its place is as an independent check. The two models agree exactly when
-bits flip independently, for molecules and for empty sites alike, which
+bits flip independently, for molecules and for empty spots alike, which
 is a strong test of both, and a simulation of dichotomized Gaussian
 spots is a way of generating data with known truth which the conditional
 probability model did not itself produce.

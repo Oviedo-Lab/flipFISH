@@ -18,7 +18,7 @@ estimates for low-count genes; to test those, pass an `STdata` whose
 gene counts are a truth stipulated independently of any observed counts,
 with some genes at zero (the benchmarking tutorial shows how). The
 blanks' counts in `STdata` are used only to set the default number of
-empty sites. Also, `fitted_true_counts` sets how the fits to the
+empty spots. Also, `fitted_true_counts` sets how the fits to the
 simulated data handle true counts, exactly as in `misread.qc`.
 
 ## Usage
@@ -218,28 +218,28 @@ sim.benchmark(
 - empty_sites:
 
   Logical; whether to model background, i.e., spots which come from no
-  transcript at all (see the "Background from empty sites" section
-  below). If `TRUE` (the default), sites with no transcript are added as
-  one more source of spots, which adds one parameter to the fit: the
-  number of empty sites. If `FALSE`, every spot is taken to come from a
+  transcript at all (see the "Background from empty spots" section
+  below). If `TRUE` (the default), spots with no transcript (empty spots) are
+  added to the model, which adds one parameter to the fit: the
+  number of empty spots. If `FALSE`, every spot is taken to come from a
   transcript, so that every spot on a blank is a misread.
 
 - stip_empty_sites:
 
-  Number of empty sites in the simulated truth, i.e., of sites with no
+  Number of empty spots in the simulated truth, i.e., of spots with no
   transcript, which are read as bit flips from all zeros and yield
   background spots on whatever barcode their read is corrected to (see
-  the "Background from empty sites" section of
+  the "Background from empty spots" section of
   [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)).
   The default, `NULL`, sets the number from the data: it is the number
   at which, under the stipulated flip rates and correlations, the blanks
   are expected to total what was observed, i.e., the observed blank
   total less the misreads expected on blanks, divided by the probability
-  that an empty site is decoded as a blank (zero if misreads alone
+  that an empty spot is decoded as a blank (zero if misreads alone
   already reach the observed total). The number used is returned as
   `empty_sites_stip`. Supply 0 to simulate no background, so that every
   simulated spot comes from a transcript. Whether the *fit* models empty
-  sites is set separately, by `empty_sites`.
+  spots is set separately, by `empty_sites`.
 
 ## Value
 
@@ -284,19 +284,19 @@ first, then blanks, each sorted by decreasing rate.
   analytically implied by `fr__est`, for each barcode (columns) in each
   simulation (rows).
 
-- `empty_sites_stip`, `ebc_exp`: The stipulated number of empty sites,
+- `empty_sites_stip`, `ebc_exp`: The stipulated number of empty spots,
   and a vector giving the background count analytically expected for
   each barcode given it and `fr_stip` (included in `erc_exp` and
   `ecc_exp`).
 
 - `obc_sim`: Integer matrix giving the background count observed for
-  each barcode (columns) in each simulation (rows), i.e., the spots
-  which came from simulated empty sites (included in `orc_sim` and
+  each barcode (columns) in each simulation (rows), i.e., the simulated
+  empty spots decoded as that barcode (included in `orc_sim` and
   `occ_sim`).
 
 - `ebc_est`, `empty_sites_est`: A matrix giving the background count
   implied by the fit for each barcode (columns) in each simulation
-  (rows), and a vector giving the fitted number of empty sites in each
+  (rows), and a vector giving the fitted number of empty spots in each
   simulation; `NA` when `empty_sites = FALSE`.
 
 - `msle_est`: A vector giving, for each simulation, the minimal mean
@@ -318,7 +318,7 @@ by `fitted_true_counts`:
   the objective, each gene's true count is solved for as the
   non-negative value at which its expected corrected count equals its
   observed corrected count, given the current flip rates, correlations,
-  and number of empty sites. A gene whose observed count is already
+  and number of empty spots. A gene whose observed count is already
   exceeded by the misreads expected from the other genes, together with
   the background expected on its barcode, gets a true count of zero, and
   hence a PPV of zero. Gene counts are then matched exactly (or

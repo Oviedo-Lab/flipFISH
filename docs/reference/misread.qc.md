@@ -4,8 +4,8 @@ This function takes summary statistics (`STdata`) from a FISH-based
 spatial transcriptomics experiment and the barcode codebook (including
 blanks labelled with "Blank") and runs L-BFGS (via NLopt) to make a
 best-fit estimate of the bit-flip rates and correlations and, by
-default, of the number of sites with no transcript which nonetheless
-yield decoded spots (background; see the "Background from empty sites"
+default, of the number of empty spots, i.e., spots with no
+transcript, some of which are nonetheless decoded as a barcode (background; see the "Background from empty spots"
 section below), and then uses the delta method to estimate a 95%
 confidence interval for the positive predictive value of each barcode.
 The estimation uses an analytic conditional probability model to
@@ -235,10 +235,10 @@ misread.qc(
 - empty_sites:
 
   Logical; whether to model background, i.e., spots which come from no
-  transcript at all (see the "Background from empty sites" section
-  below). If `TRUE` (the default), sites with no transcript are added as
-  one more source of spots, which adds one parameter to the fit: the
-  number of empty sites. If `FALSE`, every spot is taken to come from a
+  transcript at all (see the "Background from empty spots" section
+  below). If `TRUE` (the default), spots with no transcript (empty spots) are
+  added to the model, which adds one parameter to the fit: the
+  number of empty spots. If `FALSE`, every spot is taken to come from a
   transcript, so that every spot on a blank is a misread.
 
 ## Value
@@ -277,12 +277,12 @@ A list giving:
   correlations.
 
 - `empty_sites`: (only when `empty_sites = TRUE`) a single numeric
-  value, the estimated number of empty sites.
+  value, the estimated number of empty spots.
 
 - `background`: (only when `empty_sites = TRUE`) a data frame, one row
   per barcode (genes and blanks), giving the expected background count
-  (`ebc`, the number of spots on the barcode expected to come from empty
-  sites), and the shares of the expected corrected count made up of
+  (`ebc`, the number of background spots expected on the
+  barcode), and the shares of the expected corrected count made up of
   background (`background_share`) and of misreads of other genes'
   transcripts (`misread_share`). One minus `PPV` is the sum of the two
   shares.
@@ -298,7 +298,7 @@ with the 28-bit/819-barcode codebook used in development), a fit made
 without penalties can reproduce the blank counts exactly without being
 right. The rest of the recommended configuration is `bit_org` supplied
 where the imaging organization of the bits is known, fitted true counts,
-empty sites, and corrected counts alone. Fitting read counts as well
+empty spots, and corrected counts alone. Fitting read counts as well
 (`weights$erc` above zero) is not recommended at present; see the "True
 counts" section.
 [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)
@@ -311,34 +311,34 @@ along with the flip rates (the default) or *scaled* from the observed
 counts (`fitted_true_counts = FALSE`); see the "True counts" section
 below.
 
-## Background from empty sites
+## Background from empty spots
 
 A spot need not come from a transcript: autofluorescence, unbound probe,
 or the light of neighboring transcripts can lead a decoder to call a
 barcode where there is no transcript of it. With `empty_sites = TRUE`,
 such background is modeled with the same bit-flip parameters as
-misreads. A site with no transcript has a true binary series of all
+misreads. A spot with no transcript has a true binary series of all
 zeros, so each of its bits flips at its 0-to-1 rate (with the
 correlations which apply to bits that are truly 0), and it becomes a
 background spot of a barcode if enough of its bits flip for its read to
 be corrected to that barcode. The only new parameter is the number of
-empty sites, which is estimated along with the flip rates and
+empty spots, which is estimated along with the flip rates and
 correlations (it has no prior, and starts at the value at which
 background accounts for half of the observed blank counts). The expected
 corrected and read counts of every barcode then include its expected
 background, and with scaled true counts the true count of a gene becomes
 the scaling factor times its observed count less its expected background
 (floored at zero), recomputed as the fit proceeds. A limitation:
-decoders which normalize the luminance of a site before matching it to a
+decoders which normalize the luminance of a spot before matching it to a
 barcode produce exact reads of background far more often than a sequence
 of flips from all zeros allows, so the model can be expected to describe
 how many background spots fall on each barcode better than what
 proportion of them are exact reads. In
 [`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md),
-empty sites are simulated like any other spots, as dichotomized
+empty spots are simulated like any other spots, as dichotomized
 Gaussians whose true series is all zeros, and their number is walked
 along with the flip rates and correlations; as each step then simulates
-the empty sites of the run (scaled to `N_cells`), a step costs more the
+the empty spots of the run (scaled to `N_cells`), a step costs more the
 more of them there are.
 
 ## True counts
@@ -350,7 +350,7 @@ by `fitted_true_counts`:
   the objective, each gene's true count is solved for as the
   non-negative value at which its expected corrected count equals its
   observed corrected count, given the current flip rates, correlations,
-  and number of empty sites. A gene whose observed count is already
+  and number of empty spots. A gene whose observed count is already
   exceeded by the misreads expected from the other genes, together with
   the background expected on its barcode, gets a true count of zero, and
   hence a PPV of zero. Gene counts are then matched exactly (or

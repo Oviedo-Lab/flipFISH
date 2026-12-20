@@ -3,7 +3,8 @@
 # GNU GPLv3: https://www.gnu.org/licenses/gpl-3.0.en.html
 #   Copyright (c) 2026
 
-# Makes the schematic of barcode decoding used in the README and the basic demo tutorial.
+# Makes the schematic of barcode decoding used in the README, the basic demo tutorial, and the paper, whose
+# Fig/fig_decoding.png is a copy of the file made here. docs/ holds copies too (made when the site is built).
 # Run from the package root: Rscript dev/figures/make_fig_decoding.R
 
 library(ggplot2)
@@ -15,25 +16,28 @@ codebook <- rbind(
   "Blank 1" = c(0, 0, 1, 1, 1, 1, 0, 0)
 )
 
-# Four spots, all truly gene A, read with different bit flips
+# Four spots, all truly gene A, and one empty spot, read with different bit flips
 reads <- rbind(
   c(1, 1, 1, 1, 0, 0, 0, 0), # no flips: read as A
   c(1, 1, 1, 0, 0, 0, 0, 0), # one 1>0 flip: corrected to A
   c(1, 1, 0, 0, 1, 0, 0, 0), # three flips: one off B, corrected to B
-  c(0, 1, 1, 1, 1, 1, 0, 0)  # three flips: one off blank 1, corrected to blank 1
+  c(0, 1, 1, 1, 1, 1, 0, 0), # three flips: one off blank 1, corrected to blank 1
+  c(1, 0, 0, 0, 1, 1, 0, 0)  # empty spot, three 0>1 flips: one off B, corrected to B
 )
-truth      <- codebook["Gene A", ]
+truth      <- rbind(codebook[rep("Gene A", 4), ], 0) # true binary series of each row: gene A, or the zero word
 row_labels <- c(
-  "Spot 1: no flips",
-  "Spot 2: one flip",
-  "Spot 3: three flips",
-  "Spot 4: three flips"
+  "Gene A, spot 1: no flips",
+  "Gene A, spot 2: one flip",
+  "Gene A, spot 3: three flips",
+  "Gene A, spot 4: three flips",
+  "Empty spot: three flips"
 )
 outcomes <- c(
   "read as A\n(read, corrected, hit)",
   "corrected to A\n(corrected, hit)",
-  "corrected to B\n(corrected, not a hit)",
-  "corrected to blank 1\n(corrected, not a hit)"
+  "corrected to B\n(corrected, transcript misread)",
+  "corrected to blank 1\n(corrected, transcript misread)",
+  "corrected to B\n(corrected, background spot)"
 )
 
 # Long format for tiles
@@ -46,16 +50,16 @@ tiles <- function(mat, labels, panel) {
   df
 }
 df_cb    <- tiles(codebook, rownames(codebook), "Codebook")
-df_reads <- tiles(reads, row_labels, "Four spots of gene A, as read")
-df_reads$flipped <- df_reads$value != truth[df_reads$bit]
+df_reads <- tiles(reads, row_labels, "Spots, as read")
+df_reads$flipped <- df_reads$value != truth[cbind(df_reads$row, df_reads$bit)]
 df <- rbind(df_cb, df_reads)
-df$panel <- factor(df$panel, levels = c("Codebook", "Four spots of gene A, as read"))
+df$panel <- factor(df$panel, levels = c("Codebook", "Spots, as read"))
 
 df_out <- data.frame(
   label   = factor(row_labels, levels = rev(row_labels)),
   bit     = ncol(reads) + 0.8,
   outcome = outcomes,
-  panel   = factor("Four spots of gene A, as read", levels = levels(df$panel))
+  panel   = factor("Spots, as read", levels = levels(df$panel))
 )
 
 fig <- ggplot(df, aes(x = bit, y = label)) +
@@ -81,5 +85,5 @@ fig <- ggplot(df, aes(x = bit, y = label)) +
   )
 
 for (out in c("man/figures/fig_decoding.png", "vignettes/articles/fig_decoding.png")) {
-  ggsave(out, fig, width = 9, height = 4.6, dpi = 200)
+  ggsave(out, fig, width = 9, height = 5.1, dpi = 200)
 }

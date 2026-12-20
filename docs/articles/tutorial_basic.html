@@ -157,10 +157,10 @@ correlations.</p>
 <div class="figure">
 <img src="fig_decoding.png" alt="Schematic of barcode decoding, bit flips, and error correction" width="90%"><p class="caption">
 Bit flips (outlined in red) and error correction, for a toy eight-bit
-codebook. All four spots are molecules of gene A. Spot 1 is read
+codebook. Spots 1 to 4 hold molecules of gene A; the fifth spot is empty, so its bits are all truly 0. Spot 1 is read
 correctly. Spot 2 has one bit flip and is corrected back to gene A.
 Spots 3 and 4 each have three bit flips, enough to land one bit off a
-different barcode, to which they are (wrongly) corrected.
+different barcode, to which they are (wrongly) corrected. The empty spot has three bit flips, which land it one bit off the barcode of gene B, making it a <em>background spot</em>.
 </p>
 </div>
 <p>The figure above shows the three ways a spot can end up counted. For
@@ -448,14 +448,14 @@ part of one of these runs again from its raw images, most of its blank
 spots turned out to be background and not misreads of transcripts (the
 paper gives the details), so a method which ignored background would be
 explaining the blanks with the wrong mechanism.</p>
-<p>flipFISH models both with one set of parameters. A site which holds a
+<p>flipFISH models both with one set of parameters. A spot which holds a
 transcript starts from that transcript’s barcode, and each of its bits
-may flip. A site which holds no transcript, an <em>empty site</em>,
+may flip. A spot which holds no transcript, an <em>empty spot</em>,
 starts from all <span class="math inline">0</span>s, and becomes a
 background spot of <span class="math inline">b</span> if enough of its
 bits flip from <span class="math inline">0</span> to <span class="math inline">1</span> for it to be read as, or corrected to,
 <span class="math inline">b</span>. The only thing background adds to
-the model is one number, the number of empty sites, which is estimated
+the model is one number, the number of empty spots, which is estimated
 along with the flip rates.</p>
 <h3>
 How many flips can the decoder correct?
@@ -537,7 +537,7 @@ for the demo codebook:</p>
 Fitting the model
 </h3>
 <p>The main function of the package is <span class="function">misread.qc</span>. It searches for the bit-flip rates,
-bit-flip correlations, and number of empty sites under which the
+bit-flip correlations, and number of empty spots under which the
 corrected counts expected for each barcode best match the corrected
 counts observed, where “best” means least mean squared log error (msle).
 There are a lot of these parameters for the large codebook used in this
@@ -546,7 +546,7 @@ demo: a <span class="math inline">1\rightarrow 0</span> and a <span class="math 
 when the later bit of the pair, in the order of the codebook’s columns,
 is truly <span class="math inline">1</span>, one for when it’s truly
 <span class="math inline">0</span>) for each of the <span class="math inline">378</span> pairs of bits, plus the number of empty
-sites, for <span class="math inline">813</span> in all.</p>
+spots, for <span class="math inline">813</span> in all.</p>
 <div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://oviedolab.org/flipFISH/">flipFISH</a></span><span class="op">)</span></span>
 <span><span class="va">time_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span></span>
@@ -697,7 +697,7 @@ the fitted flip rates and correlations.</li>
 objective function.</li>
 <li>
 <span class="code_variable">empty_sites</span>, the fitted number of
-empty sites.</li>
+empty spots.</li>
 <li>
 <span class="code_variable">background</span>, a data frame with one
 row per barcode, of which more <a href="#background">below</a>.</li>
@@ -788,11 +788,11 @@ simple, as the next section explains.</p>
 <h3 id="background">
 Background
 </h3>
-<p>The fitted number of empty sites is returned as <span class="code_variable">empty_sites</span>, and the background it implies
+<p>The fitted number of empty spots is returned as <span class="code_variable">empty_sites</span>, and the background it implies
 for each barcode in <span class="code_variable">background</span>:</p>
 <div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Fitted number of empty sites:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Fitted number of empty sites: 68,950,156</span></span></code></pre>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Fitted number of empty spots:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">empty_sites</span><span class="op">)</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span></code></pre></div>
+<pre class="scroll-output"><code><span><span class="co">## Fitted number of empty spots: 68,950,156</span></span></code></pre>
 <div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">qc</span><span class="op">$</span><span class="va">background</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">##               ebc background_share misread_share</span></span>
@@ -822,13 +822,13 @@ to misreads of transcripts. Among gene spots background is a small share
 overall (2%), but it’s concentrated on the genes with the fewest spots,
 which is where it matters.</p>
 <p>Two things about these numbers should be kept in mind. The number of
-empty sites is not a count of anything physical. It’s the number of
-sites which, read through the fitted <span class="math inline">0\rightarrow 1</span> flip rates, produce that much
-background, and it trades against those rates: fewer sites with higher
-rates, or more sites with lower rates, give much the same background.
+empty spots is not a count of anything physical. It’s the number of
+spots which, read through the fitted <span class="math inline">0\rightarrow 1</span> flip rates, produce that much
+background, and it trades against those rates: fewer empty spots with
+higher rates, or more with lower rates, give much the same background.
 What the counts constrain is the background itself.</p>
 <p>And the model of background has a known fault. A pixel-based decoder
-scales the intensities at a site before matching them to barcodes, so a
+scales the intensities at a spot before matching them to barcodes, so a
 patch of background which is decoded at all tends to be decoded as an
 <em>exact</em> read of some barcode. Flips from all <span class="math inline">0</span>s don’t behave that way: three flips are far
 likelier than four, so the model expects background to consist mostly of
