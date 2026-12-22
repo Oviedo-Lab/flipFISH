@@ -220,8 +220,10 @@ misread.qc.DG(
   and with `prior = 0` it stays at the temperature at which burn-in
   ended. `feasibility` (default 0) penalizes correlations which need a
   large correction before they can be realized as a Gaussian correlation
-  structure. Under `control$legacy` the defaults are
-  `N_genes/N_blanks + 1`, 2, 0, 0 and 0.
+  structure (see
+  [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)).
+  Under `control$legacy` the defaults are `N_genes/N_blanks + 1`, 2, 0,
+  0 and 0.
 
 - seed:
 
@@ -596,22 +598,4 @@ dg <- misread.qc.DG(
   n_forks = 1, n_tracker_updates = 0, max_calls_per_step = 10, verbose = FALSE
 )
 dg$fliprates
-#>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
-#>  0.0602794969  0.1209916314  0.1064475691  0.1273890152  0.0852671828 
-#>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
-#>  0.1016226725  0.0284041465  0.0320048859  0.0182595103  0.0100349212 
-#>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
-#>  0.1261384427  0.0313106100 -0.0038336205  0.0000000000  0.0000000000 
-#>        corr_4        corr_5        corr_6        corr_7        corr_8 
-#>  0.0000000000  0.0004744476  0.0000000000  0.0000000000  0.0048676350 
-#>        corr_9       corr_10       corr_11       corr_12       corr_13 
-#>  0.0000000000  0.0026659784  0.0000000000 -0.0087437823  0.0131047208 
-#>       corr_14       corr_15       corr_16       corr_17       corr_18 
-#>  0.0000000000  0.0000000000 -0.0005014293  0.0000000000  0.0000000000 
-#>       corr_19       corr_20       corr_21       corr_22       corr_23 
-#>  0.0000000000  0.0014724179  0.0000000000  0.0000000000 -0.0036044475 
-#>       corr_24       corr_25       corr_26       corr_27       corr_28 
-#>  0.0000000000  0.0015202258  0.0000000000 -0.0043599344 -0.0033691860 
-#>       corr_29       corr_30 
-#>  0.0000000000  0.0000000000 
 ```

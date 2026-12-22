@@ -397,7 +397,7 @@ A 95% interval should contain the truth about 95% of the time. Here it does so f
 
 <h2 id="do-the-penalties-help">Do the penalties help?</h2>
 
-The fits above up-weighted the blanks and penalized departures from the prior. Here is the first simulated run again, fit with neither (a blank weight of $1$ and penalty weights of $0$), and with the [feasibility check](tutorial_basic.html) applied to both fits:
+The fits above up-weighted the blanks and penalized departures from the prior. Here is the first simulated run again, fit with neither (a blank weight of $1$ and penalty weights of $0$):
 
 ```{r unpenalized}
 qc_1_unpen <- misread.qc(sim_STdata(bench[[1]], truths[[1]]), codebook, bit_org = bit_org, maxHam = 1, weights = list(blank = 1, prior = 0, dispersion = 0), verbose = FALSE)
@@ -408,20 +408,20 @@ compare_fits <- function(qc, label) {
   bad  <- low & g1$PPV_true < 0.5
   corr <- qc$fliprates[grepl("^corr", names(qc$fliprates))]
   data.frame(
-    fit = label, msle = qc$msle, sd_corr = sd(corr), max_corr = max(abs(corr)), rms_gap = feasibility.check(qc, codebook)$rms_gap,
+    fit = label, msle = qc$msle, sd_corr = sd(corr), max_corr = max(abs(corr)),
     rmse_low = sqrt(mean((est - g1$PPV_true)[low]^2)), good_kept = sum(est[good] >= 0.8), bad_kept = sum(est[bad] >= 0.8)
   )
 }
 pen_table <- rbind(compare_fits(qc_1, "Recommended weights"), compare_fits(qc_1_unpen, "No penalties, blanks not up-weighted"))
-knitr::kable(pen_table, digits = c(0, 4, 3, 2, 3, 3, 0, 0), col.names = c(
-  "Fit", "Final msle", "sd of fitted correlations", "Largest fitted correlation (absolute)", "Feasibility: RMS gap", "RMSE of PPV, low-count genes", "Truly good low-count genes kept", "Truly bad low-count genes kept"
+knitr::kable(pen_table, digits = c(0, 4, 3, 2, 3, 0, 0), col.names = c(
+  "Fit", "Final msle", "sd of fitted correlations", "Largest fitted correlation (absolute)", "RMSE of PPV, low-count genes", "Truly good low-count genes kept", "Truly bad low-count genes kept"
 ))
 cat("Truly good low-count genes in this run:", sum(g1$x_blank <= 5 & g1$PPV_true >= 0.8), "  truly bad:", sum(g1$x_blank <= 5 & g1$PPV_true < 0.5))
 ```
 
 Without penalties the fit reaches a lower msle, which is no virtue: there are enough free correlations to reproduce the blank counts whatever the truth. In this run the cost was modest. The unpenalized fit's estimates for the low-count genes were somewhat less accurate, and it kept about the same genes. Data simulated from the model are the kindest case for an unpenalized fit, since there is nothing in them for the free correlations to soak up except noise. With real data the difference was larger: in the five runs of the paper, dropping the penalties raised the estimates by $0.03$ to $0.05$ on average and sent correlations to the limits of their range.
 
-The last column but three is the one to notice. The fitted correlations of the unpenalized fit have spread well beyond those of the penalized one, and the feasibility check registers it, without any knowledge of the truth.
+The fitted correlations of the unpenalized fit have also spread well beyond those of the penalized one.
 
 <h2 id="scaled-or-fitted-true-counts">Fitted or scaled true counts?</h2>
 
@@ -498,7 +498,7 @@ Three further findings bear on how to use the package:
 
 - **Fitting read counts as well made things worse**, not better, in the second and third simulations: asked to explain why so much background is read exactly, the model distorted its other parameters, and kept almost no low-count genes at all. Hence the advice to fit corrected counts alone.
 - **In the second simulation the method did as well as could be done.** A rule which knew that simulation's true parameters scored the same $0.76$. In the third it fell far short of what was possible ($0.98$).
-- **The third simulation can be told apart without knowing the truth.** Its fits pushed correlations to the limits of their range, and <span class = "function">feasibility.check</span> returned a gap about ten times that of the others.
+- **Nothing in a fit says reliably that it is one of the bad ones.** The fits to the third simulation pushed some correlations close to the limits of their range, but we know of no tested rule for telling such fits from the others.
 
 Which of these real data resemble is the question the [next tutorial](tutorial_markers.html) takes up, without settling it.
 
@@ -512,6 +512,6 @@ When data are simulated as the model assumes, with a truth set independently of 
 - **Estimated PPV separates low-count genes which count cannot.** On genes matched for count, a cutoff of $0.8$ on the estimate does far better than chance, where count cutoffs do no better than chance, and it errs by discarding good genes, not by keeping bad ones.
 - **Absent genes get low estimates**, and many get exactly zero.
 - **The confidence intervals contain the truth, and for low-count genes are too wide to be of use.**
-- **Fitted true counts give more accurate values than scaled ones for low-count genes**, absent ones above all, though at a cutoff of $0.8$ the two kept nearly the same genes here. **Dropping the penalties cost little in this simulation** and more with real data; the feasibility check flags the difference.
+- **Fitted true counts give more accurate values than scaled ones for low-count genes**, absent ones above all, though at a cutoff of $0.8$ the two kept nearly the same genes here. **Dropping the penalties cost little in this simulation** and more with real data.
 
 When the model is wrong, all of this weakens, in proportion to how wrong it is. The benchmark in this tutorial is the easy case. It's worth running on your own codebook, as a check that the method can work at all there, and it should not be mistaken for evidence that it does work on your data.

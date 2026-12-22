@@ -4,6 +4,14 @@ author: "Michael Barkasi (drafted by Claude)"
 date: "`r flipFISH:::.flipFISH_build_stamp('release_notes')`"
 ---
 
+## Version 1.4.2 (December 22, 2026)
+
+- **<span class = "function">feasibility.check</span> and the feasibility penalty now convert the correlations of the conditional probability method.** Both compare a fit's correlations with those which correlated Gaussian noise could deliver, as correlations between the reads of two bits. The correlations of <span class = "function">misread.qc</span> are not of that kind (each sets the factor by which one flip multiplies the probability of another), but were compared as if they were, which overstated the gap. They are now converted first, pair by pair, with the sign reversed where the true values of the two bits differ. The correlations of <span class = "function">misread.qc.DG</span> are between reads already, and its results are unchanged.
+- **The gap is no longer offered as a sign of a bad fit.** Converted, it is zero at most fits, including most of the bad ones in the validation simulations. The help and tutorials say so.
+- <span class = "function">feasibility.check</span> has a new argument, <span class = "code_variable">method</span>. The output of either fitting function is recognized, but a bare numeric vector is not, and now needs <span class = "code_variable">method = "CP"</span> or <span class = "code_variable">"DG"</span>.
+- The gradient which <span class = "function">misread.qc</span> uses for the feasibility penalty now includes how the penalty depends on the flip rates.
+- The penalty's weight is zero by default in both methods, as before. Fits which leave it at zero are identical to those of version 1.4.1.
+
 ## Version 1.4.1 (December 19, 2026)
 
 - One of the package's tests is changed, and nothing else: results are those of version 1.4. The test that <span class = "code_variable">max_calls_per_step</span> bounds a walk of <span class = "function">misread.qc.DG</span> now counts the walk's proposals. Before, it timed the walk against a limit of ten seconds, which failed on a slower machine whose walk was bounded as it should be, and would have passed on a faster one whose walk was not.

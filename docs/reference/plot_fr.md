@@ -52,7 +52,6 @@ STdata <- data.frame(
 qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 plot_fr(qc)
 
-
 # Distribution across replicates from sim.benchmark
 bm <- sim.benchmark(
   STdata, codebook,

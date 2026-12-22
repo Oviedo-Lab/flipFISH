@@ -146,19 +146,4 @@ build_corr_priors(
   bit_org         = bit_org,
   fliprate_priors = list(w_round = 0.6, w_channel = 0.2)
 )
-#> $w_round
-#> [1] 0.6
-#> 
-#> $w_channel
-#> [1] 0.2
-#> 
-#> $latent_bit_round
-#> [1] 1 1 2 2 3 3
-#> 
-#> $latent_bit_channel
-#> [1] 1 2 1 2 1 2
-#> 
-#> $sdcorr_pairs
-#>  [1] 0.2 0.1 0.0 0.0 0.1 0.2 0.1 0.0 0.1 0.0 0.0 0.1 0.0 0.1 0.2
-#> 
 ```

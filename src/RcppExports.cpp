@@ -342,16 +342,30 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cp_flip_corr_test
+NumericVector cp_flip_corr_test(double rate_i, double rate_j, double c);
+RcppExport SEXP _flipFISH_cp_flip_corr_test(SEXP rate_iSEXP, SEXP rate_jSEXP, SEXP cSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type rate_i(rate_iSEXP);
+    Rcpp::traits::input_parameter< double >::type rate_j(rate_jSEXP);
+    Rcpp::traits::input_parameter< double >::type c(cSEXP);
+    rcpp_result_gen = Rcpp::wrap(cp_flip_corr_test(rate_i, rate_j, c));
+    return rcpp_result_gen;
+END_RCPP
+}
 // mQC_feasibility_at
-double mQC_feasibility_at(const std::vector<double>& FR, IntegerMatrix codebook, int max_fs_bc);
-RcppExport SEXP _flipFISH_mQC_feasibility_at(SEXP FRSEXP, SEXP codebookSEXP, SEXP max_fs_bcSEXP) {
+double mQC_feasibility_at(const std::vector<double>& FR, IntegerMatrix codebook, int max_fs_bc, bool cp_corr);
+RcppExport SEXP _flipFISH_mQC_feasibility_at(SEXP FRSEXP, SEXP codebookSEXP, SEXP max_fs_bcSEXP, SEXP cp_corrSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const std::vector<double>& >::type FR(FRSEXP);
     Rcpp::traits::input_parameter< IntegerMatrix >::type codebook(codebookSEXP);
     Rcpp::traits::input_parameter< int >::type max_fs_bc(max_fs_bcSEXP);
-    rcpp_result_gen = Rcpp::wrap(mQC_feasibility_at(FR, codebook, max_fs_bc));
+    Rcpp::traits::input_parameter< bool >::type cp_corr(cp_corrSEXP);
+    rcpp_result_gen = Rcpp::wrap(mQC_feasibility_at(FR, codebook, max_fs_bc, cp_corr));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -547,7 +561,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_flipFISH_mQC_expected_at", (DL_FUNC) &_flipFISH_mQC_expected_at, 7},
     {"_flipFISH_mQC_simulate_at", (DL_FUNC) &_flipFISH_mQC_simulate_at, 8},
     {"_flipFISH_mQC_draw_fr_at", (DL_FUNC) &_flipFISH_mQC_draw_fr_at, 3},
-    {"_flipFISH_mQC_feasibility_at", (DL_FUNC) &_flipFISH_mQC_feasibility_at, 3},
+    {"_flipFISH_cp_flip_corr_test", (DL_FUNC) &_flipFISH_cp_flip_corr_test, 3},
+    {"_flipFISH_mQC_feasibility_at", (DL_FUNC) &_flipFISH_mQC_feasibility_at, 4},
     {"_flipFISH_tr_sum_check", (DL_FUNC) &_flipFISH_tr_sum_check, 5},
     {"_flipFISH_bvn_cdf_uppertail_test", (DL_FUNC) &_flipFISH_bvn_cdf_uppertail_test, 3},
     {"_flipFISH_dg_find_sigma_RootBisection_test", (DL_FUNC) &_flipFISH_dg_find_sigma_RootBisection_test, 3},

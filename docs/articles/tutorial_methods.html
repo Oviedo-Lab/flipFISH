@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,7 +82,8 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 19, 2026 (v1.4)</h4>
+            <h4 data-toc-skip class="date">December 22, 2026
+(v1.4.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_methods.Rmd" class="external-link"><code>vignettes/articles/tutorial_methods.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_methods.Rmd</code></div>
@@ -713,11 +714,13 @@ than flips from all <span class="math inline">0</span>s can, and a fit
 asked to reproduce the read counts distorts its other parameters trying
 (see the <a href="tutorial_basic.html#background">basic demo</a>). The
 feasibility term measures how far the fitted correlations are from a set
-the DG method could deliver. The CP model itself needs no such check, as
-it’s a valid probability model whatever its correlations are. But the
-same measure can be read off any finished fit with <span class="function">feasibility.check</span>, and a large value turns out
-to be a useful warning that the correlations are soaking up something
-the model doesn’t describe.</p>
+the DG method could deliver, once they are converted to correlations
+between reads (see <a href="#correlated-flips">below</a>). The CP model
+itself needs no such check, as it’s a valid probability model whatever
+its correlations are, and the term is off by default. The same measure
+can be read off any finished fit with <span class="function">feasibility.check</span>. <span class="function">misread.qc.DG</span> offers the same term, also off by
+default; its correlations are between reads already, and are used as
+they stand.</p>
 <p>With fitted true counts, the default, there is one more link in the
 chain: the true counts move when the parameters do, and the derivatives
 of the objective account for that movement. (It comes down to solving
@@ -854,7 +857,7 @@ This is a strong check on the software as much as on the math. The
 expected counts are computed by summing transformation rates over the
 correction table, while the DG simulation never computes a
 transformation rate at all, and the two agree.</p>
-<h3>
+<h3 id="correlated-flips">
 Correlated flips
 </h3>
 <p>With nonzero correlations, the models no longer mean the same thing
@@ -1078,7 +1081,7 @@ for reference:</p>
 <span>  <span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (seconds):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_CP_scaled</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="st">"\nFinal msle:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">qc_CP_scaled</span><span class="op">$</span><span class="va">msle</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 103 </span></span>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (seconds): 104 </span></span>
 <span><span class="co">## Final msle: 0.0943</span></span></code></pre>
 <p>The two msle values are not comparable. With fitted true counts the
 genes are matched exactly, so what remains is the error on the blanks
@@ -1700,22 +1703,22 @@ spots, scaled to <span class="math inline">300</span> cells.)</p>
 <tbody>
 <tr class="odd">
 <td align="right">1</td>
-<td align="right">7.33</td>
-<td align="right">0.20</td>
+<td align="right">7.80</td>
+<td align="right">0.21</td>
 </tr>
 <tr class="even">
 <td align="right">2</td>
-<td align="right">3.86</td>
-<td align="right">0.14</td>
+<td align="right">3.92</td>
+<td align="right">0.15</td>
 </tr>
 <tr class="odd">
 <td align="right">4</td>
-<td align="right">2.01</td>
-<td align="right">0.10</td>
+<td align="right">2.03</td>
+<td align="right">0.11</td>
 </tr>
 <tr class="even">
 <td align="right">8</td>
-<td align="right">1.04</td>
+<td align="right">1.06</td>
 <td align="right">0.09</td>
 </tr>
 </tbody>
@@ -1786,19 +1789,19 @@ on how long the optimizer or the chain runs.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Load flipFISH and data only</td>
-<td align="right">159</td>
+<td align="right">160</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 1</td>
-<td align="right">222</td>
+<td align="right">223</td>
 </tr>
 <tr class="odd">
 <td align="left">misread.qc.DG, maxHam = 1, N_cells = 300</td>
-<td align="right">237</td>
+<td align="right">250</td>
 </tr>
 <tr class="even">
 <td align="left">misread.qc, maxHam = 3</td>
-<td align="right">356</td>
+<td align="right">357</td>
 </tr>
 </tbody>
 </table>

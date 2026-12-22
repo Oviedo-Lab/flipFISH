@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,8 +82,8 @@
                         <h4 data-toc-skip class="author">Michael Barkasi
 (drafted by Claude)</h4>
             
-            <h4 data-toc-skip class="date">December 19, 2026
-(v1.4.1)</h4>
+            <h4 data-toc-skip class="date">December 22, 2026
+(v1.4.2)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/release_notes.Rmd" class="external-link"><code>vignettes/articles/release_notes.Rmd</code></a></small>
       <div class="d-none name"><code>release_notes.Rmd</code></div>
@@ -91,6 +91,39 @@
 
     
     
+<div class="section level2">
+<h2 id="version-1-4-2-december-22-2026">Version 1.4.2 (December 22, 2026)<a class="anchor" aria-label="anchor" href="#version-1-4-2-december-22-2026"></a>
+</h2>
+<ul>
+<li>
+<strong><span class="function">feasibility.check</span> and the
+feasibility penalty now convert the correlations of the conditional
+probability method.</strong> Both compare a fit’s correlations with
+those which correlated Gaussian noise could deliver, as correlations
+between the reads of two bits. The correlations of <span class="function">misread.qc</span> are not of that kind (each sets the
+factor by which one flip multiplies the probability of another), but
+were compared as if they were, which overstated the gap. They are now
+converted first, pair by pair, with the sign reversed where the true
+values of the two bits differ. The correlations of <span class="function">misread.qc.DG</span> are between reads already, and its
+results are unchanged.</li>
+<li>
+<strong>The gap is no longer offered as a sign of a bad
+fit.</strong> Converted, it is zero at most fits, including most of the
+bad ones in the validation simulations. The help and tutorials say
+so.</li>
+<li>
+<span class="function">feasibility.check</span> has a new argument,
+<span class="code_variable">method</span>. The output of either fitting
+function is recognized, but a bare numeric vector is not, and now needs
+<span class="code_variable">method = “CP”</span> or <span class="code_variable">“DG”</span>.</li>
+<li>The gradient which <span class="function">misread.qc</span> uses for
+the feasibility penalty now includes how the penalty depends on the flip
+rates.</li>
+<li>The penalty’s weight is zero by default in both methods, as before.
+Fits which leave it at zero are identical to those of version
+1.4.1.</li>
+</ul>
+</div>
 <div class="section level2">
 <h2 id="version-1-4-1-december-19-2026">Version 1.4.1 (December 19, 2026)<a class="anchor" aria-label="anchor" href="#version-1-4-1-december-19-2026"></a>
 </h2>

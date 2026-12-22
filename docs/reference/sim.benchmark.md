@@ -206,9 +206,10 @@ sim.benchmark(
   disables, so only the corrected-count msle is used; available with
   both scaled and fitted true counts); `feasibility` penalizes bit-flip
   correlations for requiring a large correction before they could be
-  realized as an actual (PSD) per-barcode correlation structure (0
-  disables). Any element omitted from the supplied list falls back to
-  its default.
+  realized as an actual (PSD) per-barcode correlation structure, once
+  converted to correlations between reads (0 disables; see
+  [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)).
+  Any element omitted from the supplied list falls back to its default.
 
 - fitted_true_counts:
 
@@ -508,18 +509,4 @@ bm <- sim.benchmark(
   n_sims = 2, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE
 )
 bm$fr_stip
-#>  rate10_bit1  rate10_bit2  rate10_bit3  rate10_bit4  rate10_bit5  rate10_bit6 
-#>  0.088619092  0.231857708  0.088905078  0.104681106  0.057443633  0.103710540 
-#>  rate01_bit1  rate01_bit2  rate01_bit3  rate01_bit4  rate01_bit5  rate01_bit6 
-#>  0.062809332  0.043596706  0.022712047  0.057504491  0.062020767  0.073591522 
-#>       corr_1       corr_2       corr_3       corr_4       corr_5       corr_6 
-#> -0.174097758  0.080225969 -0.118933485  0.036452779 -0.387010401  0.044827080 
-#>       corr_7       corr_8       corr_9      corr_10      corr_11      corr_12 
-#>  0.385118488 -0.272573321  0.168976602  0.115560346 -0.062734955 -0.004654468 
-#>      corr_13      corr_14      corr_15      corr_16      corr_17      corr_18 
-#>  0.019231338  0.028631393 -0.082690185  0.164383122  0.036476237  0.062390933 
-#>      corr_19      corr_20      corr_21      corr_22      corr_23      corr_24 
-#> -0.054563166  0.197937672  0.082684902  0.300612261  0.278816114 -0.183068816 
-#>      corr_25      corr_26      corr_27      corr_28      corr_29      corr_30 
-#> -0.194857757  0.124969217 -0.068591435  0.076421368 -0.331944040  0.028212715 
 ```

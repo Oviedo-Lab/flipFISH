@@ -200,9 +200,10 @@ misread.qc(
   disables, so only the corrected-count msle is used; available with
   both scaled and fitted true counts); `feasibility` penalizes bit-flip
   correlations for requiring a large correction before they could be
-  realized as an actual (PSD) per-barcode correlation structure (0
-  disables). Any element omitted from the supplied list falls back to
-  its default.
+  realized as an actual (PSD) per-barcode correlation structure, once
+  converted to correlations between reads (0 disables; see
+  [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)).
+  Any element omitted from the supplied list falls back to its default.
 
 - fitted_true_counts:
 
@@ -311,7 +312,8 @@ known, fitted true counts, empty spots, and corrected counts alone.
 Fitting read counts as well (`weights$erc` above zero) is not
 recommended at present; see the "True counts" section.
 [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)
-gives a diagnostic for a finished fit.
+says whether the correlations of a finished fit could have been produced
+by correlated Gaussian noise.
 
 The expected counts depend on the true count of each barcode, i.e., on
 the number of its spots actually present before any are lost or gained
@@ -551,28 +553,5 @@ STdata <- data.frame(
 
 qc <- misread.qc(STdata, codebook, n_forks = 1, max_flips = 2, maxeval = 20, verbose = FALSE)
 qc$fliprates
-#>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 
-#>  0.1171897870  0.0843916614  0.1022391920  0.0920594067  0.0944723378 
-#>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 
-#>  0.0894067975  0.0610264334  0.0292029337  0.0454343377  0.0412659830 
-#>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 
-#>  0.0823370413  0.0527139039 -0.0061421709  0.0295343613  0.0115140812 
-#>        corr_4        corr_5        corr_6        corr_7        corr_8 
-#> -0.0232833827  0.0020990169  0.0281354595  0.0238417608 -0.0018107856 
-#>        corr_9       corr_10       corr_11       corr_12       corr_13 
-#> -0.0094104727  0.0302905654 -0.0266673023 -0.0432478667  0.0148616281 
-#>       corr_14       corr_15       corr_16       corr_17       corr_18 
-#>  0.0316913273  0.0007517627 -0.0282880751 -0.0284972711 -0.0114293511 
-#>       corr_19       corr_20       corr_21       corr_22       corr_23 
-#>  0.0348152107  0.0038875088  0.0220619157  0.0312223936 -0.0086745734 
-#>       corr_24       corr_25       corr_26       corr_27       corr_28 
-#> -0.0149758394  0.0339469959  0.0231610849  0.0143977738  0.0015275448 
-#>       corr_29       corr_30 
-#>  0.0178105458 -0.0008021663 
 qc$erctc_plus
-#>             erc       ecc      ehc        CR       PPV PPV_lower PPV_upper
-#> Gene2  517.0395 790.00000 772.4524 0.6544803 0.9777879 0.9680978 0.9874779
-#> Gene1  303.8053 480.00000 441.6929 0.6329277 0.9201936 0.9058321 0.9345552
-#> Blank1   0.0000  41.68018   0.0000 0.0000000 0.0000000 0.0000000 0.0000000
-#> Blank2   0.0000  20.38193   0.0000 0.0000000 0.0000000 0.0000000 0.0000000
 ```

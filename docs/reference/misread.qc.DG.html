@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -160,7 +160,7 @@
 
 
 <dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
-<dd><p>List with elements <code>max_blank</code>, <code>min_blank</code>, <code>prior</code>, <code>dispersion</code>, <code>feasibility</code>. <code>max_blank</code> and <code>min_blank</code> give the weight on blanks in the objective, which runs linearly from <code>max_blank</code> to <code>min_blank</code> over the flip-rate search, again over burn-in, and is held at <code>min_blank</code> for resampling. Both default to 10, but <code>max_blank</code> is capped at <code>N_genes/N_blanks + 1</code>, so with fewer than nine genes per blank the weight rises to 10 within each of the first two phases (from 8.36 for the codebook of the paper). <code>prior</code> and <code>dispersion</code>, both 0.5 by default, are the weights of the same Gaussian-prior and dispersion penalties as in <code><a href="misread.qc.html">misread.qc()</a></code>; the default temperature of the resampling phase is set from <code>prior</code>, and with <code>prior = 0</code> it stays at the temperature at which burn-in ended. <code>feasibility</code> (default 0) penalizes correlations which need a large correction before they can be realized as a Gaussian correlation structure. Under <code>control$legacy</code> the defaults are <code>N_genes/N_blanks + 1</code>, 2, 0, 0 and 0.</p></dd>
+<dd><p>List with elements <code>max_blank</code>, <code>min_blank</code>, <code>prior</code>, <code>dispersion</code>, <code>feasibility</code>. <code>max_blank</code> and <code>min_blank</code> give the weight on blanks in the objective, which runs linearly from <code>max_blank</code> to <code>min_blank</code> over the flip-rate search, again over burn-in, and is held at <code>min_blank</code> for resampling. Both default to 10, but <code>max_blank</code> is capped at <code>N_genes/N_blanks + 1</code>, so with fewer than nine genes per blank the weight rises to 10 within each of the first two phases (from 8.36 for the codebook of the paper). <code>prior</code> and <code>dispersion</code>, both 0.5 by default, are the weights of the same Gaussian-prior and dispersion penalties as in <code><a href="misread.qc.html">misread.qc()</a></code>; the default temperature of the resampling phase is set from <code>prior</code>, and with <code>prior = 0</code> it stays at the temperature at which burn-in ended. <code>feasibility</code> (default 0) penalizes correlations which need a large correction before they can be realized as a Gaussian correlation structure (see <code><a href="feasibility.check.html">feasibility.check()</a></code>). Under <code>control$legacy</code> the defaults are <code>N_genes/N_blanks + 1</code>, 2, 0, 0 and 0.</p></dd>
 
 
 <dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>
@@ -226,48 +226,29 @@
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Toy 6-bit codebook with 2 genes and 2 blanks (min pairwise Hamming distance 4)</span></span></span>
-<span class="r-in"><span><span class="va">codebook</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>  <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">1</span>,</span></span>
-<span class="r-in"><span>  <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span>,</span></span>
-<span class="r-in"><span>  <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">0</span>,</span></span>
-<span class="r-in"><span>  <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span></span></span>
-<span class="r-in"><span><span class="op">)</span>, nrow <span class="op">=</span> <span class="fl">4</span>, byrow <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Gene1"</span>, <span class="st">"Gene2"</span>, <span class="st">"Blank1"</span>, <span class="st">"Blank2"</span><span class="op">)</span></span></span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>  rates     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">500</span>, <span class="fl">800</span>, <span class="fl">50</span>, <span class="fl">30</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  variance  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">25</span>, <span class="fl">25</span>, <span class="fl">10</span>, <span class="fl">10</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  counts    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">480</span>, <span class="fl">790</span>, <span class="fl">55</span>, <span class="fl">25</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  row.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Tiny schedule and cell count, just to keep the example fast</span></span></span>
-<span class="r-in"><span><span class="va">dg</span> <span class="op">&lt;-</span> <span class="fu">misread.qc.DG</span><span class="op">(</span></span></span>
-<span class="r-in"><span>  <span class="va">STdata</span>, <span class="va">codebook</span>,</span></span>
-<span class="r-in"><span>  resamples <span class="op">=</span> <span class="fl">2</span>, burnin <span class="op">=</span> <span class="fl">2</span>, FR_search <span class="op">=</span> <span class="fl">2</span>, N_cells <span class="op">=</span> <span class="fl">50</span>,</span></span>
-<span class="r-in"><span>  n_forks <span class="op">=</span> <span class="fl">1</span>, n_tracker_updates <span class="op">=</span> <span class="fl">0</span>, max_calls_per_step <span class="op">=</span> <span class="fl">10</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span></span></span>
-<span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">dg</span><span class="op">$</span><span class="va">fliprates</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   rate10_bit1   rate10_bit2   rate10_bit3   rate10_bit4   rate10_bit5 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0602794969  0.1209916314  0.1064475691  0.1273890152  0.0852671828 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   rate10_bit6   rate01_bit1   rate01_bit2   rate01_bit3   rate01_bit4 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.1016226725  0.0284041465  0.0320048859  0.0182595103  0.0100349212 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   rate01_bit5   rate01_bit6        corr_1        corr_2        corr_3 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.1261384427  0.0313106100 -0.0038336205  0.0000000000  0.0000000000 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>        corr_4        corr_5        corr_6        corr_7        corr_8 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0000000000  0.0004744476  0.0000000000  0.0000000000  0.0048676350 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>        corr_9       corr_10       corr_11       corr_12       corr_13 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0000000000  0.0026659784  0.0000000000 -0.0087437823  0.0131047208 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       corr_14       corr_15       corr_16       corr_17       corr_18 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0000000000  0.0000000000 -0.0005014293  0.0000000000  0.0000000000 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       corr_19       corr_20       corr_21       corr_22       corr_23 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0000000000  0.0014724179  0.0000000000  0.0000000000 -0.0036044475 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       corr_24       corr_25       corr_26       corr_27       corr_28 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0000000000  0.0015202258  0.0000000000 -0.0043599344 -0.0033691860 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       corr_29       corr_30 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0000000000  0.0000000000 </span>
-</code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># Toy 6-bit codebook with 2 genes and 2 blanks (min pairwise Hamming distance 4)</span></span>
+<span><span class="va">codebook</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">1</span>,</span>
+<span>  <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span>,</span>
+<span>  <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">0</span>,</span>
+<span>  <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span></span>
+<span><span class="op">)</span>, nrow <span class="op">=</span> <span class="fl">4</span>, byrow <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Gene1"</span>, <span class="st">"Gene2"</span>, <span class="st">"Blank1"</span>, <span class="st">"Blank2"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">STdata</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>  rates     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">500</span>, <span class="fl">800</span>, <span class="fl">50</span>, <span class="fl">30</span><span class="op">)</span>,</span>
+<span>  variance  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">25</span>, <span class="fl">25</span>, <span class="fl">10</span>, <span class="fl">10</span><span class="op">)</span>,</span>
+<span>  counts    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">480</span>, <span class="fl">790</span>, <span class="fl">55</span>, <span class="fl">25</span><span class="op">)</span>,</span>
+<span>  row.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">codebook</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Tiny schedule and cell count, just to keep the example fast</span></span>
+<span><span class="va">dg</span> <span class="op">&lt;-</span> <span class="fu">misread.qc.DG</span><span class="op">(</span></span>
+<span>  <span class="va">STdata</span>, <span class="va">codebook</span>,</span>
+<span>  resamples <span class="op">=</span> <span class="fl">2</span>, burnin <span class="op">=</span> <span class="fl">2</span>, FR_search <span class="op">=</span> <span class="fl">2</span>, N_cells <span class="op">=</span> <span class="fl">50</span>,</span>
+<span>  n_forks <span class="op">=</span> <span class="fl">1</span>, n_tracker_updates <span class="op">=</span> <span class="fl">0</span>, max_calls_per_step <span class="op">=</span> <span class="fl">10</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">dg</span><span class="op">$</span><span class="va">fliprates</span></span></code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

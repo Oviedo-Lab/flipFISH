@@ -4,7 +4,7 @@
 \alias{feasibility.check}
 \title{Check how far a fit's bit-flip correlations are from a realizable set}
 \usage{
-feasibility.check(qc, codebook, max_fs_bc = NULL)
+feasibility.check(qc, codebook, max_fs_bc = NULL, method = NULL)
 }
 \arguments{
 \item{qc}{Output of \code{misread.qc()} or \code{misread.qc.DG()} (a list with a \code{fliprates} element), or a numeric vector laid out as that element is: one 1-to-0 rate per bit, one 0-to-1 rate per bit, then two correlations per pair of bits.}
@@ -12,15 +12,19 @@ feasibility.check(qc, codebook, max_fs_bc = NULL)
 \item{codebook}{Binary matrix or data frame of barcodes (rows) by bits (columns), as passed to the fitting function.}
 
 \item{max_fs_bc}{Number of barcodes over which the gap is averaged. Default \code{NULL} uses every barcode, so that the value does not depend on the order of the codebook's rows. (Inside a fit the term is estimated on a subsample, set by the fitting function's own \code{max_fs_bc}.)}
+
+\item{method}{Whose correlations \code{qc} holds: \code{"CP"} for the conditional probability method (\code{misread.qc()}) or \code{"DG"} for the dichotomized Gaussian one (\code{misread.qc.DG()}). Default \code{NULL} tells them apart by the elements of \code{qc}. If \code{qc} is a numeric vector, which cannot be told apart, \code{method} must be given.}
 }
 \value{
 A list with elements \code{penalty}, the mean squared difference between the correlations asked for and those delivered, and \code{rms_gap}, its square root (on the scale of a correlation).
 }
 \description{
-The conditional probability model of \code{misread.qc()} is a valid probability model whatever the values of its bit-flip correlations, since it builds the probability of a pattern of flips as a product of conditional probabilities. Read as pairwise correlations, however, the fitted values need not be ones which any joint distribution of correlated Gaussian luminances could produce. This function measures the gap. For each barcode it does what the dichotomized Gaussian method of \code{misread.qc.DG()} would do with the fitted correlations: build the Gaussian correlation matrix they call for, replace it with the nearest valid (positive semi-definite) correlation matrix, and convert back to the correlations between bit flips which that matrix actually delivers. The value returned is the mean squared difference between the correlations asked for and those delivered, i.e., the quantity which \code{weights$feasibility} penalizes in both fitting functions.
+The conditional probability model of \code{misread.qc()} is a valid probability model whatever the values of its bit-flip correlations, since it builds the probability of a pattern of flips as a product of conditional probabilities. Read as pairwise correlations, however, the fitted values need not be ones which any joint distribution of correlated Gaussian luminances could produce. This function measures the gap. For each barcode it does what the dichotomized Gaussian method of \code{misread.qc.DG()} would do with the correlations between reads which the fit implies: build the Gaussian correlation matrix they call for, replace it with the nearest valid (positive semi-definite) correlation matrix, and convert back to the correlations between reads which that matrix actually delivers. The value returned is the mean squared difference between the correlations asked for and those delivered, i.e., the quantity which \code{weights$feasibility} penalizes in both fitting functions.
 }
 \details{
-A value near zero says the fitted correlations are (almost) jointly realizable. A large value says the fit has been driven to correlations which could not arise from the noise model the package assumes, which is one sign that the data depart from that model. In the simulations used to validate the package, the root-mean-square gap (\code{rms_gap}) was under 0.01 at penalized fits to data produced by bit flips and at fits to real data, and about ten times that at fits to data produced by a simulated decoder and filter which the model does not describe, and at unpenalized fits to real data. A small value does not show that the model is right.
+The two methods mean different things by a correlation. In \code{misread.qc.DG()} it is a Pearson correlation between the reads of two bits, and is used as it stands. In \code{misread.qc()} a correlation \eqn{c} says that a flip of the earlier bit multiplies the probability that the later one flips by \eqn{1/(1-c)}, so it is first converted to the correlation between reads it implies (roughly \eqn{\sqrt{f_jf_k}\,c/(1-c)} for flip rates \eqn{f_j} and \eqn{f_k}, with the sign reversed where the true values of the two bits differ), taking each pair of bits by itself. Before version 1.4.2 no conversion was made, and the gap at fits of \code{misread.qc()} was overstated.
+
+A value near zero says that the fitted correlations are (almost) jointly realizable, and a large one that some of them are not. It is not a test of whether a fit can be trusted: correlations which are far too large can still be realizable, and in the simulations used to validate the package the gap was zero at most fits to data produced in a way the model does not describe, as it was at fits to data produced by bit flips.
 }
 \examples{
 \dontrun{

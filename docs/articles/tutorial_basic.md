@@ -516,7 +516,9 @@ used in this demo: a 1\rightarrow 0 and a 0\rightarrow 1 flip rate for
 each of the 28 bits, plus two correlations (one for when the later bit
 of the pair, in the order of the codebook’s columns, is truly 1, one for
 when it’s truly 0) for each of the 378 pairs of bits, plus the number of
-empty spots, for 813 in all.
+empty spots, for 813 in all. When the imaging round and color channel of
+each bit are supplied, as below, the correlations of pairs which share
+neither are held at zero, which leaves 345 to be fitted.
 
 ``` r
 
@@ -548,25 +550,26 @@ time_fit <- system.time(
 ## Correction table inverted.
 ## True counts: fitted (solved at every evaluation)
 ## Background from empty sites: modeled (one more parameter, the number of empty sites)
+## Fixed correlations: 468 of 756 held at 0
 ## 
 ## Running L-BFGS (NLOPT_LD_LBFGS), maxeval=500, ftol_rel=1e-08, xtol_rel=1e-06, n_restarts=1
-##   eval 1, msle: 1.33949
-##   eval 10, msle: 0.234264
-##   eval 20, msle: 0.14403
-##   eval 30, msle: 0.101813
-##   eval 50, msle: 0.0662644
-##   eval 60, msle: 0.0601143
-##   eval 70, msle: 0.0548124
-##   eval 80, msle: 0.0542991
-##   eval 90, msle: 0.0542807
-##   eval 100, msle: 0.0542583
-##   eval 110, msle: 0.0542421
-##   eval 120, msle: 0.0542367
-##   eval 130, msle: 0.0542339
-##   eval 140, msle: 0.0542323
-##   eval 150, msle: 0.0542322
-##   eval 160, msle: 0.0542322
-##   L-BFGS finished (result code 3), final msle: 0.0542322
+##   eval 1, msle: 0.522157
+##   eval 10, msle: 0.214484
+##   eval 20, msle: 0.122596
+##   eval 30, msle: 0.082474
+##   eval 40, msle: 0.0717536
+##   eval 50, msle: 0.060927
+##   eval 60, msle: 0.0571018
+##   eval 70, msle: 0.0544115
+##   eval 80, msle: 0.0542698
+##   eval 90, msle: 0.0542616
+##   eval 100, msle: 0.0542487
+##   eval 110, msle: 0.0542432
+##   eval 120, msle: 0.0542417
+##   eval 140, msle: 0.0542394
+##   eval 150, msle: 0.0542393
+##   eval 160, msle: 0.0542393
+##   L-BFGS finished (result code 3), final msle: 0.0542393
 ## 
 ## Building summary tables
 ```
@@ -577,7 +580,7 @@ cat("Elapsed time (minutes):", round(time_fit[["elapsed"]] / 60, 1))
 ```
 
 ``` scroll-output
-## Elapsed time (minutes): 5.2
+## Elapsed time (minutes): 3.3
 ```
 
 The printed report shows what misread.qc did. It checked the codebook,
@@ -609,8 +612,8 @@ comment, as do four which were left at their defaults:
   bit_org, the correlation for every pair of bits has the same prior
   standard deviation. With it, pairs sharing an imaging round get a wide
   prior (free to move), pairs sharing only a color channel get a
-  narrower one, and all other pairs are held close to zero. More on this
-  [below](#the-prior).
+  narrower one, and the correlations of all other pairs are held at
+  zero. More on this [below](#the-prior).
 - empty_sites (default TRUE) turns the model of background on. With
   FALSE, every spot on a blank is taken to be a misread of a transcript.
 - fitted_true_counts (default TRUE) sets how the model decides how many
@@ -658,12 +661,12 @@ print(head(qc$erctc_plus))
 
 ``` scroll-output
 ##             erc      ecc      ehc        CR       PPV PPV_lower PPV_upper
-## Mbp     7475765 18421649 18416755 0.4058141 0.9997343 0.9978608         1
-## Sparcl1 3493001  8639008  8632643 0.4043289 0.9992633 0.9945670         1
-## Ptprs   2050032  4860168  4847515 0.4218027 0.9973965 0.9847895         1
-## Dlgap3  1535839  3579291  3573672 0.4290902 0.9984300 0.9894002         1
-## Grin1   1470007  3548851  3537549 0.4142206 0.9968153 0.9746531         1
-## Cyfip2  1412115  3350801  3333876 0.4214260 0.9949489 0.9730583         1
+## Mbp     7475642 18421649 18416755 0.4058074 0.9997343 0.9978542         1
+## Sparcl1 3492958  8639008  8632644 0.4043239 0.9992633 0.9945451         1
+## Ptprs   2049993  4860168  4847515 0.4217947 0.9973966 0.9846917         1
+## Dlgap3  1535840  3579291  3573672 0.4290905 0.9984302 0.9893344         1
+## Grin1   1469983  3548851  3537550 0.4142138 0.9968156 0.9745050         1
+## Cyfip2  1412087  3350801  3333878 0.4214177 0.9949496 0.9730171         1
 ```
 
 The first three columns are the *expected* read count (erc), corrected
@@ -796,7 +799,7 @@ cat("Fitted number of empty spots:", format(round(qc$empty_sites), big.mark = ",
 ```
 
 ``` scroll-output
-## Fitted number of empty spots: 68,950,156
+## Fitted number of empty spots: 68,932,633
 ```
 
 ``` r
@@ -806,12 +809,12 @@ print(head(qc$background))
 
 ``` scroll-output
 ##               ebc background_share misread_share
-## Mbp      494.0422     2.681857e-05  0.0002388522
-## Sparcl1 1254.5714     1.452217e-04  0.0005915085
-## Ptprs   4680.4882     9.630301e-04  0.0016404473
-## Dlgap3  1816.1644     5.074090e-04  0.0010625745
-## Grin1   2093.4906     5.899066e-04  0.0025947733
-## Cyfip2  9099.4763     2.715612e-03  0.0023354672
+## Mbp      493.7709     2.680384e-05  0.0002388631
+## Sparcl1 1253.9178     1.451460e-04  0.0005915593
+## Ptprs   4679.2033     9.627658e-04  0.0016405906
+## Dlgap3  1815.1876     5.071361e-04  0.0010627113
+## Grin1   2092.7116     5.896871e-04  0.0025947544
+## Cyfip2  9096.4518     2.714710e-03  0.0023356744
 ```
 
 For each barcode, ebc is the expected background count, background_share
@@ -884,7 +887,7 @@ have a confidence interval entirely above it. At the right-hand end are
 the genes with a true count of zero, whose PPV is zero.
 
 A word on those intervals, which are wide (the median width here is
-0.8). They are computed by the delta method: the uncertainty in the
+0.81). They are computed by the delta method: the uncertainty in the
 fitted parameters is approximated from the curvature of the objective
 function at the optimum and then propagated through to PPV. There are
 many combinations of parameters about which the counts say nothing, or
@@ -930,14 +933,14 @@ print(head(gene_results[gene_results$PPV > 0, ][order(gene_results$PPV[gene_resu
 ##        count    CR   PPV PPV_lower PPV_upper background_share misread_share
 ## Kcnu1  22691 0.015 0.003         0         1            0.527         0.470
 ## Thsd7a 32619 0.022 0.013         0         1            0.677         0.310
-## Ptprk  24129 0.019 0.016         0         1            0.582         0.402
-## Gtf3c2  9481 0.018 0.021         0         1            0.240         0.740
-## Cdkl3  21014 0.022 0.024         0         1            0.472         0.504
-## Kcnj1  14026 0.022 0.026         0         1            0.273         0.700
-## Ptger3 14415 0.025 0.030         0         1            0.414         0.557
+## Ptprk  24129 0.019 0.016         0         1            0.582         0.403
+## Gtf3c2  9481 0.018 0.020         0         1            0.240         0.740
+## Cdkl3  21014 0.022 0.024         0         1            0.472         0.505
+## Kcnj1  14026 0.022 0.026         0         1            0.273         0.701
+## Ptger3 14415 0.025 0.030         0         1            0.413         0.557
 ## Chrnd  19371 0.026 0.035         0         1            0.368         0.597
-## Gpc6   18070 0.027 0.035         0         1            0.362         0.602
-## Kcnn4  12732 0.026 0.039         0         1            0.379         0.583
+## Gpc6   18070 0.027 0.035         0         1            0.362         0.603
+## Kcnn4  12732 0.026 0.038         0         1            0.379         0.583
 ```
 
 How do these estimates compare with the usual quality control by count
@@ -1006,25 +1009,28 @@ data were simulated as the model assumes, a cutoff of 0.8 on estimated
 PPV separated low-count genes which were mostly real from low-count
 genes which were mostly not, where no count cutoff could, and kept none
 of the bad ones. When background was simulated in a way the model
-doesn’t describe, it still did so, though it missed nearly half of the
+doesn’t describe, it still did so for fits to corrected counts alone
+(under a pass mark amended after the result; fits which also used
+uncorrected counts failed), though it missed nearly two in five of the
 good genes. When the data came from a simulated decoder and filter
-unlike anything in the model, it kept nearly as many bad low-count genes
-as good ones. Which of these real data most resemble is not settled. The
+unlike anything in the model, it kept three bad low-count genes for
+every four good ones after the simulated filter, and more bad than good
+before it. Which of these real data most resemble is not settled. The
 [benchmarking
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_benchmarks.md)
 shows how to run a test of the first kind on your own codebook, and the
 [last
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_markers.md)
-checks the estimates against genes whose expression is known. For a gene
-with a count near the level of the blanks, an estimate of PPV, high or
-low, should be treated as provisional.
+checks the estimates against genes taken from the literature to be
+absent from, or laminar in, the tissue. For a gene with a count near the
+level of the blanks, an estimate of PPV, high or low, should be treated
+as provisional.
 
-## Checking the fit’s correlations
+## Could the fitted correlations be real?
 
-One check can be made on any fit without knowing the truth. The function
-feasibility.check asks how far the fitted bit-flip correlations are from
-a set which correlated Gaussian noise in the bits’ intensities could
-actually produce (the [next
+The function feasibility.check asks how far the fitted bit-flip
+correlations are from a set which correlated Gaussian noise in the bits’
+intensities could actually produce (the [next
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.md)
 explains what that means):
 
@@ -1035,20 +1041,19 @@ print(feasibility.check(qc, codebook))
 
 ``` scroll-output
 ## $penalty
-## [1] 1.056876e-05
+## [1] 1.074391e-18
 ## 
 ## $rms_gap
-## [1] 0.003250963
+## [1] 1.036528e-09
 ```
 
 The element rms_gap is the typical size of the gap, in units of
-correlation. In the paper’s simulations it was under 0.01 wherever the
-data were produced by bit flips, as it is here, and about ten times that
-where they were produced by a mechanism the model doesn’t describe, or
-where the fit was run without penalties. A large value is a sign that
-the correlations are soaking up something the model has no other place
-for, and a reason to distrust the estimates. A small value is not, by
-itself, a reason to trust them.
+correlation between the reads of two bits. (The correlations fitted by
+misread.qc are converted to that scale first.) Here it is zero, up to
+rounding: noise of that kind could produce every correlation in the fit.
+This is a narrow question, and the answer says nothing about whether the
+estimates are right. In the paper’s simulations the gap was zero at most
+of the fits which did badly, too.
 
 ## The prior, and whether it matters
 
@@ -1064,16 +1069,20 @@ print(table("Prior sd, by bit pair" = priors$sdcorr_pairs))
 
 ``` scroll-output
 ## Prior sd, by bit pair
-## 0.01  0.1  0.2 
-##  234  117   27
+##   0 0.1 0.2 
+## 234 117  27
 ```
 
 Of the 378 pairs of bits, 27 share an imaging round, 117 share a color
 channel only, and the remaining 234 share neither. The standard
-deviations of the three tiers (0.2, 0.1, and 0.01 by default), along
-with the expected values and standard deviations of the flip rates
-themselves, can be changed through the argument fliprate_priors; see the
-documentation of misread.qc for the full list.
+deviations of the three tiers are 0.2, 0.1, and 0 by default. A standard
+deviation of zero holds a pair’s correlations at their expected value,
+zero, so by default only bits which share an imaging round or a color
+channel have correlated flips, and 288 of the 756 correlations are
+fitted. These standard deviations, along with the expected values and
+standard deviations of the flip rates themselves, can be changed through
+the argument fliprate_priors; see the documentation of misread.qc for
+the full list.
 
 How much do these choices matter? For the paper, each of the five runs
 was refit with one thing changed at a time:

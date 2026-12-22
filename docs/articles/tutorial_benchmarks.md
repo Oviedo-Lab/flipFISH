@@ -227,10 +227,10 @@ print(head(genes[order(genes$x_blank), ], 4), digits = 3, row.names = FALSE)
 
 ``` scroll-output
 ##  draw    gene  group count x_blank PPV_true PPV_est kept_count_strict kept_count_loose
-##     4  Dlgap2 absent    52  0.0866        0  0.0812             FALSE            FALSE
-##     3  Dlgap2 absent    96  0.1594        0  0.0000             FALSE            FALSE
-##     5  Dlgap2 absent   100  0.1660        0  0.0000             FALSE            FALSE
-##     5 Gprasp2 absent   116  0.1926        0  0.0000             FALSE            FALSE
+##     4  Dlgap2 absent    56  0.0932        0   0.185             FALSE            FALSE
+##     3  Dlgap2 absent   104  0.1729        0   0.000             FALSE            FALSE
+##     5  Dlgap2 absent   109  0.1817        0   0.103             FALSE            FALSE
+##     4 Gprasp2 absent   116  0.1932        0   0.136             FALSE            FALSE
 ```
 
 ### Is the simulation behaving?
@@ -256,14 +256,14 @@ knitr::kable(sim_check, digits = c(0, 0, 0, 0, 2, 0), format.args = list(big.mar
 
 | Draw | Gene spots, simulated | Blank spots, simulated | Blank spots, expected | Background as a share of blank spots | Empty spots, stipulated |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 2,842,895 | 59,084 | 59,121 | 0.75 | 3,129,061 |
-| 2 | 3,254,411 | 59,174 | 59,121 | 0.68 | 2,846,126 |
-| 3 | 3,848,645 | 59,021 | 59,121 | 0.60 | 2,523,370 |
-| 4 | 3,382,754 | 58,838 | 59,121 | 0.67 | 2,811,658 |
-| 5 | 3,430,161 | 59,038 | 59,121 | 0.66 | 2,752,436 |
+| 1 | 2,835,539 | 58,905 | 59,121 | 0.74 | 3,074,429 |
+| 2 | 3,249,235 | 59,011 | 59,121 | 0.68 | 2,822,476 |
+| 3 | 3,840,276 | 58,936 | 59,121 | 0.60 | 2,483,995 |
+| 4 | 3,374,458 | 58,854 | 59,121 | 0.67 | 2,769,252 |
+| 5 | 3,423,646 | 58,804 | 59,121 | 0.66 | 2,715,742 |
 
 The simulated blank counts match what’s expected, as they should. In
-these simulations background makes up 60% to 75% of the spots on blanks,
+these simulations background makes up 60% to 74% of the spots on blanks,
 and misreads of transcripts the rest. (That share is a consequence of
 the stipulated flip rates and the default number of empty spots. It can
 be moved by setting stip_empty_sites.)
@@ -312,8 +312,8 @@ knitr::kable(fr_table, digits = 3, col.names = c(
 
 | Flip rate | Mean, stipulated | Mean, estimated | Correlation across bits, lowest of five fits | Correlation across bits, highest |
 |:---|---:|---:|---:|---:|
-| 1\>0 | 0.10 | 0.097 | 0.454 | 0.797 |
-| 0\>1 | 0.05 | 0.044 | 0.985 | 0.994 |
+| 1\>0 | 0.10 | 0.097 | 0.372 | 0.747 |
+| 0\>1 | 0.05 | 0.044 | 0.980 | 0.993 |
 
 The pattern of 0\rightarrow 1 rates across bits is recovered closely,
 and that of the 1\rightarrow 0 rates less so. Every barcode has
@@ -354,9 +354,9 @@ cat(
 ```
 
 ``` scroll-output
-## Standard deviation of the stipulated correlations: 0.071 
-## Standard deviation of the estimated correlations:  0.002 
-## Correlation between the two:                       0.31
+## Standard deviation of the stipulated correlations: 0.069 
+## Standard deviation of the estimated correlations:  0.003 
+## Correlation between the two:                       0.33
 ```
 
 The correlations are not recovered. The estimates stay close to zero,
@@ -390,11 +390,11 @@ knitr::kable(bg_table, digits = c(0, 0, 0, 0, 0, 2, 2), format.args = list(big.m
 
 | Draw | Empty spots, stipulated | Empty spots, estimated | Background spots, simulated | Background spots, estimated | Ratio, empty spots | Ratio, background spots |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 3,129,061 | 4,110,719 | 364,699 | 369,347 | 1.31 | 1.01 |
-| 2 | 2,846,126 | 3,830,709 | 331,480 | 347,640 | 1.35 | 1.05 |
-| 3 | 2,523,370 | 3,269,290 | 293,861 | 306,849 | 1.30 | 1.04 |
-| 4 | 2,811,658 | 3,826,745 | 327,515 | 340,559 | 1.36 | 1.04 |
-| 5 | 2,752,436 | 3,612,580 | 320,673 | 328,344 | 1.31 | 1.02 |
+| 1 | 3,074,429 | 4,115,457 | 360,789 | 369,154 | 1.34 | 1.02 |
+| 2 | 2,822,476 | 3,796,261 | 331,117 | 346,863 | 1.35 | 1.05 |
+| 3 | 2,483,995 | 3,302,016 | 291,333 | 309,192 | 1.33 | 1.06 |
+| 4 | 2,769,252 | 3,843,742 | 324,929 | 341,186 | 1.39 | 1.05 |
+| 5 | 2,715,742 | 3,649,067 | 318,664 | 329,011 | 1.34 | 1.03 |
 
 The number of empty spots and the amount of background are different
 things, and the table shows why they are kept apart. How much background
@@ -431,8 +431,8 @@ cat(
 ```
 
 ``` scroll-output
-## Rank correlation, estimated with true PPV: 0.977 
-## Mean absolute error:                       0.038 
+## Rank correlation, estimated with true PPV: 0.978 
+## Mean absolute error:                       0.036 
 ## Mean error (estimated minus true):         0.011
 ```
 
@@ -472,14 +472,14 @@ knitr::kable(kept_table, col.names = c(
 
 | Low-count genes, five runs pooled | Number | Kept by estimated PPV | Kept by the count of the most numerous blank | Kept by mean blank plus two sd |
 |:---|---:|---:|---:|---:|
-| Truly good (true PPV at least 0.8) | 227 | 206 | 197 | 208 |
-| In between | 555 | 13 | 301 | 345 |
-| Truly bad (true PPV below 0.5) | 1809 | 0 | 189 | 282 |
+| Truly good (true PPV at least 0.8) | 219 | 203 | 190 | 204 |
+| In between | 564 | 14 | 285 | 351 |
+| Truly bad (true PPV below 0.5) | 1806 | 0 | 138 | 261 |
 
-Of the 227 truly good low-count genes, the PPV cutoff keeps 206. Of the
-1809 truly bad ones, it keeps 0. The stricter count cutoff keeps 197 and
-189, and the looser one 208 and 282. Of the 575 absent genes with any
-spots, 575 are given an estimate below one half, and 278 an estimate of
+Of the 219 truly good low-count genes, the PPV cutoff keeps 203. Of the
+1806 truly bad ones, it keeps 0. The stricter count cutoff keeps 190 and
+138, and the looser one 204 and 261. Of the 575 absent genes with any
+spots, 575 are given an estimate below one half, and 252 an estimate of
 exactly zero.
 
 ### Genes matched for count
@@ -530,7 +530,7 @@ cat("Matched pairs, five runs pooled:", sum(is_good), "\n")
 ```
 
 ``` scroll-output
-## Matched pairs, five runs pooled: 122
+## Matched pairs, five runs pooled: 125
 ```
 
 ``` r
@@ -542,15 +542,15 @@ knitr::kable(data.frame(rule = rownames(score_table), score_table), digits = 2, 
 
 | Rule | Sensitivity (higher is better) | Specificity (higher is better) | Balanced accuracy (higher is better) |
 |:---|---:|---:|---:|
-| Estimated PPV at least 0.8 | 0.85 | 1.00 | 0.93 |
-| Count above the most numerous blank | 0.75 | 0.28 | 0.52 |
-| Count above mean blank plus two sd | 0.84 | 0.20 | 0.52 |
+| Estimated PPV at least 0.8 | 0.92 | 1.0 | 0.96 |
+| Count above the most numerous blank | 0.77 | 0.3 | 0.53 |
+| Count above mean blank plus two sd | 0.88 | 0.2 | 0.54 |
 
-On genes matched for count, the two count cutoffs score 0.52 and 0.52,
+On genes matched for count, the two count cutoffs score 0.53 and 0.54,
 i.e., they guess, as any rule based on count must. The PPV cutoff scores
-0.93 (run by run: 0.97, 0.9, 0.91, 0.92, 0.92). Its errors are nearly
-all on one side. It keeps 0 of the 122 truly bad genes, and misses 18 of
-the 122 truly good ones, whose true PPV has a median of 0.81, not far
+0.96 (run by run: 0.97, 0.97, 0.94, 0.95, 0.95). Its errors are nearly
+all on one side. It keeps 0 of the 125 truly bad genes, and misses 10 of
+the 125 truly good ones, whose true PPV has a median of 0.81, not far
 above the cutoff.
 
 This is the result the method needs: when the data arise as the model
@@ -577,7 +577,7 @@ knitr::kable(err_table, digits = 2, col.names = c("Low-count genes", "Mean true 
 | Truly bad (true PPV below 0.5) | 0.15 | 0.17 | 0.08 |
 
 The genes in between, with a true PPV from 0.5 up to 0.8, were left out
-of the comparison above. Of the 555 of them, the PPV cutoff keeps 13. A
+of the comparison above. Of the 564 of them, the PPV cutoff keeps 14. A
 cutoff of 0.8 on an estimate with an error of this size will put some
 genes near the line on the wrong side of it. If the cost of keeping a
 gene with a true PPV of 0.7 is high, a stricter cutoff on the estimate
@@ -616,8 +616,8 @@ cat(
 
 ``` scroll-output
 ## Same estimates as sim.benchmark's own fit: TRUE 
-## Share of genes whose 95% interval contains the true PPV:  all 0.985   low-count 0.979 
-## Median width of the interval:                              all 0.84   low-count 1
+## Share of genes whose 95% interval contains the true PPV:  all 0.983   low-count 0.977 
+## Median width of the interval:                              all 0.95   low-count 1
 ```
 
 A 95% interval should contain the truth about 95% of the time. Here it
@@ -643,9 +643,7 @@ and background was not the model’s.
 
 The fits above up-weighted the blanks and penalized departures from the
 prior. Here is the first simulated run again, fit with neither (a blank
-weight of 1 and penalty weights of 0), and with the [feasibility
-check](https://oviedolab.org/flipFISH/articles/tutorial_basic.md)
-applied to both fits:
+weight of 1 and penalty weights of 0):
 
 ``` r
 
@@ -657,20 +655,20 @@ compare_fits <- function(qc, label) {
   bad  <- low & g1$PPV_true < 0.5
   corr <- qc$fliprates[grepl("^corr", names(qc$fliprates))]
   data.frame(
-    fit = label, msle = qc$msle, sd_corr = sd(corr), max_corr = max(abs(corr)), rms_gap = feasibility.check(qc, codebook)$rms_gap,
+    fit = label, msle = qc$msle, sd_corr = sd(corr), max_corr = max(abs(corr)),
     rmse_low = sqrt(mean((est - g1$PPV_true)[low]^2)), good_kept = sum(est[good] >= 0.8), bad_kept = sum(est[bad] >= 0.8)
   )
 }
 pen_table <- rbind(compare_fits(qc_1, "Recommended weights"), compare_fits(qc_1_unpen, "No penalties, blanks not up-weighted"))
-knitr::kable(pen_table, digits = c(0, 4, 3, 2, 3, 3, 0, 0), col.names = c(
-  "Fit", "Final msle", "sd of fitted correlations", "Largest fitted correlation (absolute)", "Feasibility: RMS gap", "RMSE of PPV, low-count genes", "Truly good low-count genes kept", "Truly bad low-count genes kept"
+knitr::kable(pen_table, digits = c(0, 4, 3, 2, 3, 0, 0), col.names = c(
+  "Fit", "Final msle", "sd of fitted correlations", "Largest fitted correlation (absolute)", "RMSE of PPV, low-count genes", "Truly good low-count genes kept", "Truly bad low-count genes kept"
 ))
 ```
 
-| Fit | Final msle | sd of fitted correlations | Largest fitted correlation (absolute) | Feasibility: RMS gap | RMSE of PPV, low-count genes | Truly good low-count genes kept | Truly bad low-count genes kept |
-|:---|---:|---:|---:|---:|---:|---:|---:|
-| Recommended weights | 0.0125 | 0.003 | 0.03 | 0.000 | 0.068 | 43 | 0 |
-| No penalties, blanks not up-weighted | 0.0000 | 0.075 | 0.48 | 0.058 | 0.087 | 42 | 0 |
+| Fit | Final msle | sd of fitted correlations | Largest fitted correlation (absolute) | RMSE of PPV, low-count genes | Truly good low-count genes kept | Truly bad low-count genes kept |
+|:---|---:|---:|---:|---:|---:|---:|
+| Recommended weights | 0.0129 | 0.003 | 0.04 | 0.064 | 43 | 0 |
+| No penalties, blanks not up-weighted | 0.0000 | 0.092 | 0.60 | 0.084 | 44 | 0 |
 
 ``` r
 
@@ -678,7 +676,7 @@ cat("Truly good low-count genes in this run:", sum(g1$x_blank <= 5 & g1$PPV_true
 ```
 
 ``` scroll-output
-## Truly good low-count genes in this run: 45   truly bad: 379
+## Truly good low-count genes in this run: 46   truly bad: 376
 ```
 
 Without penalties the fit reaches a lower msle, which is no virtue:
@@ -692,10 +690,8 @@ difference was larger: in the five runs of the paper, dropping the
 penalties raised the estimates by 0.03 to 0.05 on average and sent
 correlations to the limits of their range.
 
-The last column but three is the one to notice. The fitted correlations
-of the unpenalized fit have spread well beyond those of the penalized
-one, and the feasibility check registers it, without any knowledge of
-the truth.
+The fitted correlations of the unpenalized fit have also spread well
+beyond those of the penalized one.
 
 ## Fitted or scaled true counts?
 
@@ -756,11 +752,11 @@ knitr::kable(tc_side, row.names = FALSE, align = "lrr", col.names = c("Low-count
 |:---|---:|---:|
 | RMSE of estimated PPV (lower is better) | 0.07 | 0.16 |
 | Mean error, estimated minus true | 0.01 | 0.12 |
-| Truly good genes kept | 206 | 212 |
+| Truly good genes kept | 203 | 207 |
 | Truly bad genes kept | 0 | 0 |
-| Absent genes: mean estimated PPV | 0.04 | 0.21 |
+| Absent genes: mean estimated PPV | 0.04 | 0.22 |
 | Absent genes: share with an estimate below 0.5 | 1.00 | 1.00 |
-| Absent genes: estimates of exactly zero | 278 | 6 |
+| Absent genes: estimates of exactly zero | 252 | 5 |
 
 ``` r
 
@@ -772,7 +768,7 @@ cat(
 ```
 
 ``` scroll-output
-## Mean 1>0 flip rate:  stipulated 0.1  fitted true counts 0.097  scaled true counts 0.079 
+## Mean 1>0 flip rate:  stipulated 0.1  fitted true counts 0.097  scaled true counts 0.08 
 ## Mean 0>1 flip rate:  stipulated 0.05  fitted true counts 0.044  scaled true counts 0.055
 ```
 
@@ -780,7 +776,7 @@ The two kept nearly the same low-count genes at a cutoff of 0.8. Where
 they differ is in the values. For the low-count genes, the estimates
 made with scaled true counts are higher (a mean error of +0.12, against
 +0.01 with fitted true counts), and the absent genes show why: they
-average 0.21 with scaled true counts and 0.04 with fitted. A scaled true
+average 0.22 with scaled true counts and 0.04 with fitted. A scaled true
 count is the observed count, less expected background, times a constant.
 For a gene with no transcripts at all, whatever is left after
 subtracting background is treated as evidence of expression.
@@ -818,9 +814,10 @@ Three further findings bear on how to use the package:
 - **In the second simulation the method did as well as could be done.**
   A rule which knew that simulation’s true parameters scored the same
   0.76. In the third it fell far short of what was possible (0.98).
-- **The third simulation can be told apart without knowing the truth.**
-  Its fits pushed correlations to the limits of their range, and
-  feasibility.check returned a gap about ten times that of the others.
+- **Nothing in a fit says reliably that it is one of the bad ones.** The
+  fits to the third simulation pushed some correlations close to the
+  limits of their range, but we know of no tested rule for telling such
+  fits from the others.
 
 Which of these real data resemble is the question the [next
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_markers.md)
@@ -848,8 +845,7 @@ independently of the counts and with some genes absent:
 - **Fitted true counts give more accurate values than scaled ones for
   low-count genes**, absent ones above all, though at a cutoff of 0.8
   the two kept nearly the same genes here. **Dropping the penalties cost
-  little in this simulation** and more with real data; the feasibility
-  check flags the difference.
+  little in this simulation** and more with real data.
 
 When the model is wrong, all of this weakens, in proportion to how wrong
 it is. The benchmark in this tutorial is the easy case. It’s worth

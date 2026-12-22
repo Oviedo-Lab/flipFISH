@@ -671,12 +671,13 @@ than flips from all 0s can, and a fit asked to reproduce the read counts
 distorts its other parameters trying (see the [basic
 demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#background)).
 The feasibility term measures how far the fitted correlations are from a
-set the DG method could deliver. The CP model itself needs no such
-check, as it’s a valid probability model whatever its correlations are.
-But the same measure can be read off any finished fit with
-feasibility.check, and a large value turns out to be a useful warning
-that the correlations are soaking up something the model doesn’t
-describe.
+set the DG method could deliver, once they are converted to correlations
+between reads (see [below](#correlated-flips)). The CP model itself
+needs no such check, as it’s a valid probability model whatever its
+correlations are, and the term is off by default. The same measure can
+be read off any finished fit with feasibility.check. misread.qc.DG
+offers the same term, also off by default; its correlations are between
+reads already, and are used as they stand.
 
 With fitted true counts, the default, there is one more link in the
 chain: the true counts move when the parameters do, and the derivatives
@@ -1056,7 +1057,7 @@ cat("Elapsed time (seconds):", round(time_CP_scaled[["elapsed"]]), "\nFinal msle
 ```
 
 ``` scroll-output
-## Elapsed time (seconds): 103 
+## Elapsed time (seconds): 104 
 ## Final msle: 0.0943
 ```
 
@@ -1535,10 +1536,10 @@ knitr::kable(
 
 | n_forks | CP: one evaluation with derivatives (s) | DG: one simulation of 300 cells (s) |
 |---:|---:|---:|
-| 1 | 7.33 | 0.20 |
-| 2 | 3.86 | 0.14 |
-| 4 | 2.01 | 0.10 |
-| 8 | 1.04 | 0.09 |
+| 1 | 7.80 | 0.21 |
+| 2 | 3.92 | 0.15 |
+| 4 | 2.03 | 0.11 |
+| 8 | 1.06 | 0.09 |
 
 A single DG simulation is much cheaper than a single CP evaluation. The
 DG method is nonetheless by far the more expensive route to a fit, for
@@ -1607,10 +1608,10 @@ knitr::kable(memory, digits = 0, col.names = c("Task", "Peak memory (Mb)"))
 
 | Task                                     | Peak memory (Mb) |
 |:-----------------------------------------|-----------------:|
-| Load flipFISH and data only              |              159 |
-| misread.qc, maxHam = 1                   |              222 |
-| misread.qc.DG, maxHam = 1, N_cells = 300 |              237 |
-| misread.qc, maxHam = 3                   |              356 |
+| Load flipFISH and data only              |              160 |
+| misread.qc, maxHam = 1                   |              223 |
+| misread.qc.DG, maxHam = 1, N_cells = 300 |              250 |
+| misread.qc, maxHam = 3                   |              357 |
 
 Neither method is memory-hungry. Subtracting the first row, which is the
 cost of an R session with the package and data loaded, each needs on the

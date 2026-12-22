@@ -474,15 +474,15 @@ Precision rises with count, as it must: the more true spots a barcode has, the l
 
 Whether it tells them apart _correctly_ is another matter, and it's the question the paper's simulations were built to answer. In brief: when data were simulated as the model assumes, a cutoff of $0.8$ on estimated PPV separated low-count genes which were mostly real from low-count genes which were mostly not, where no count cutoff could, and kept none of the bad ones. When background was simulated in a way the model doesn't describe, it still did so for fits to corrected counts alone (under a pass mark amended after the result; fits which also used uncorrected counts failed), though it missed nearly two in five of the good genes. When the data came from a simulated decoder and filter unlike anything in the model, it kept three bad low-count genes for every four good ones after the simulated filter, and more bad than good before it. Which of these real data most resemble is not settled. The [benchmarking tutorial](tutorial_benchmarks.html) shows how to run a test of the first kind on your own codebook, and the [last tutorial](tutorial_markers.html) checks the estimates against genes taken from the literature to be absent from, or laminar in, the tissue. For a gene with a count near the level of the blanks, an estimate of PPV, high or low, should be treated as provisional.
 
-<h2>Checking the fit's correlations</h2>
+<h2>Could the fitted correlations be real?</h2>
 
-One check can be made on any fit without knowing the truth. The function <span class = "function">feasibility.check</span> asks how far the fitted bit-flip correlations are from a set which correlated Gaussian noise in the bits' intensities could actually produce (the [next tutorial](tutorial_methods.html) explains what that means):
+The function <span class = "function">feasibility.check</span> asks how far the fitted bit-flip correlations are from a set which correlated Gaussian noise in the bits' intensities could actually produce (the [next tutorial](tutorial_methods.html) explains what that means):
 
 ```{r feasibility}
 print(feasibility.check(qc, codebook))
 ```
 
-The element <span class = "code_variable">rms_gap</span> is the typical size of the gap, in units of correlation. In the paper's simulations it was under $0.01$ wherever the data were produced by bit flips, as it is here, and about ten times that where they were produced by a mechanism the model doesn't describe, or where the fit was run without penalties. A large value is a sign that the correlations are soaking up something the model has no other place for, and a reason to distrust the estimates. A small value is not, by itself, a reason to trust them.
+The element <span class = "code_variable">rms_gap</span> is the typical size of the gap, in units of correlation between the reads of two bits. (The correlations fitted by <span class = "function">misread.qc</span> are converted to that scale first.) Here it is zero, up to rounding: noise of that kind could produce every correlation in the fit. This is a narrow question, and the answer says nothing about whether the estimates are right. In the paper's simulations the gap was zero at most of the fits which did badly, too.
 
 <h2 id="the-prior">The prior, and whether it matters</h2>
 

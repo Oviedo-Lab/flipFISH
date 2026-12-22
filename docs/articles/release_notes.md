@@ -1,5 +1,28 @@
 # Release Notes
 
+## Version 1.4.2 (December 22, 2026)
+
+- **feasibility.check and the feasibility penalty now convert the
+  correlations of the conditional probability method.** Both compare a
+  fit’s correlations with those which correlated Gaussian noise could
+  deliver, as correlations between the reads of two bits. The
+  correlations of misread.qc are not of that kind (each sets the factor
+  by which one flip multiplies the probability of another), but were
+  compared as if they were, which overstated the gap. They are now
+  converted first, pair by pair, with the sign reversed where the true
+  values of the two bits differ. The correlations of misread.qc.DG are
+  between reads already, and its results are unchanged.
+- **The gap is no longer offered as a sign of a bad fit.** Converted, it
+  is zero at most fits, including most of the bad ones in the validation
+  simulations. The help and tutorials say so.
+- feasibility.check has a new argument, method. The output of either
+  fitting function is recognized, but a bare numeric vector is not, and
+  now needs method = “CP” or “DG”.
+- The gradient which misread.qc uses for the feasibility penalty now
+  includes how the penalty depends on the flip rates.
+- The penalty’s weight is zero by default in both methods, as before.
+  Fits which leave it at zero are identical to those of version 1.4.1.
+
 ## Version 1.4.1 (December 19, 2026)
 
 - One of the package’s tests is changed, and nothing else: results are

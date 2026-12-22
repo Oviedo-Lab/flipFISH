@@ -10,18 +10,18 @@ of correlated Gaussian luminances could produce. This function measures
 the gap. For each barcode it does what the dichotomized Gaussian method
 of
 [`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md)
-would do with the fitted correlations: build the Gaussian correlation
-matrix they call for, replace it with the nearest valid (positive
-semi-definite) correlation matrix, and convert back to the correlations
-between bit flips which that matrix actually delivers. The value
-returned is the mean squared difference between the correlations asked
-for and those delivered, i.e., the quantity which `weights$feasibility`
-penalizes in both fitting functions.
+would do with the correlations between reads which the fit implies:
+build the Gaussian correlation matrix they call for, replace it with the
+nearest valid (positive semi-definite) correlation matrix, and convert
+back to the correlations between reads which that matrix actually
+delivers. The value returned is the mean squared difference between the
+correlations asked for and those delivered, i.e., the quantity which
+`weights$feasibility` penalizes in both fitting functions.
 
 ## Usage
 
 ``` r
-feasibility.check(qc, codebook, max_fs_bc = NULL)
+feasibility.check(qc, codebook, max_fs_bc = NULL, method = NULL)
 ```
 
 ## Arguments
@@ -48,6 +48,16 @@ feasibility.check(qc, codebook, max_fs_bc = NULL)
   codebook's rows. (Inside a fit the term is estimated on a subsample,
   set by the fitting function's own `max_fs_bc`.)
 
+- method:
+
+  Whose correlations `qc` holds: `"CP"` for the conditional probability
+  method
+  ([`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md))
+  or `"DG"` for the dichotomized Gaussian one
+  ([`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md)).
+  Default `NULL` tells them apart by the elements of `qc`. If `qc` is a
+  numeric vector, which cannot be told apart, `method` must be given.
+
 ## Value
 
 A list with elements `penalty`, the mean squared difference between the
@@ -56,15 +66,28 @@ root (on the scale of a correlation).
 
 ## Details
 
-A value near zero says the fitted correlations are (almost) jointly
-realizable. A large value says the fit has been driven to correlations
-which could not arise from the noise model the package assumes, which is
-one sign that the data depart from that model. In the simulations used
-to validate the package, the root-mean-square gap (`rms_gap`) was under
-0.01 at penalized fits to data produced by bit flips and at fits to real
-data, and about ten times that at fits to data produced by a simulated
-decoder and filter which the model does not describe, and at unpenalized
-fits to real data. A small value does not show that the model is right.
+The two methods mean different things by a correlation. In
+[`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md)
+it is a Pearson correlation between the reads of two bits, and is used
+as it stands. In
+[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)
+a correlation \\c\\ says that a flip of the earlier bit multiplies the
+probability that the later one flips by \\1/(1-c)\\, so it is first
+converted to the correlation between reads it implies (roughly
+\\\sqrt{f_jf_k}\\c/(1-c)\\ for flip rates \\f_j\\ and \\f_k\\, with the
+sign reversed where the true values of the two bits differ), taking each
+pair of bits by itself. Before version 1.4.2 no conversion was made, and
+the gap at fits of
+[`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md)
+was overstated.
+
+A value near zero says that the fitted correlations are (almost) jointly
+realizable, and a large one that some of them are not. It is not a test
+of whether a fit can be trusted: correlations which are far too large
+can still be realizable, and in the simulations used to validate the
+package the gap was zero at most fits to data produced in a way the
+model does not describe, as it was at fits to data produced by bit
+flips.
 
 ## Examples
 

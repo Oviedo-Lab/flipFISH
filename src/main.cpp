@@ -226,8 +226,8 @@ struct ST_data {
      *
      *   4. feasibility_weight penalizes corr1/corr0 for requiring a large correction before they could
      *   be realized as an actual (PSD) per-barcode Gaussian correlation structure -- see
-     *   dg_feasibility_penalty() -- so this fit stays comparable to what the DG method (mQC_DG) could
-     *   actually simulate from the same corr1/corr0.
+     *   dg_feasibility_penalty(), which first converts them to correlations between reads -- so this
+     *   fit stays comparable to what the DG method (mQC_DG) could actually simulate.
      *
      * Exact-match read counts:
      *
@@ -968,10 +968,50 @@ double dg_pairwise_achieved_corr(
      */
   }
 
+// Pearson correlation between the flips of two bits which a correlation of the conditional probability model implies.
+double cp_flip_corr(
+    double  rate_i,          // flip rate of the later bit (i > j), whose flip probability the correlation adjusts
+    double  rate_j,          // flip rate of the earlier bit
+    double  c,               // correlation of the conditional probability model for the pair
+    double* d_c    = nullptr, // if non-null, the derivatives of the result by c and by each rate
+    double* d_ri   = nullptr,
+    double* d_rj   = nullptr
+  ) {
+    const double cap    = 1.0 - std::numeric_limits<double>::epsilon(); // as in TR()
+    double       q      = rate_i / (1.0 - c); // probability that bit i flips once bit j has
+    bool         capped = !(q < cap);
+    if (capped) {q = cap;}
+    double u   = q - rate_i;
+    double p   = rate_i + rate_j * u;          // probability that bit i flips, whether or not bit j does
+    double v_i = p * (1.0 - p);
+    double v_j = rate_j * (1.0 - rate_j);
+    double s   = std::sqrt(v_j / v_i);
+    double phi = u * s;                        // covariance v_j * u, over sqrt(v_i * v_j)
+    if (d_c != nullptr && d_ri != nullptr && d_rj != nullptr) {
+      double dq_c  = capped ? 0.0 : q / (1.0 - c);
+      double dq_ri = capped ? 0.0 : 1.0 / (1.0 - c);
+      double dv    = 0.5 * phi * (1.0 - 2.0 * p) / v_i;
+      *d_c         = s * dq_c - dv * rate_j * dq_c;
+      *d_ri        = s * (dq_ri - 1.0) - dv * (1.0 + rate_j * (dq_ri - 1.0));
+      *d_rj        = 0.5 * phi * (1.0 - 2.0 * rate_j) / v_j - dv * u;
+    }
+    return phi;
+   
+    /*
+     * In the conditional probability model (see TR()) a correlation c is not a Pearson correlation: once bit j
+     * has flipped, bit i flips with probability rate_i / (1 - c) instead of rate_i. For the pair taken by itself,
+     * this gives the Pearson correlation between the two flips returned here, roughly sqrt(rate_i * rate_j) *
+     * c / (1 - c), and so far smaller than c at realistic flip rates. (The derivation is in the paper's appendix on
+     * correlations in the two methods.) Between the READS of the two bits, which is what a correlation of the DG
+     * method is, the correlation is the same if the bits have the same true value and of opposite sign if not.
+     */
+  }
+
 // How far corr1/corr0 would have to be distorted to become a valid (PSD) per-barcode Gaussian correlation structure
 double dg_feasibility_penalty(
     const FlipRates& fr,
     const Codebook&  cb,
+    bool             cp_corr,              // true if corr1/corr0 are those of the conditional probability model
     int              max_barcodes = 40,
     bool             do_grad      = false,
     Vdbl*            grad         = nullptr
@@ -999,13 +1039,40 @@ double dg_feasibility_penalty(
         barcode_bits[i] = (cb.barcodes[b] >> i) & 1ULL;
         thresholds[i]   = barcode_bits[i] == 1 ? thresholds_1[i] : thresholds_0[i];
       }
-      Eigen::MatrixXd raw       = dg_raw_gaussian_corr(barcode_bits, fr, thresholds);
+      // Correlation between reads asked for, pair by pair: corr1/corr0 as they stand for the DG method, converted
+      // for the conditional probability method
+      Eigen::MatrixXd raw;
+      Eigen::MatrixXd desired = Eigen::MatrixXd::Zero(N_bits, N_bits);
+      if (cp_corr) {
+        raw = Eigen::MatrixXd::Identity(N_bits, N_bits);
+        for (int i = 1; i < N_bits; ++i) {
+          double rate_i = barcode_bits[i] == 1 ? fr.rate10[i] : fr.rate01[i];
+          for (int j = 0; j < i; ++j) {
+            int    k      = lower_tri_index(i, j);
+            double rate_j = barcode_bits[j] == 1 ? fr.rate10[j] : fr.rate01[j];
+            double phi    = cp_flip_corr(rate_i, rate_j, barcode_bits[i] == 1 ? fr.corr1[k] : fr.corr0[k]);
+            desired(i, j) = barcode_bits[i] == barcode_bits[j] ? phi : -phi;
+            double sds    = std::sqrt(rate_i * (1.0 - rate_i)) * std::sqrt(rate_j * (1.0 - rate_j));
+            raw(i, j)     = dg_find_sigma_RootBisection(thresholds[i], thresholds[j], desired(i, j) * sds);
+            raw(j, i)     = raw(i, j);
+          }
+        }
+      } else {
+        raw = dg_raw_gaussian_corr(barcode_bits, fr, thresholds);
+        for (int i = 1; i < N_bits; ++i) {
+          for (int j = 0; j < i; ++j) {
+            int k         = lower_tri_index(i, j);
+            desired(i, j) = barcode_bits[i] == 1 ? fr.corr1[k] : fr.corr0[k];
+          }
+        }
+      }
       Eigen::MatrixXd projected = dg_nearest_corr_matrix(raw);
       for (int i = 1; i < N_bits; ++i) {
         for (int j = 0; j < i; ++j) {
           int    k             = lower_tri_index(i, j);
           bool   bit_i_is_1    = barcode_bits[i] == 1;
-          double desired_corr  = bit_i_is_1 ? fr.corr1[k] : fr.corr0[k];
+          bool   bit_j_is_1    = barcode_bits[j] == 1;
+          double desired_corr  = desired(i, j);
           double p_i           = 1.0 - boost::math::cdf(dg_std_normal, thresholds[i]);
           double p_j           = 1.0 - boost::math::cdf(dg_std_normal, thresholds[j]);
           double sd_i          = std::sqrt(p_i * (1.0 - p_i));
@@ -1017,25 +1084,45 @@ double dg_feasibility_penalty(
           n_terms++;
          
           if (do_grad) {
+            // d(achieved_unprojected)/d(desired), by its definition one where the pair can be realized and zero
+            // where it cannot; held to [0, 1], as a difference taken across the edge between them can leave it
             double ach_plus     = dg_pairwise_achieved_corr(thresholds[i], thresholds[j], desired_corr + eps, sd_i, sd_j);
             double ach_minus    = dg_pairwise_achieved_corr(thresholds[i], thresholds[j], desired_corr - eps, sd_i, sd_j);
-            double sensitivity  = (ach_plus - ach_minus) / (2.0 * eps); // d(achieved_unprojected)/d(desired)
+            double sensitivity  = std::min(1.0, std::max(0.0, (ach_plus - ach_minus) / (2.0 * eps)));
             double dpenalty     = 2.0 * diff * (sensitivity - 1.0);     // d(diff^2)/d(desired)
             int    param_idx    = bit_i_is_1 ? (2*N_bits + k) : (2*N_bits + corr_free + k);
-            (*grad)[param_idx] += dpenalty; // divided by n_terms once, after the loop
+            if (cp_corr) {
+              // The converted correlation depends on the pair's flip rates as well
+              double rate_i = bit_i_is_1 ? fr.rate10[i] : fr.rate01[i];
+              double rate_j = bit_j_is_1 ? fr.rate10[j] : fr.rate01[j];
+              double d_c, d_ri, d_rj;
+              cp_flip_corr(rate_i, rate_j, bit_i_is_1 ? fr.corr1[k] : fr.corr0[k], &d_c, &d_ri, &d_rj);
+              if (bit_i_is_1 != bit_j_is_1) {dpenalty = -dpenalty;}
+              (*grad)[param_idx]                   += dpenalty * d_c;
+              (*grad)[bit_i_is_1 ? i : N_bits + i] += dpenalty * d_ri;
+              (*grad)[bit_j_is_1 ? j : N_bits + j] += dpenalty * d_rj;
+            } else {
+              (*grad)[param_idx] += dpenalty; // divided by n_terms once, after the loop
+            }
           }
         }
       }
     }
     if (n_terms == 0) {return 0.0;}
     if (do_grad) {
-      for (int k = 0; k < 2*corr_free; ++k) {(*grad)[2*N_bits + k] /= static_cast<double>(n_terms);}
+      for (int k = 0; k < 2*N_bits + 2*corr_free; ++k) {(*grad)[k] /= static_cast<double>(n_terms);}
     }
     return total_sq / static_cast<double>(n_terms);
    
     /*
-     * Measured in dichotomized-correlation units so it's directly comparable to corr1/corr0
-     * themselves: for a deterministic subsample of up to max_barcodes distinct barcodes, build the
+     * Measured in dichotomized-correlation units, i.e. as a correlation between reads. That is what
+     * corr1/corr0 are in the DG method. In the conditional probability method they are not, so with
+     * cp_corr they are first converted, pair by pair and barcode by barcode (cp_flip_corr(), with the
+     * sign reversed where the two bits have different true values). Until version 1.4.2 they were
+     * not, which asked for correlations several times stronger than the ones that model implies.
+     * As in the DG method itself, each bit's threshold is set from its flip rate.
+     *
+     * For a deterministic subsample of up to max_barcodes distinct barcodes, build the
      * raw Gaussian correlation matrix, project it to the nearest valid one, convert each
      * off-diagonal entry's *achieved* dichotomized correlation back out (same forward formula used
      * to build it), and accumulate the squared difference from what corr1/corr0 actually asked
@@ -2512,16 +2599,16 @@ static double mQC_msle(
    
     // Feasibility penalty: how far corr1/corr0 would have to be distorted to become a valid (PSD)
     // per-barcode Gaussian correlation structure -- see dg_feasibility_penalty() in the "DG
-    // simulation functions" section. Keeps the analytic fit's corr1/corr0 comparable to what
+    // simulation functions" section, which first converts them to correlations between reads. Keeps the fit comparable to what
     // mQC_DG() could actually simulate, instead of letting them wander somewhere DG would have to
     // heavily correct.
     if (d->feasibility_weight > 0.0) {
       Vdbl feas_grad;
       if (do_grad) {feas_grad.assign(n_fr, 0.0);}
-      double pen = dg_feasibility_penalty(fr, d->cb, d->max_fs_bc, do_grad, do_grad ? &feas_grad : nullptr);
+      double pen = dg_feasibility_penalty(fr, d->cb, true, d->max_fs_bc, do_grad, do_grad ? &feas_grad : nullptr);
       msle += d->feasibility_weight * pen;
       if (do_grad) {
-        for (int k = 2*N_bits; k < n_fr; ++k) {grad[k] += d->feasibility_weight * feas_grad[k];}
+        for (int k = 0; k < n_fr; ++k) {grad[k] += d->feasibility_weight * feas_grad[k];}
       }
     }
    
@@ -4374,7 +4461,7 @@ double dg_penalized_msle(
       // ^ ... shared with the objective function in mQC
     }
     if (w.feasibility > 0.0) {
-      msle += w.feasibility * dg_feasibility_penalty(fr, cb, max_fs_bc);
+      msle += w.feasibility * dg_feasibility_penalty(fr, cb, false, max_fs_bc);
       // ^ ... also shared with the objective function in mQC
     }
     return msle;
@@ -4396,7 +4483,8 @@ double dg_penalized_msle(
      * In mQC()'s analytic objective the same term plays a different role. The conditional
      * probability model is a valid distribution for any corr1/corr0 in (-1, 1) (a product of
      * conditional flip probabilities, see TR()), so nothing there needs to be made feasible; the
-     * penalty only keeps that fit where the DG method could realize the same corr1/corr0.
+     * penalty only keeps that fit where the DG method could realize the correlations between reads
+     * which its corr1/corr0 imply.
      */
   }
 
@@ -5137,16 +5225,31 @@ NumericVector mQC_draw_fr_at(
     return wrap(FR);
   }
 
+// Pearson correlation between two flips implied by a correlation of the conditional probability model, with its
+// derivatives by the correlation and by each flip rate: cp_flip_corr(), exposed for the tests.
+// [[Rcpp::export]]
+NumericVector cp_flip_corr_test(
+    double rate_i,
+    double rate_j,
+    double c
+  ) {
+    double d_c, d_ri, d_rj;
+    double phi = cp_flip_corr(rate_i, rate_j, c, &d_c, &d_ri, &d_rj);
+    return NumericVector::create(_["phi"] = phi, _["d_c"] = d_c, _["d_rate_i"] = d_ri, _["d_rate_j"] = d_rj);
+  }
+
 // Feasibility penalty at a parameter point: dg_feasibility_penalty(), the term mQC()'s and mQC_DG()'s objectives
 // add when weights$feasibility > 0, exposed so that it can be read off a finished fit as a diagnostic (how far
 // the fitted corr1/corr0 are from a set the dichotomized Gaussian construction could deliver). FR is
-// [rate10 | rate01 | corr1 | corr0]. With max_fs_bc at or above the number of barcodes every barcode is used,
+// [rate10 | rate01 | corr1 | corr0], and cp_corr says whose correlations they are: those of the conditional
+// probability method (true), which are converted to correlations between reads, or of the DG method. With max_fs_bc at or above the number of barcodes every barcode is used,
 // so the value does not depend on the order of the codebook's rows.
 // [[Rcpp::export]]
 double mQC_feasibility_at(
     const std::vector<double>& FR,
     IntegerMatrix              codebook,
-    int                        max_fs_bc
+    int                        max_fs_bc,
+    bool                       cp_corr
   ) {
     ST_data STdata;
     STdata.cb    = pack_codebook(codebook, false);
@@ -5156,7 +5259,7 @@ double mQC_feasibility_at(
     }
     if (max_fs_bc < 1) {Rcpp::stop("max_fs_bc must be a positive whole number.");}
     FlipRates fr = pack_fr(Vdbl(FR.begin(), FR.end()), N_bits);
-    return dg_feasibility_penalty(fr, STdata.cb, max_fs_bc);
+    return dg_feasibility_penalty(fr, STdata.cb, cp_corr, max_fs_bc);
   }
 
 /*
