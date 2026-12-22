@@ -580,7 +580,7 @@ cat("Elapsed time (minutes):", round(time_fit[["elapsed"]] / 60, 1))
 ```
 
 ``` scroll-output
-## Elapsed time (minutes): 3.3
+## Elapsed time (minutes): 2.1
 ```
 
 The printed report shows what misread.qc did. It checked the codebook,
@@ -1029,8 +1029,8 @@ as provisional.
 ## Could the fitted correlations be real?
 
 The function feasibility.check asks how far the fitted bit-flip
-correlations are from a set which correlated Gaussian noise in the bits’
-intensities could actually produce (the [next
+correlations are from the closest set which correlated Gaussian noise in
+the bits’ intensities could actually produce (the [next
 tutorial](https://oviedolab.org/flipFISH/articles/tutorial_methods.md)
 explains what that means):
 
@@ -1041,19 +1041,19 @@ print(feasibility.check(qc, codebook))
 
 ``` scroll-output
 ## $penalty
-## [1] 1.074391e-18
+## [1] 0
 ## 
 ## $rms_gap
-## [1] 1.036528e-09
+## [1] 0
 ```
 
 The element rms_gap is the typical size of the gap, in units of
 correlation between the reads of two bits. (The correlations fitted by
-misread.qc are converted to that scale first.) Here it is zero, up to
-rounding: noise of that kind could produce every correlation in the fit.
-This is a narrow question, and the answer says nothing about whether the
-estimates are right. In the paper’s simulations the gap was zero at most
-of the fits which did badly, too.
+misread.qc are converted to that scale first.) Here it is zero: noise of
+that kind could produce every correlation in the fit. This is a narrow
+question, and the answer says nothing about whether the estimates are
+right. In the paper’s simulations the gap was zero at most of the fits
+which did badly, too.
 
 ## The prior, and whether it matters
 

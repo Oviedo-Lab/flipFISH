@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -83,7 +83,7 @@
 (drafted by Claude)</h4>
             
             <h4 data-toc-skip class="date">December 22, 2026
-(v1.4.2)</h4>
+(v1.4.3)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/release_notes.Rmd" class="external-link"><code>vignettes/articles/release_notes.Rmd</code></a></small>
       <div class="d-none name"><code>release_notes.Rmd</code></div>
@@ -91,6 +91,35 @@
 
     
     
+<div class="section level2">
+<h2 id="version-1-4-3-december-22-2026">Version 1.4.3 (December 22, 2026)<a class="anchor" aria-label="anchor" href="#version-1-4-3-december-22-2026"></a>
+</h2>
+<ul>
+<li>
+<strong>The feasibility penalty has an exact gradient.</strong> The
+penalty (<span class="code_variable">weights$feasibility</span>)
+measures how far a fit’s correlations are from ones which correlated
+Gaussian noise could deliver. It now takes the difference from the
+<em>closest</em> correlations which any valid correlation matrix could
+deliver. Before, it took the difference from those which a simulation of
+the DG method delivers, which made the penalty jump where a pair’s
+correlation goes out of reach. The gradient could only be approximated,
+and was zero for any gap due to correlations which are possible pair by
+pair but not all together, so that <span class="function">misread.qc</span> could see the penalty but not which
+way to move to reduce it.</li>
+<li>
+<span class="function">feasibility.check</span> returns the new
+measure, which is zero in the same cases as the old one and otherwise no
+larger. Nonzero values are not comparable with those of earlier
+versions.</li>
+<li>
+<span class="function">feasibility.check</span> no longer fails when
+a flip rate is exactly one half.</li>
+<li>The penalty’s weight is zero by default in both methods, as before.
+Fits which leave it at zero are identical to those of version
+1.4.2.</li>
+</ul>
+</div>
 <div class="section level2">
 <h2 id="version-1-4-2-december-22-2026">Version 1.4.2 (December 22, 2026)<a class="anchor" aria-label="anchor" href="#version-1-4-2-december-22-2026"></a>
 </h2>

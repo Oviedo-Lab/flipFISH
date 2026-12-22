@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -160,7 +160,7 @@
 
 
 <dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
-<dd><p>List with elements <code>max_blank</code>, <code>min_blank</code>, <code>prior</code>, <code>dispersion</code>, <code>feasibility</code>. <code>max_blank</code> and <code>min_blank</code> give the weight on blanks in the objective, which runs linearly from <code>max_blank</code> to <code>min_blank</code> over the flip-rate search, again over burn-in, and is held at <code>min_blank</code> for resampling. Both default to 10, but <code>max_blank</code> is capped at <code>N_genes/N_blanks + 1</code>, so with fewer than nine genes per blank the weight rises to 10 within each of the first two phases (from 8.36 for the codebook of the paper). <code>prior</code> and <code>dispersion</code>, both 0.5 by default, are the weights of the same Gaussian-prior and dispersion penalties as in <code><a href="misread.qc.html">misread.qc()</a></code>; the default temperature of the resampling phase is set from <code>prior</code>, and with <code>prior = 0</code> it stays at the temperature at which burn-in ended. <code>feasibility</code> (default 0) penalizes correlations which need a large correction before they can be realized as a Gaussian correlation structure (see <code><a href="feasibility.check.html">feasibility.check()</a></code>). Under <code>control$legacy</code> the defaults are <code>N_genes/N_blanks + 1</code>, 2, 0, 0 and 0.</p></dd>
+<dd><p>List with elements <code>max_blank</code>, <code>min_blank</code>, <code>prior</code>, <code>dispersion</code>, <code>feasibility</code>. <code>max_blank</code> and <code>min_blank</code> give the weight on blanks in the objective, which runs linearly from <code>max_blank</code> to <code>min_blank</code> over the flip-rate search, again over burn-in, and is held at <code>min_blank</code> for resampling. Both default to 10, but <code>max_blank</code> is capped at <code>N_genes/N_blanks + 1</code>, so with fewer than nine genes per blank the weight rises to 10 within each of the first two phases (from 8.36 for the codebook of the paper). <code>prior</code> and <code>dispersion</code>, both 0.5 by default, are the weights of the same Gaussian-prior and dispersion penalties as in <code><a href="misread.qc.html">misread.qc()</a></code>; the default temperature of the resampling phase is set from <code>prior</code>, and with <code>prior = 0</code> it stays at the temperature at which burn-in ended. <code>feasibility</code> (default 0) penalizes correlations by how far they are from the closest ones which correlated Gaussian luminances could deliver (see <code><a href="feasibility.check.html">feasibility.check()</a></code>). Under <code>control$legacy</code> the defaults are <code>N_genes/N_blanks + 1</code>, 2, 0, 0 and 0.</p></dd>
 
 
 <dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>

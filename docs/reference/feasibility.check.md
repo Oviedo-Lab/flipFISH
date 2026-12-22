@@ -7,16 +7,23 @@ correlations, since it builds the probability of a pattern of flips as a
 product of conditional probabilities. Read as pairwise correlations,
 however, the fitted values need not be ones which any joint distribution
 of correlated Gaussian luminances could produce. This function measures
-the gap. For each barcode it does what the dichotomized Gaussian method
-of
+the gap. For each barcode it takes the correlations between reads which
+the fit asks for and finds, among all valid (positive semi-definite)
+Gaussian correlation matrices, the one which delivers correlations
+between reads as close to them as possible, by least squares over the
+pairs of bits. The value returned is the mean squared difference between
+the correlations asked for and those closest ones, i.e., the quantity
+which `weights$feasibility` penalizes in both fitting functions. It is
+zero when the dichotomized Gaussian method of
 [`misread.qc.DG()`](https://oviedolab.org/flipFISH/reference/misread.qc.DG.md)
-would do with the correlations between reads which the fit implies:
-build the Gaussian correlation matrix they call for, replace it with the
-nearest valid (positive semi-definite) correlation matrix, and convert
-back to the correlations between reads which that matrix actually
-delivers. The value returned is the mean squared difference between the
-correlations asked for and those delivered, i.e., the quantity which
-`weights$feasibility` penalizes in both fitting functions.
+could deliver every correlation asked for. Where it could not, a
+simulation of that method delivers correlations at least this far from
+those asked for, and usually farther, as it uses a quicker approximation
+(the nearest valid matrix to the one asked for, with any pair whose
+correlation is out of reach left uncorrelated). (The closest matrix is
+found by a local search, which in rare cases stops at one slightly
+farther away.) Before version 1.4.3 the value returned was the
+difference from what a simulation delivers.
 
 ## Usage
 
@@ -61,8 +68,8 @@ feasibility.check(qc, codebook, max_fs_bc = NULL, method = NULL)
 ## Value
 
 A list with elements `penalty`, the mean squared difference between the
-correlations asked for and those delivered, and `rms_gap`, its square
-root (on the scale of a correlation).
+correlations asked for and the closest ones which can be delivered, and
+`rms_gap`, its square root (on the scale of a correlation).
 
 ## Details
 

@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flipFISH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -83,7 +83,7 @@
 (drafted by Claude)</h4>
             
             <h4 data-toc-skip class="date">December 22, 2026
-(v1.4.2)</h4>
+(v1.4.3)</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/Oviedo-Lab/flipFISH/blob/HEAD/vignettes/articles/tutorial_basic.Rmd" class="external-link"><code>vignettes/articles/tutorial_basic.Rmd</code></a></small>
       <div class="d-none name"><code>tutorial_basic.Rmd</code></div>
@@ -604,7 +604,7 @@ correlations of pairs which share neither are held at zero, which leaves
 <span><span class="co">## Building summary tables</span></span></code></pre>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Elapsed time (minutes):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">time_fit</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 3.3</span></span></code></pre>
+<pre class="scroll-output"><code><span><span class="co">## Elapsed time (minutes): 2.1</span></span></code></pre>
 <p>The printed report shows what <span class="function">misread.qc</span> did. It checked the codebook, built a
 table of every possible read which the decoder would correct to some
 barcode, and then ran the optimizer, reporting the msle every tenth time
@@ -986,24 +986,25 @@ estimate of PPV, high or low, should be treated as provisional.</p>
 Could the fitted correlations be real?
 </h2>
 <p>The function <span class="function">feasibility.check</span> asks how
-far the fitted bit-flip correlations are from a set which correlated
-Gaussian noise in the bits’ intensities could actually produce (the <a href="tutorial_methods.html">next tutorial</a> explains what that
-means):</p>
+far the fitted bit-flip correlations are from the closest set which
+correlated Gaussian noise in the bits’ intensities could actually
+produce (the <a href="tutorial_methods.html">next tutorial</a> explains
+what that means):</p>
 <div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="../reference/feasibility.check.html">feasibility.check</a></span><span class="op">(</span><span class="va">qc</span>, <span class="va">codebook</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre class="scroll-output"><code><span><span class="co">## $penalty</span></span>
-<span><span class="co">## [1] 1.074391e-18</span></span>
+<span><span class="co">## [1] 0</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## $rms_gap</span></span>
-<span><span class="co">## [1] 1.036528e-09</span></span></code></pre>
+<span><span class="co">## [1] 0</span></span></code></pre>
 <p>The element <span class="code_variable">rms_gap</span> is the typical
 size of the gap, in units of correlation between the reads of two bits.
 (The correlations fitted by <span class="function">misread.qc</span> are
-converted to that scale first.) Here it is zero, up to rounding: noise
-of that kind could produce every correlation in the fit. This is a
-narrow question, and the answer says nothing about whether the estimates
-are right. In the paper’s simulations the gap was zero at most of the
-fits which did badly, too.</p>
+converted to that scale first.) Here it is zero: noise of that kind
+could produce every correlation in the fit. This is a narrow question,
+and the answer says nothing about whether the estimates are right. In
+the paper’s simulations the gap was zero at most of the fits which did
+badly, too.</p>
 <h2 id="the-prior">
 The prior, and whether it matters
 </h2>

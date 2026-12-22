@@ -670,12 +670,15 @@ now: a real decoder turns background into exact reads far more often
 than flips from all 0s can, and a fit asked to reproduce the read counts
 distorts its other parameters trying (see the [basic
 demo](https://oviedolab.org/flipFISH/articles/tutorial_basic.html#background)).
-The feasibility term measures how far the fitted correlations are from a
-set the DG method could deliver, once they are converted to correlations
-between reads (see [below](#correlated-flips)). The CP model itself
-needs no such check, as it’s a valid probability model whatever its
-correlations are, and the term is off by default. The same measure can
-be read off any finished fit with feasibility.check. misread.qc.DG
+The feasibility term measures how far the fitted correlations are from
+the closest set the DG method could deliver with any valid correlation
+matrices, once they are converted to correlations between reads (see
+[below](#correlated-flips)). It is the mean squared difference between
+the two sets, over pairs of bits and barcodes, so it is zero when every
+correlation can be delivered and grows smoothly from there. The CP model
+itself needs no such check, as it’s a valid probability model whatever
+its correlations are, and the term is off by default. The same measure
+can be read off any finished fit with feasibility.check. misread.qc.DG
 offers the same term, also off by default; its correlations are between
 reads already, and are used as they stand.
 

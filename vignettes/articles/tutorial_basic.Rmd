@@ -476,13 +476,13 @@ Whether it tells them apart _correctly_ is another matter, and it's the question
 
 <h2>Could the fitted correlations be real?</h2>
 
-The function <span class = "function">feasibility.check</span> asks how far the fitted bit-flip correlations are from a set which correlated Gaussian noise in the bits' intensities could actually produce (the [next tutorial](tutorial_methods.html) explains what that means):
+The function <span class = "function">feasibility.check</span> asks how far the fitted bit-flip correlations are from the closest set which correlated Gaussian noise in the bits' intensities could actually produce (the [next tutorial](tutorial_methods.html) explains what that means):
 
 ```{r feasibility}
 print(feasibility.check(qc, codebook))
 ```
 
-The element <span class = "code_variable">rms_gap</span> is the typical size of the gap, in units of correlation between the reads of two bits. (The correlations fitted by <span class = "function">misread.qc</span> are converted to that scale first.) Here it is zero, up to rounding: noise of that kind could produce every correlation in the fit. This is a narrow question, and the answer says nothing about whether the estimates are right. In the paper's simulations the gap was zero at most of the fits which did badly, too.
+The element <span class = "code_variable">rms_gap</span> is the typical size of the gap, in units of correlation between the reads of two bits. (The correlations fitted by <span class = "function">misread.qc</span> are converted to that scale first.) Here it is zero: noise of that kind could produce every correlation in the fit. This is a narrow question, and the answer says nothing about whether the estimates are right. In the paper's simulations the gap was zero at most of the fits which did badly, too.
 
 <h2 id="the-prior">The prior, and whether it matters</h2>
 

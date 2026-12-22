@@ -81,6 +81,10 @@ mQC_feasibility_at <- function(FR, codebook, max_fs_bc, cp_corr) {
     .Call(`_flipFISH_mQC_feasibility_at`, FR, codebook, max_fs_bc, cp_corr)
 }
 
+mQC_feasibility_grad_at <- function(FR, codebook, max_fs_bc, cp_corr) {
+    .Call(`_flipFISH_mQC_feasibility_grad_at`, FR, codebook, max_fs_bc, cp_corr)
+}
+
 tr_sum_check <- function(bc, rate10, rate01, corr1, corr0) {
     .Call(`_flipFISH_tr_sum_check`, bc, rate10, rate01, corr1, corr0)
 }

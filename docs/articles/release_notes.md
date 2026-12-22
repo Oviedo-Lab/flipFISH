@@ -1,5 +1,25 @@
 # Release Notes
 
+## Version 1.4.3 (December 22, 2026)
+
+- **The feasibility penalty has an exact gradient.** The penalty
+  (weights\$feasibility) measures how far a fit’s correlations are from
+  ones which correlated Gaussian noise could deliver. It now takes the
+  difference from the *closest* correlations which any valid correlation
+  matrix could deliver. Before, it took the difference from those which
+  a simulation of the DG method delivers, which made the penalty jump
+  where a pair’s correlation goes out of reach. The gradient could only
+  be approximated, and was zero for any gap due to correlations which
+  are possible pair by pair but not all together, so that misread.qc
+  could see the penalty but not which way to move to reduce it.
+- feasibility.check returns the new measure, which is zero in the same
+  cases as the old one and otherwise no larger. Nonzero values are not
+  comparable with those of earlier versions.
+- feasibility.check no longer fails when a flip rate is exactly one
+  half.
+- The penalty’s weight is zero by default in both methods, as before.
+  Fits which leave it at zero are identical to those of version 1.4.2.
+
 ## Version 1.4.2 (December 22, 2026)
 
 - **feasibility.check and the feasibility penalty now convert the

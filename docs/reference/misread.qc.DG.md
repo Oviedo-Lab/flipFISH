@@ -218,9 +218,9 @@ misread.qc.DG(
   [`misread.qc()`](https://oviedolab.org/flipFISH/reference/misread.qc.md);
   the default temperature of the resampling phase is set from `prior`,
   and with `prior = 0` it stays at the temperature at which burn-in
-  ended. `feasibility` (default 0) penalizes correlations which need a
-  large correction before they can be realized as a Gaussian correlation
-  structure (see
+  ended. `feasibility` (default 0) penalizes correlations by how far
+  they are from the closest ones which correlated Gaussian luminances
+  could deliver (see
   [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)).
   Under `control$legacy` the defaults are `N_genes/N_blanks + 1`, 2, 0,
   0 and 0.

@@ -205,9 +205,9 @@ sim.benchmark(
   corrected-count msle when `STdata` includes `counts_uncorrected` (0
   disables, so only the corrected-count msle is used; available with
   both scaled and fitted true counts); `feasibility` penalizes bit-flip
-  correlations for requiring a large correction before they could be
-  realized as an actual (PSD) per-barcode correlation structure, once
-  converted to correlations between reads (0 disables; see
+  correlations by how far the correlations between reads they imply are
+  from the closest ones which correlated Gaussian luminances could
+  deliver (0 disables; see
   [`feasibility.check()`](https://oviedolab.org/flipFISH/reference/feasibility.check.md)).
   Any element omitted from the supplied list falls back to its default.
 
